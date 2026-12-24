@@ -1,0 +1,18 @@
+import path from 'node:path';
+import {mkdir,writeFile} from 'node:fs/promises';
+
+// Both a missing-toolchain installation and a full test run inspect the same project.
+export async function sampleProject(nativeSite){
+  const files=['api/cost.go','cli/src/lib.rs'];
+  const outputs=['package cost\nfunc Cost(n int) int {return n*2}\n','pub fn cost(n: i32) -> i32 { n*2 }\n'];
+  const put=async(name,text)=>{
+    const file=path.join(nativeSite,name);
+    await mkdir(path.dirname(file),{recursive:true});await writeFile(file,text,{flag:'wx'});
+  };
+  await put('api/go.mod','module cost\n\ngo 1.20\n');
+  await put('api/cost_test.go','package cost\nimport "testing"\nfunc TestCost(t *testing.T){if Cost(3)!=6{t.Fatal("cost")}}\n');
+  await put('cli/Cargo.toml','[package]\nname="prices"\nversion="0.1.0"\nedition="2021"\n');
+  await put('cli/tests/price.rs','#[test] fn price(){assert_eq!(prices::cost(3),6);}\n#[test]#[ignore]fn remote(){}\n');
+  for(const [i,file] of files.entries())await put(file,outputs[i].replace('*2','*0'));
+  return {files,outputs};
+}

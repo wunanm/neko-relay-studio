@@ -1,0 +1,97 @@
+# Dependencies
+node_modules/
+
+# Build output, coverage and caches
+frontend/dist/
+dist/
+build/
+coverage/
+.nyc_output/
+.cache/
+.vite/
+*.tsbuildinfo
+
+# Runtime / personal task data / temporary isolated workspaces
+# (backed up separately, never committed)
+data/
+.relay/
+.worktrees/
+worktrees/
+
+# Large native binaries (preserved in the external baseline backup)
+*.exe
+
+# Logs, temporary and local backup artifacts
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
+*.swp
+*~
+*.pid
+*.new
+.tasks-*.tmp
+.relay-check-*
+backup-*/
+backups/
+neko-backups/
+
+# Local editor / OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Credentials and local environment files
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.kdbx
+.credentials*
+credentials*
+secrets*
+auth.json
+token.json
+*.token
+*.secret
+.netrc
+.npmrc
+.pypirc
+.git-credentials
+client_secret*.json
+service-account*.json
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.mobileprovision
+
+# Local Windows shortcuts
+*.lnk
+
+# Local Neko profile references and billing credentials
+local-paths.json
+aliyun-credentials.json
+
+# Local milestone notes, handoffs and early design drafts (archived at v3.6.2)
+/NEKO_CORE_*.md
+/Neko_Core_智能编排重构实施规范.md
+/PHASE[0-9]*.md
+/HANDOFF_TO_GPT.md
+/ROADMAP_NEXT_HANDOFF.md
+/API_CONTRACT.md
+/ARCHITECTURE.md
+
+# Ad hoc release reports and screenshots. Keep inputs used by verification scripts.
+/verification/v[0-9]*.png
+/verification/v[0-9]*.json
+!/verification/v270-history.json
+!/verification/v270-paired.json
+!/verification/v300-repeats.json
+!/verification/v362-windows.json

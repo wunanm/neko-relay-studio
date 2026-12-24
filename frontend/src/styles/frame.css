@@ -1,0 +1,478 @@
+:root {
+  --bg-0: #09090b;
+  --bg-1: #0e0f12;
+  --bg-2: #15171c;
+  --bg-hover: #1c1f26;
+  --line: rgba(255, 255, 255, 0.075);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --fg-0: #f4f4f6;
+  --fg-1: #a1a7b5;
+  --fg-2: #687082;
+
+  --pink: #f472b6;
+  --teal: #2dd4bf;
+  --gold: #fbbf24;
+  --add-bg: rgba(16, 185, 129, 0.12);
+  --add-fg: #6ee7b7;
+  --del-bg: rgba(244, 63, 94, 0.12);
+  --del-fg: #fda4af;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-0);
+  color: var(--fg-0);
+  font-family:
+    'Inter',
+    -apple-system,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+code,
+pre,
+.mono {
+  font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+}
+
+/* ============ Orca IDE 极简全屏框架 ============ */
+.orca-ide {
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  height: 100vh;
+  width: 100vw;
+}
+
+.orca-sidebar {
+  background: var(--bg-1);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar-brand {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+.tiny-gem {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.sidebar-tasks {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.orca-task-row {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--fg-0);
+  cursor: pointer;
+}
+
+.orca-task-row:hover {
+  background: var(--bg-2);
+}
+
+.orca-task-row.is-selected {
+  background: var(--bg-2);
+  border-color: var(--line-strong);
+}
+
+.row-line-1 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.row-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-line-2 {
+  margin-top: 4px;
+  padding-left: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--fg-2);
+  gap: 6px;
+}
+
+.lane-count-tag {
+  color: var(--teal);
+}
+
+.dot-status {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--fg-2);
+}
+.dot-status.stage-neko_working {
+  background: var(--pink);
+}
+.dot-status.stage-waiting_handoff_approval {
+  background: var(--gold);
+}
+.dot-status.stage-gpt_working {
+  background: var(--teal);
+}
+.dot-status.stage-in_review {
+  background: #a78bfa;
+}
+.dot-status.stage-approved {
+  background: #34d399;
+}
+
+.sidebar-foot {
+  height: 34px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--fg-2);
+}
+
+.conn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.conn-dot.online {
+  background: #10b981;
+}
+.conn-dot.offline {
+  background: var(--gold);
+}
+.ml-auto {
+  margin-left: auto;
+}
+
+/* ============ 右侧主容器与单行顶栏 ============ */
+.orca-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.orca-header {
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.header-task-title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-pipeline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--fg-2);
+  background: var(--bg-0);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+.mp-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mp-step.is-cur {
+  color: var(--fg-0);
+  font-weight: 600;
+}
+.mp-sep {
+  opacity: 0.4;
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 迷你精致 Q 版头像（克制不占屏） */
+.chibi-avatar-frame {
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  background: var(--bg-2);
+  border: 1px solid var(--line-strong);
+}
+
+.chibi-avatar-frame img {
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  object-position: center 16%;
+}
+
+/* ============ 分屏工作窗 (Split Panes) ============ */
+.panes-grid {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+}
+.panes-grid.is-single {
+  grid-template-columns: 1fr;
+}
+.panes-grid.is-split {
+  grid-template-columns: 1fr 1fr;
+}
+
+.orca-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.border-l {
+  border-left: 1px solid var(--line);
+}
+
+.pane-tabbar {
+  height: 36px;
+  padding: 0 10px;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+}
+
+.pane-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pane-tabs button {
+  background: transparent;
+  border: none;
+  color: var(--fg-2);
+  padding: 6px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pane-tabs button:hover {
+  color: var(--fg-0);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.pane-tabs button.is-active {
+  color: var(--fg-0);
+  background: var(--bg-2);
+}
+
+.tiny-badge {
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pane-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.pane-fill {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ============ 通用克制控件 ============ */
+.btn-orca {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  height: 26px;
+  border-radius: 5px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  color: var(--fg-0);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn-orca:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+}
+.btn-orca:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-orca-primary,
+.btn-orca-active {
+  background: #f4f4f6;
+  color: #09090b;
+  border-color: #f4f4f6;
+}
+.btn-orca-primary:hover:not(:disabled),
+.btn-orca-active:hover:not(:disabled) {
+  background: #e4e4e7;
+  color: #09090b;
+}
+.btn-orca-teal {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.35);
+  color: #5eead4;
+}
+.btn-orca-pink {
+  background: rgba(244, 114, 182, 0.14);
+  border-color: rgba(244, 114, 182, 0.35);
+  color: #f9a8d4;
+}
+.btn-orca-gold {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+}
+
+.slim-select {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  color: var(--fg-0);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+.orca-input {
+  width: 100%;
+  background: var(--bg-0);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--fg-0);
+  outline: none;
+}
+.orca-input:focus {
+  border-color: var(--line-strong);
+}
+
+.icon-tiny {
+  background: transparent;
+  border: none;
+  color: var(--fg-2);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+}
+.icon-tiny:hover {
+  color: var(--fg-0);
+}
+
+.sub-toolbar {
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-0);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fg-1);
+}
+.sub-toolbar-left,
+.sub-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+

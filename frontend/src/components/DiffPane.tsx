@@ -1,0 +1,518 @@
+import {latestSubmission} from '../services/observe';
+import {PairDiff} from './PairDiff';
+import { sendPick } from './RichInput';
+import { useAction } from './interaction';
+import { agentNames } from './CoreWorkbench';
+import { nameOf, stepTitle } from '../services/core';
+import { attemptSnapshot, taskDiff } from '../services/taskDiff';
+import type { Task } from '../services/core';
+import { GitPanel } from './GitPanel';
+import React, { useCallback, useEffect, useState } from 'react';
+import { GitBranch, MessageSquarePlus, RefreshCw, Trash2, Check, RotateCcw, Send } from 'lucide-react';
+import { DiffReport, InlineComment, RelayLane } from '../types/relay';
+import { relayApi } from '../services/api';
+import { NekoEmpty } from './NekoIcons';
+
+interface DiffPaneProps {
+  coreTask?: Task;
+  coreMember?: string;
+  onDiscuss?: () => void;
+  updatedAt: string;
+  target?: { path: string; attemptId?: string };
+  stage: string;
+  taskId: string;
+  backendOnline: boolean;
+  lanes: RelayLane[];
+  selectedLaneId: string | null;
+  onSelectLane: (laneId: string | null) => void;
+  comments: InlineComment[];
+  onAddComment: (c: InlineComment) => void;
+  onRemoveComment: (id: string) => void;
+  onAdoptLane: (laneId: string) => Promise<void>;
+  onSendFeedback: (target: 'reject_to_neko' | 'reject_to_gpt') => Promise<void>;
+}
+
+export const DiffPane: React.FC<DiffPaneProps> = ({
+  taskId,
+  coreTask, coreMember='',
+  onDiscuss,
+  updatedAt,
+  target,
+  stage,
+  backendOnline,
+  lanes,
+  selectedLaneId,
+  onSelectLane,
+  comments,
+  onAddComment,
+  onRemoveComment,
+  onAdoptLane,
+  onSendFeedback
+}) => {
+  const [sideBySide,compare]=useState(!!coreTask);
+  const [narrow,resize]=useState(()=>window.matchMedia('(max-width: 1024px)').matches);
+  useEffect(()=>{
+    const query=window.matchMedia('(max-width: 1024px)');
+    const update=()=>resize(query.matches);
+    query.addEventListener('change',update);
+    return ()=>query.removeEventListener('change',update);
+  },[]);
+  const pane=React.useRef<HTMLDivElement>(null);
+  const [room,measure]=useState(false);
+  React.useLayoutEffect(()=>{
+    const el=pane.current!;
+    const update=()=>measure(el.clientWidth>=740);
+    const observer=new ResizeObserver(update);
+    update();observer.observe(el);
+    return ()=>observer.disconnect();
+  },[]);
+  const [manual,setManual]=useState(false);
+  const paired=!narrow&&sideBySide&&(room||manual);
+  const [worktree, setWorktree] = useState(false);
+  const state=coreTask?.orchestration;
+  const [attemptId,chooseAttempt]=useState(target?.attemptId??'');
+  const [follow,followLatest]=useState(false);
+  const [member,filterMember]=useState(coreMember);
+  const versions=state?.attempts.filter(a=>a.files && (!member || a.agentId===member))??[];
+  const attempt=follow?latestSubmission(versions.filter(a=>a.planVersion===state?.planVersion)):versions.find(a=>a.id===attemptId);
+  const pin=()=>{if(follow){chooseAttempt(attempt?.id??'');followLatest(false)}};
+  const label=(a:typeof versions[number])=>'v'+a.planVersion+' · '+(a.displayName||nameOf(a.agentId))+
+    (a.repairRound?' · 返工 '+a.repairRound:' · '+stepTitle(a.nodeId));
+  const snapshot=React.useMemo(()=>!worktree && state && !state.project ? {project:{source:state.replans?.at(-1)?.previous??{}},documents:state.documents??{}} :
+    !worktree && state ? attemptSnapshot(state,attempt?.id??'',member):undefined,
+    [state,worktree,attempt?.id,member]);
+  // An activity-only refresh must not cancel and restart the same comparison.
+  const previous=React.useRef<Parameters<typeof taskDiff>[0]>();
+  const comparison=React.useMemo(()=>{
+    if(!snapshot)return;
+    const same=(a?:Record<string,string|null>,b?:Record<string,string|null>)=>
+      a===b||!!(a&&b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]));
+    const last=previous.current;
+    if(last&&same(last.project?.source,snapshot.project?.source)&&same(last.documents,snapshot.documents))return last;
+    return {project:{source:snapshot.project?.source},documents:snapshot.documents};
+  },[snapshot]);
+  const workerRef=React.useRef<Worker>();
+  useEffect(()=>{previous.current=comparison},[comparison]);
+  useEffect(()=>()=>{workerRef.current?.terminate();workerRef.current=undefined},[]);
+  const work=React.useRef<AbortController>();
+  const diffVersion=snapshot?'':updatedAt;
+  const source = snapshot ? 'snapshot' : 'worktree';
+  const marked = coreTask ? comments.filter(c=>c.source===source && c.attemptId===(snapshot?attempt?.id:undefined)) : comments;
+  const [report, setReport] = useState<DiffReport | null>(null);
+  const [activeFile, setActiveFile] = useState<string>('');
+  const [loading, setLoading] = useState(false);
+  const [draftTarget, setDraftTarget] = useState<{
+    side: 'old' | 'new';
+    path: string;
+    line: number;
+    content: string;
+  } | null>(null);
+  const [draftText, setDraftText] = useState('');
+
+  useEffect(()=>{setDraftTarget(null);setDraftText('');setReport(null)},[member,attempt?.id]);
+  useEffect(()=>{
+    if(!target || !state?.project)return;
+    followLatest(false);
+    filterMember(target.attemptId?state.attempts.find(a=>a.id===target.attemptId)?.agentId??'':coreMember);
+    chooseAttempt(target.attemptId??'');setWorktree(false);
+  },[target,state?.project!=null]);
+  const serial = React.useRef(0);
+  const action = useAction();
+  const [problem, fail] = useState('');
+  const [limit, more] = useState(600);
+  const [loadedAt, stamp] = useState('');
+  const loadDiff = useCallback(async () => {
+    const seq = ++serial.current;
+    work.current?.abort();
+    const controller=work.current=new AbortController();
+    setLoading(true);
+    fail('');
+    try {
+      let data:DiffReport;
+      if(!comparison)data=await relayApi.getDiff(backendOnline,taskId,selectedLaneId,controller.signal);
+      else{
+        const size=(files?:Record<string,string|null>)=>Object.values(files??{}).reduce((n,v)=>n+(v?.length??0),0);
+        if(size(comparison.project?.source)+size(comparison.documents)<=12000)data=taskDiff(comparison);
+        else{
+          const worker=workerRef.current??=new Worker(new URL('../services/diffWorker.ts',import.meta.url),{type:'module'});
+          data=await new Promise<DiffReport>((resolve,reject)=>{
+            const stop=()=>{worker.onmessage=worker.onerror=null;controller.signal.removeEventListener('abort',abort)};
+            const abort=()=>{stop();reject(Error('已切换版本'))};
+            worker.onmessage=({data})=>{if(data.seq===seq){stop();resolve(data.report)}};
+            worker.onerror=()=>{
+              stop();worker.terminate();workerRef.current=undefined;
+              reject(Error('差异计算失败，请刷新重试'));
+            };
+            controller.signal.addEventListener('abort',abort,{once:true});
+            worker.postMessage({seq,comparison});
+          });
+        }
+      }
+      if (serial.current !== seq) return;
+      setReport(data);
+      stamp(diffVersion);
+      setActiveFile((prev) =>
+        data.files.some((f) => f.path === prev) ? prev : data.files[0]?.path || ''
+      );
+    } catch (e) {
+      if (serial.current === seq) {
+        setReport(null);
+        fail(String(e));
+      }
+    } finally {
+      if (serial.current === seq) setLoading(false);
+    }
+  }, [backendOnline, taskId, selectedLaneId, diffVersion, comparison,member,attempt?.id]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadDiff(), report && !snapshot ? 500 : 0);
+    return () => {
+      clearTimeout(timer);
+      serial.current++;
+      work.current?.abort();
+    };
+  }, [loadDiff]);
+  useEffect(() => more(600), [activeFile]);
+  const appliedTarget = React.useRef<typeof target>();
+  useEffect(() => {
+    if (
+      target &&
+      appliedTarget.current !== target &&
+      report?.files.some((f) => f.path === target.path)
+    ) {
+      setActiveFile(target.path);
+      appliedTarget.current = target;
+    }
+  }, [target, report]);
+
+  const currentFile = report?.files.find((f) => f.path === activeFile) || report?.files[0];
+  const displayPath=(path:string)=>snapshot&&!state?.project&&path==='result.md'?'交付正文':path;
+  const visible = React.useMemo(() => {
+    let count = 0;
+    const hunks = (currentFile?.hunks || [])
+      .map((h) => {
+        const lines = h.lines.slice(0, Math.max(0, limit - count));
+        count += h.lines.length;
+        return { ...h, lines };
+      })
+      .filter((h) => h.lines.length);
+    return { hunks, count };
+  }, [currentFile, limit]);
+  const activeLane = lanes.find((l) => l.id === selectedLaneId);
+
+  const submitLineComment = () => {
+    if (!draftTarget || !draftText.trim()) return;
+    onAddComment({
+      id: `cmt-${Date.now().toString(36)}`,
+      ...(coreTask && { source, attemptId:snapshot?attempt?.id:undefined, side: draftTarget.side }),
+      path: draftTarget.path,
+      line: draftTarget.line,
+      content: draftTarget.content,
+      comment: draftText.trim()
+    });
+    setDraftText('');
+    setDraftTarget(null);
+  };
+
+  return (
+    <div ref={pane} className="pane-fill diff-pane">
+      {/* 极简工具头 */}
+      <div className="sub-toolbar">
+        <div className="sub-toolbar-left">
+          <GitBranch size={13} className="muted-icon" />
+          {coreTask ?
+            <div className="ct-filters" role="group" aria-label="差异来源">
+              {[false,true].map(live=><button key={String(live)} type="button" aria-pressed={worktree===live}
+                onClick={() => {
+                  if (worktree===live) return;
+                  followLatest(false); setWorktree(live); setReport(null); setDraftTarget(null); setDraftText('');
+                }}>
+                {live?'整个工作区':!state?.project?'本任务文本':stage==='APPROVED'?'交付快照':'候选改动'}
+              </button>)}
+            </div>
+            : <select
+            className="slim-select"
+            value={selectedLaneId || ''}
+            onChange={(e) => onSelectLane(e.target.value || null)}
+          >
+            <option value="">主工作区 (Main)</option>
+            {lanes.map((l) => (
+              <option key={l.id} value={l.id}>
+                赛道 {l.label} ({l.status})
+              </option>
+            ))}
+          </select>}
+
+          {report && (
+            <span className="diff-stat-summary">
+              {report.branch && <code className="branch-tag">{report.branch}</code>}
+              <span>{report.summary.filesChanged} 文件</span>
+              <span className="stat-add">+{report.summary.additions}</span>
+              <span className="stat-del">-{report.summary.deletions}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="sub-toolbar-right">
+          {coreTask&&<div className="ct-filters" role="group" aria-label="对比布局">
+            <button disabled={narrow} title={narrow?'窄窗口使用统一视图':'并排查看'} aria-pressed={paired} onClick={()=>{setManual(true);compare(true)}}>并排</button>
+            <button aria-pressed={!paired} onClick={()=>compare(false)}>统一</button>
+          </div>}
+          {backendOnline && !selectedLaneId && !snapshot && stage !== 'CORE' && (
+            <GitPanel key={taskId} id={taskId} stage={stage} refresh={loadDiff} />
+          )}
+          {stage === 'SELECT_LANE' &&
+            report &&
+            !loading &&
+            !problem &&
+            loadedAt === updatedAt &&
+            activeLane &&
+            activeLane.status === 'DONE' && (
+              <button
+                type="button"
+                className="btn-orca btn-orca-teal"
+                disabled={action.busy}
+                onClick={() => action.run(() => onAdoptLane(activeLane.id))}
+              >
+                <Check size={13} /> 采纳此赛道合并回主目录
+              </button>
+            )}
+          <button type="button" className="btn-orca" onClick={loadDiff} title={snapshot?'刷新对比':'刷新 Git Diff'}>
+            <RefreshCw size={12} className={loading ? 'spin' : ''} /> 刷新
+          </button>
+        </div>
+      </div>
+
+      {snapshot && state?.project && <div className="ct-history" data-attempt={attempt?.id} data-author={attempt?.agentId}>
+        <div className="ct-filters" aria-label="按成员查看改动" role="group">
+          <button type="button" aria-pressed={follow} title="跟随当前成员范围内最新的已保存改动" onClick={()=>{
+            if(follow)pin();else followLatest(true);
+          }}>跟随最新提交</button>
+          {['',...agentNames(state)].map(id=><button type="button" key={id} aria-pressed={member===id}
+            onClick={()=>{filterMember(id);chooseAttempt('')}}>{id?nameOf(id):'全部成员'}</button>)}
+        </div>
+        {!!versions.length && <div className="ct-filters" aria-label="按执行轮次查看" role="group">
+          <button type="button" aria-pressed={!attempt&&!follow} onClick={()=>{followLatest(false);chooseAttempt('')}}>任务基线对比</button>
+          {versions.map(a=><button type="button" key={a.id} aria-pressed={attempt===a} onClick={()=>{followLatest(false);chooseAttempt(a.id)}}>{label(a)}</button>)}
+        </div>}
+      </div>}
+      {/* 主体：左侧变更文件树 + 右侧行级 Diff 与批注 */}
+      {(problem || action.error) && (
+        <div role="alert" className="orca-alert">
+          {problem || action.error}
+        </div>
+      )}
+      <div className="diff-split">
+        <aside className="diff-file-list">
+          {!report || report.files.length === 0 ? (
+            <div className="empty-hint">暂无相对基线的代码变更</div>
+          ) : (
+            report.files.map((f) => (
+              <button
+                key={f.path}
+                type="button"
+                className={`diff-file-item ${f.path === currentFile?.path ? 'is-active' : ''}`}
+                onClick={() => {pin();setActiveFile(f.path)}}
+              >
+                <span className={`status-char status-${f.status.toLowerCase()}`}>{f.status}</span>
+                <span className="diff-file-name" title={displayPath(f.path)}>
+                  <b>{displayPath(f.path).split('/').at(-1)}</b>
+                  <small>{f.path.split('/').slice(0, -1).join('/')}</small>
+                </span>
+                <span className="diff-file-nums">
+                  {f.additions > 0 && <b className="stat-add">+{f.additions}</b>}
+                  {f.deletions > 0 && <b className="stat-del">-{f.deletions}</b>}
+                </span>
+              </button>
+            ))
+          )}
+        </aside>
+
+        <div className="diff-code-area">
+          {!currentFile ? (
+            <div className="empty-center">
+              {problem
+                ? <NekoEmpty scene="error" title="读取差异失败" description={problem}>
+                    <button type="button" className="btn-orca" onClick={() => void loadDiff()}>重试</button>
+                  </NekoEmpty>
+                : loading
+                  ? <NekoEmpty scene="loading" title="正在读取差异…" />
+                  : backendOnline ? (
+                      <NekoEmpty scene="diff"
+                        title="还没有改动"
+                        description={snapshot ? "这里显示任务与原始快照的差异。查看当前文件请切到工作区。" : "工作区内的代码差异会显示在这里。"}
+                      >
+                        <button
+                          type="button"
+                          className="btn-orca"
+                          disabled={loading}
+                          onClick={() => void loadDiff()}
+                        >
+                          <RefreshCw size={12} /> 刷新
+                        </button>
+                      </NekoEmpty>
+                    ) : (
+                      <NekoEmpty scene="offline" title="工作区未连接" description="连接本地服务后即可查看 Git 差异。" />
+                    )}
+            </div>
+          ) : (
+            paired?<PairDiff displayPath={displayPath(currentFile.path)} key={JSON.stringify([source,attempt?.id,member,currentFile.path])} file={currentFile} comments={marked} onInspect={pin}
+              oldTitle={snapshot?(attempt&&state?.attempts.slice(0,state.attempts.indexOf(attempt)).some(a=>a.files&&a.nodeId===attempt.nodeId&&a.planVersion===attempt.planVersion)?'上轮快照':!state?.project?'上版文本':'任务基线'):'Git 基线'}
+              newTitle={snapshot?(attempt?label(attempt):stage==='APPROVED'?'交付快照':'候选改动'):'工作区'}
+              remove={onRemoveComment} save={(mark,comment)=>onAddComment({...mark,comment,id:crypto.randomUUID(),source,attemptId:snapshot?attempt?.id:undefined})}/>
+            :<div className="diff-table-wrap">
+              <div className="diff-file-banner">
+                <code>{displayPath(currentFile.path)}</code>
+                <span className="hint-text">点击任意代码行可添加精确行号批注</span>
+              </div>
+
+              {visible.hunks.map((hunk, hIdx) => (
+                <div key={hIdx} className="diff-hunk">
+                  <div className="diff-hunk-header">{hunk.header}</div>
+                  {hunk.lines.map((ln, lIdx) => {
+                    const lineNo = ln.newLine ?? ln.oldLine ?? lIdx + 1;
+                    const side = ln.type === 'del' ? 'old' : 'new';
+                    const lineComments = marked.filter(
+                      (c) => c.path === currentFile.path && c.line === lineNo && (!c.side || c.side === side)
+                    );
+                    const isDrafting =
+                      draftTarget?.path === currentFile.path && draftTarget.line === lineNo && draftTarget.side === side;
+
+                    return (
+                      <React.Fragment key={lIdx}>
+                        <div
+                          className={`diff-row row-${ln.type}`}
+                          role="button"
+                          tabIndex={lIdx===0?0:-1}
+                          aria-label={'批注第 ' + lineNo + ' 行'}
+                          onKeyDown={(e) => {
+                            if(['ArrowUp','ArrowDown','Home','End'].includes(e.key)){
+                              const rows=e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('.diff-row');
+                              if(!rows)return;
+                              const index=e.key==='Home'?0:e.key==='End'?rows.length-1:lIdx+(e.key==='ArrowUp'?-1:1);
+                              if(rows[index]){e.preventDefault();rows[index].focus()}
+                            }
+                            if (!e.nativeEvent.isComposing && ['Enter', ' '].includes(e.key)) {
+                              e.preventDefault();
+                              e.currentTarget.click();
+                            }
+                          }}
+                          onClick={() => {
+                            pin();setDraftTarget({
+                              side,
+                              path: currentFile.path,
+                              line: lineNo,
+                              content: ln.content
+                            });
+                          }}
+                        >
+                          <span className="ln-col">{ln.oldLine ?? ''}</span>
+                          <span className="ln-col">{ln.newLine ?? ''}</span>
+                          <span className="ln-sign">
+                            {ln.type === 'add' ? '+' : ln.type === 'del' ? '-' : ' '}
+                          </span>
+                          <span className="ln-code">{ln.content}</span>
+                          <span className="ln-comment-trigger">
+                            <MessageSquarePlus size={12} />
+                          </span>
+                        </div>
+
+                        {lineComments.map((c) => (
+                          <div key={c.id} className="inline-comment-chip">
+                            <span>
+                              <strong>L{c.line} 批注：</strong>
+                              {c.comment}
+                            </span>
+                            <button
+                              type="button"
+                              className="icon-tiny"
+                              onClick={() => onRemoveComment(c.id)}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        ))}
+
+                        {isDrafting && (
+                          <div className="inline-comment-editor">
+                            <input
+                              type="text"
+                              autoFocus
+                              placeholder={`对 ${displayPath(currentFile.path)}:L${lineNo} 添加返工批注...`}
+                              value={draftText}
+                              onChange={(e) => setDraftText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                                if (e.key === 'Enter') submitLineComment();
+                                if (e.key === 'Escape') setDraftTarget(null);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn-orca btn-orca-primary"
+                              onClick={submitLineComment}
+                            >
+                              保存
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-orca"
+                              onClick={() => setDraftTarget(null)}
+                            >
+                              取消
+                            </button>
+                          </div>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              ))}
+              {visible.count > limit && (
+                <button className="btn-orca" onClick={() => more((n) => n + 600)}>
+                  继续显示 · 余 {visible.count - limit} 行
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {onDiscuss && marked.length > 0 && (
+        <div className="diff-comment-bar">
+          <span>{marked.length} 条批注</span>
+          <button type="button" className="btn-orca btn-orca-teal" onClick={()=>action.run(async()=>{
+            const title = snapshot && attempt ? label(attempt) : snapshot ? (stage==='APPROVED'?'交付快照':'候选改动') : '工作区';
+            sendPick(taskId, title+' · 请核对以下批注\n'+marked.map(c=>
+              c.path+':'+(c.side==='old'?'原':'新')+'L'+c.line+' '+(c.content||'').slice(0,180)+'\n'+c.comment
+            ).join('\n'));
+            onDiscuss();
+          })}><MessageSquarePlus size={14}/>带入对话草稿</button>
+        </div>
+      )}
+      {/* 底部行级批注快捷返工栏 */}
+      {stage === 'IN_REVIEW' && comments.length > 0 && (
+        <div className="diff-comment-bar">
+          <span>已标记 {comments.length} 条行级审查批注</span>
+          <div className="bar-actions">
+            <button
+              type="button"
+              className="btn-orca"
+              disabled={action.busy}
+              onClick={() => action.run(() => onSendFeedback('reject_to_neko'))}
+            >
+              <RotateCcw size={12} /> 带批注退回猫猫
+            </button>
+            <button
+              type="button"
+              className="btn-orca btn-orca-teal"
+              disabled={action.busy}
+              onClick={() => action.run(() => onSendFeedback('reject_to_gpt'))}
+            >
+              <Send size={12} /> 带批注退回 GPT小姐
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

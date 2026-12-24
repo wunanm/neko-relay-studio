@@ -1,0 +1,39 @@
+// Review existing evidence in memory only. No task update, workspace write or approval.
+import {DatabaseSync} from 'node:sqlite';
+import path from 'node:path';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {codexAgent} from '../src/orchestration/codexAgent.mjs';
+import {visualPrompt,comparisonSchema,compareImages,finishComparison} from '../src/orchestration/visualComparison.mjs';
+
+const [flag,folder,target]=process.argv.slice(2);
+assert.equal(flag,'--live');
+const db=new DatabaseSync(path.join(folder,'orchestration.sqlite'),{readOnly:true});
+const [{body}]=db.prepare('select body from core_tasks').all();
+const task=JSON.parse(String(body)),s=task.orchestration;
+const last=s.invocations.at(-1);
+assert.equal(last.kind,'visual_review');
+assert.equal(last.agentId,'codex');
+assert.equal(last.status,'succeeded');
+assert.equal(s.failureReason,'VISUAL_INCOMPLETE');
+const [name]=s.context.attachments;
+assert.match(name,/^[a-f0-9]{64}\.jpg$/);
+const approved=path.join(folder,'.relay','attachments',name);
+assert.deepEqual(await readFile(approved),await readFile(target));
+const v=s.testResult.visual;
+assert.ok(v.observations.length&&v.observations.every(r=>r.verdict==='unverified'));
+const agent=codexAgent({model:last.modelId,effort:last.effort});
+const read=db.prepare('select jpeg from core_screenshots where task_id=? and image_id=?');
+const detailHash=v.detailId;
+const evidence={...v,recheck:{invocationId:last.id,observations:v.observations},status:'pending'};
+delete evidence.observations;
+s.testResult={visual:evidence,cases:structuredClone(s.testResult.cases),screenshots:structuredClone(s.testResult.screenshots)};
+const result=await compareImages(task,[approved],(id,key)=>read.get(id,key)?.jpeg,images=>agent.run({
+  kind:'visual_review',images,signal:AbortSignal.timeout(180000),prompt:visualPrompt(task),outputSchema:comparisonSchema(s),
+  bindAccount:info=>!!last.connection.accountKey&&last.connection.accountKey===info.accountKey,onDelta(){}
+}));
+db.close();
+assert.equal(result.status,'succeeded');
+finishComparison(s,{id:'audit'},result.summary);
+console.log(JSON.stringify({independent:true,detailHash,usage:result.usage,status:evidence.status,desktop:evidence.desktop,mobile:evidence.mobile,
+  observations:evidence.observations,issues:s.testResult.detail},null,2));

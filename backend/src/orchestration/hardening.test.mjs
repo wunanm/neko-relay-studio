@@ -1,0 +1,180 @@
+import {test} from 'node:test';
+import {tcpPort} from '../tcpPort.mjs';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {createHmac,randomBytes} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {createRelayServer} from '../server.mjs';
+import {childEnv,gitArgs,localWorkspace,redact} from '../runtimeSafety.mjs';
+import {writeWorkspaceText,writeNekoBrief} from '../handoffBuilder.mjs';
+import {createApiStore} from './apiStore.mjs';
+import {trainDecision,fileTypes} from './decisionNetwork.mjs';
+import {installSemanticMemory} from './semanticMemory.mjs';
+import {testCandidate} from './project.mjs';
+
+async function scratch(t){
+  const dir=await mkdtemp(path.join(tmpdir(),'neko-safe-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
+  return dir;
+}
+
+test('desktop session, dev origin and empty profile persistence',async t=>{
+  const root=await scratch(t),sessionToken=randomBytes(32).toString('hex');
+  const dataFile=path.join(root,'data','tasks.json');
+  const server=await createRelayServer({port:0,dataFile,env:{NEKO_DEV_CORS:'1'},seedDemo:false,sessionToken,projectRoot:root});
+  try{
+    const base='http://127.0.0.1:'+tcpPort(server);
+    /** @type {Record<string,string>} */
+    const headers={'X-Neko-Session':sessionToken,'Content-Type':'application/json'};
+    assert.equal((await fetch(base+'/api/health')).status,401);
+    const health=await fetch(base+'/api/health',{headers});
+    assert.equal(health.status,200);
+    assert.equal(health.headers.get('x-frame-options'),'DENY');
+    assert.equal((await fetch(base+'/api/health',{headers:{...headers,Origin:'http://localhost:5173'}})).status,403);
+    const route='/api/tasks/missing/neko-complete';
+    const callback={'X-Neko-Callback':createHmac('sha256',sessionToken).update('POST '+route).digest('hex'),'Content-Type':'application/json'};
+    const send=(url,body,h=headers)=>fetch(base+url,{method:'POST',headers:h,body:JSON.stringify(body)});
+    assert.equal((await send(route,{},callback)).status,404);
+    assert.equal((await send('/api/tasks',{},callback)).status,401);
+    assert.equal((await send('/api/tasks',{}, {...headers,'Content-Type':'text/plain'})).status,415);
+    assert.equal((await send('/api/mcp',{op:'add',url:'http://127.0.0.1:9876/mcp',name:'test'})).status,200);
+    assert.equal(JSON.parse(await readFile(dataFile+'.mcp.json','utf8')).servers.length,1);
+    assert.equal((await send('/api/skills',{op:'import',source:'---\nname: Writing\ndescription: Try\n---\nWrite simply.',scope:'global',models:['claude']})).status,200);
+    assert.equal((await send('/api/extensions',{op:'enable',id:'task-overview'})).status,200);
+  }finally{await server.shutdown()}
+});
+
+test('workspace boundaries, internal handoff and child process policy',async t=>{
+  const root=await scratch(t);
+  for(const file of ['.git/config','src/.GIT/hooks/test','.relay/NEKO_BRIEF.md','.vscode/tasks.json','.env','.ssh/id_rsa'])
+    await assert.rejects(writeWorkspaceText(root,file,'ignored'),{status:403});
+  await writeWorkspaceText(root,'src/one & two.md','ok');
+  await writeNekoBrief({workspacePath:root,id:'sample',command:'test',title:'test',artifacts:[]});
+  assert.match(await readFile(path.join(root,'.relay','NEKO_BRIEF.md'),'utf8'),/sample/);
+  assert.equal(localWorkspace('\\\\server\\share'),false);
+  assert.equal(childEnv().BAILIAN_API_KEY,undefined);
+  assert.ok(gitArgs(['status']).includes('core.fsmonitor=false'));
+  assert.doesNotMatch(redact('Bearer abc.def.123 github_pat_abcdefghijklmnop'),/abc|github/);
+});
+
+test('list uses literal keys and failed derived indexing cannot lose a task',async t=>{
+  const file=path.join(await scratch(t),'data.sqlite');
+  const store=createApiStore(file);
+  await store.open();
+  for(const id of ['foo.bar','step-1','step[1]','task"part']){
+    const state={status:'planning',invocations:[],attempts:[],plan:{nodes:[{id},{id:'end.1'}]},
+      assignments:{[id]:'writer'},handoffs:{'end.1':{to:'reviewer'}}};
+    store.commit(null,null,()=>({id,orchestration:state}));
+  }
+  for(const row of store.list()){
+    assert.equal(row.author,'writer');
+    assert.equal(row.reviewer,'reviewer');
+  }
+  store.experience.index=()=>{throw Error('test index failure')};
+  const task=store.read('step-1');
+  task.orchestration.status='failed';
+  store.commit('once','same',()=>task);
+  assert.equal(store.read(task.id).orchestration.status,'failed');
+  await store.close();
+  await store.open();
+  try{assert.equal(store.commit('once','same',()=>assert.fail()).replay,true)}
+  finally{await store.close()}
+});
+
+test('constant features do not beat a smoothed success rate',()=>{
+  const data=Array.from({length:24},(_,i)=>[{features:['developer','frontend','fix','low','web'],target:[0,1,18].includes(i)?0:1,reworks:0}]);
+  const {stats}=trainDecision(data);
+  assert.equal(stats.status,'shadow');
+  assert.ok('baseline' in stats&&Math.abs(stats.baseline-.140625)<1e-8);
+  assert.deepEqual(fileTypes(['Makefile','go','a.TS','a.ts']),['ts']);
+});
+
+test('semantic retry reuses committed batches after an interrupted batch',async()=>{
+  const db=new DatabaseSync(':memory:');
+  const sizes=[];
+  const model=installSemanticMemory(db,{async encode(texts){
+    sizes.push(texts.length);
+    if(sizes.length===2)return null;
+    return texts.map(()=>{const v=new Float32Array(512);v[0]=1;return v});
+  },async close(){}});
+  const book={notes:Array.from({length:10},(_,i)=>({id:String(i),text:'n'+i}))};
+  const run=()=>model.search('demo',book,'query',async()=>true);
+  try{
+    assert.equal((await run()).status,'unavailable');
+    assert.equal((await run()).reused,8);
+    assert.deepEqual(sizes,[8,2,2,2]);
+  }finally{await model.close();db.close()}
+});
+
+test('native snapshot runner blocks ordinary network APIs',async()=>{
+  const file='offline.test.mjs';
+  const source="import test from 'node:test';import assert from 'node:assert/strict';test('offline',async()=>{assert.equal(typeof fetch,'undefined');await assert.rejects(import('node:http'),/Offline project test/)})";
+  const {result}=await testCandidate({policy:{},project:{test:file,baseline:{[file]:'snapshot'},source:{[file]:source}},documents:{}});
+  assert.equal(result.status,'passed',result.detail);
+});
+
+test('写回所有权与进程号解耦，存活的持有者禁止接管，已关闭实例可以恢复',async t=>{
+  const {ownership}=await import('./ownership.mjs');
+  const file=path.join(await scratch(t),'db');
+  const a=ownership(file,DatabaseSync),b=ownership(file,DatabaseSync);
+  try{
+    const token=a.acquire();
+    assert.equal(b.active(process.pid,token),true);
+    a.close();
+    assert.equal(b.active(process.pid,token),false);
+    assert.equal(b.active(process.pid,undefined),true);
+  }finally{a.close();b.close()}
+});
+
+test('两个旧版任务存储实例并发或过期写入不能覆盖先提交的数据',async t=>{
+  const {createTaskStore}=await import('../store.mjs');
+  const dataFile=path.join(await scratch(t),'tasks.json');
+  const options={dataFile,seedDemo:false};
+  const a=await createTaskStore(options),b=await createTaskStore(options);
+  const results=await Promise.allSettled([a.insert({id:'a'}),b.insert({id:'b'})]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  const loser=results[0].status==='rejected'?a:b;
+  await assert.rejects(loser.insert({id:'late'}),{status:409});
+  const rows=JSON.parse(await readFile(dataFile,'utf8'));
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].id,results[0].status==='rejected'?'b':'a');
+});
+
+test('四类配置均可独立创建空资料目录，冷启动仍可读取',async t=>{
+  const root=await scratch(t);
+  for(const [kind,body] of Object.entries({
+    mcp:{op:'add',url:'http://127.0.0.1:9876/mcp',name:'initial'},
+    skills:{op:'import',source:'---\nname: Writing\ndescription: Try\n---\nWrite simply.',scope:'global',models:['claude']},
+    extensions:{op:'enable',id:'task-overview'},
+    ecosystem:{op:'program',name:'initial',version:'1.0.0',args:[]}
+  })){
+    const start=()=>createRelayServer({port:0,projectRoot:root,env:{},seedDemo:false,
+      dataFile:path.join(root,kind,'data','tasks.json'),orchestration:{pickAcp:async()=>process.execPath}});
+    let server=await start();
+    const request=async input=>{
+      const res=await fetch('http://127.0.0.1:'+tcpPort(server)+'/api/'+kind,input&&{method:'POST',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+      assert.equal(res.status,200,kind);
+      return res.json();
+    };
+    try{
+      if(kind==='ecosystem'){
+        const {preview}=await server.desktopExtensions(body);
+        await server.desktopExtensions({op:'install',token:preview.token,confirm:true});
+      }else await request(body);
+      await server.shutdown();
+      server=await start();
+      if(kind==='ecosystem'){
+        const {items}=await server.desktopExtensions({op:'list'});
+        assert.equal(items.length,1);
+      }else if(kind==='extensions'){
+        assert.equal((await request(undefined)).find(e=>e.id==='task-overview').enabled,true);
+      }else{
+        const rows=await request({op:'list'});
+        assert.match(JSON.stringify(rows),kind==='mcp'?/initial/:/Writing/);
+      }
+    }finally{await server.shutdown()}
+  }
+});

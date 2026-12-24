@@ -1,0 +1,29 @@
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: bailian
+    model: deepseek-v4.1-flash-1214
+    reasoningEffort: high
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      bailian:
+        displayName: 阿里云百炼
+        api: openai-completions
+        baseURL: https://dashscope.aliyuncs.com/compatible-mode/v1
+        apiKeyEnv: BAILIAN_API_KEY
+        models:
+          - id: deepseek-v4.1-flash-1214
+            name: DeepSeek-V4.1-Flash（百炼）
+            contextWindow: 1000000
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+              xhigh: xhigh
+              max: max
+            maxTokens: 384000
+- id: session-title-llm
+  disabled: true

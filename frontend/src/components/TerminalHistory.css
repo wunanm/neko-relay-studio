@@ -1,0 +1,21 @@
+.th-log{display:flex;flex:1;min-height:0;flex-direction:column;gap:9px;padding:12px clamp(10px,2.5%,24px);font-size:12px;color:#dcd6ec}
+.th-control,.th-info,.th-log footer,.th-log button{display:flex;align-items:center;gap:9px}
+.th-control>svg{color:#d7b3fa;flex:none}
+.th-control select,.th-log button{border:1px solid #473b58;background:#211b2b;color:#e8def5;border-radius:7px;font:inherit;padding:7px 10px}
+.th-control select{flex:1;min-width:0;max-width:500px}
+.th-log button{gap:4px;cursor:pointer;white-space:nowrap}
+.th-log button:hover:enabled{background:#3a2d4b;border-color:#a983cc}
+.th-log button:disabled{opacity:.45;cursor:default}
+.th-info,.th-log footer,.th-empty{color:#bdb2cf;flex-wrap:wrap}
+.th-empty{padding:25px;text-align:center}
+.th-log footer{justify-content:space-between}
+.th-info span:first-child{color:#70e5d2}
+.th-info .th-warning{color:#ffca87}
+.th-rows{min-height:0;flex:1;border:1px solid #332b40;border-radius:10px;overflow:auto;background:#0e0d15;scrollbar-gutter:stable;padding:6px;line-height:1.65;user-select:text}
+.th-rows>div{display:grid;grid-template-columns:8ch 4ch minmax(0,1fr);align-items:baseline;gap:10px;padding:6px 9px;font:12px/1.65 Consolas,"Microsoft YaHei UI",monospace;overflow-wrap:anywhere}
+.th-rows>div:hover{background:#a08dff0c}
+.th-rows time{color:#a99dbc}
+.th-rows b{color:#d9aef5;font-weight:500}
+.th-rows [data-channel=tool] b,.th-rows [data-channel=exit] b{color:#6cdecd}
+.th-rows p{padding:15px;color:#bdb2cf}
+.th-log :focus-visible{outline:2px solid #d6afff;outline-offset:-2px}

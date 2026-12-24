@@ -1,0 +1,29 @@
+{
+  "name": "neko-gpt-relay-desktop",
+  "productName": "Neko Relay Studio",
+  "version": "5.0.6",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "prepackage:win": "install-electron",
+    "package:win": "npm --prefix ../frontend run build && node scripts/package-win.mjs",
+    "prepackage:unix": "install-electron",
+    "package:unix": "npm --prefix ../frontend run build && node scripts/package-unix.mjs",
+    "matrix": "node scripts/platform-matrix.mjs",
+    "verify:vault": "node scripts/verify-vault.mjs",
+    "prebrand": "install-electron",
+    "brand": "node scripts/brand-exe.mjs",
+    "start": ".\\node_modules\\electron\\dist\\neko.exe"
+  },
+  "devDependencies": {
+    "@types/node-forge": "1.3.14",
+    "electron": "^45.7.0",
+    "playwright-core": "1.55.0",
+    "resedit": "3.1.1"
+  },
+  "dependencies": {
+    "node-forge": "1.4.5",
+    "node-pty": "1.1.0"
+  }
+}

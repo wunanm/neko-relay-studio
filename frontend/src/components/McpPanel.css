@@ -1,0 +1,19 @@
+.mcp {overflow-wrap:anywhere;font-size:13px}
+.mcp article,.mcp form {margin-bottom:12px}
+.mcp form,.mcp-input,.mcp-result {display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.mcp form {background:var(--bg-0);border:1px solid var(--line);border-radius:14px;padding:15px}
+.mcp :is(input,textarea,pre) {display:block;width:100%;box-sizing:border-box;margin:6px 0 0;color:var(--fg-0);border:1px solid var(--line-strong);padding:10px;background:var(--bg-2);border-radius:9px;font:inherit}
+.mcp :is(pre,textarea,code) {font:12px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.mcp pre {max-height:190px;overflow:auto}
+.mcp textarea {resize:vertical}
+.mcp summary {color:var(--lav);cursor:pointer;font-size:12px}
+.mcp details {margin:10px 0}
+.mcp code,.mcp-log small {display:block;color:var(--fg-1);margin:7px 0}
+.mcp-actions,.mcp footer {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mcp footer {margin-top:4px;justify-content:flex-end}
+.mcp-tool,.mcp-input,.mcp-log>div {border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.mcp [data-status=online]>.ext-line small {color:var(--mint)}
+.mcp .mcp-error {position:sticky;bottom:0;background:var(--bg-1);border:1px solid var(--bad);padding:10px;border-radius:8px}
+.mcp .mcp-tool p {margin:8px 0}
+.mcp .ext-line strong {min-width:0}
+.mcp button {white-space:normal}

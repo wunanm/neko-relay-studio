@@ -1,0 +1,35 @@
+/* Keep native keyboard, focus and form behaviour in Chromium. */
+select{color-scheme:dark}
+@supports (appearance:base-select){
+ select:not([multiple],[size]),select:not([multiple],[size])::picker(select){appearance:base-select}
+ select:not([multiple],[size]){align-items:center;min-width:0;max-width:100%;gap:9px;cursor:pointer;text-overflow:ellipsis}
+ select:not([multiple],[size])::picker-icon{color:var(--lav,#cfb4ff);font-size:11px}
+ select:not([multiple],[size]):open{outline:2px solid var(--lav,#cfb4ff);outline-offset:1px}
+ select:not([multiple],[size])::picker(select){
+  background:#211c2b;color:#eee8fd;border:1px solid #574969;border-radius:12px;padding:5px;
+  margin-block:5px;box-shadow:0 14px 34px #07051080;max-block-size:min(45vh,320px);
+  max-inline-size:96vw;scrollbar-width:thin;scrollbar-color:#66557e transparent;font:inherit
+ }
+ select:not([multiple],[size]) option{padding:8px 11px;border-radius:7px;color:#ddd5ef;background:transparent;cursor:pointer;white-space:normal;overflow-wrap:anywhere;gap:8px}
+ select:not([multiple],[size]) option:checked{background:#403350;color:#eadbff;font-weight:600}
+ select:not([multiple],[size]) option:is(:hover,:focus-visible):enabled{background:#554369;color:white;outline:none}
+ select:not([multiple],[size]) option:disabled{opacity:.55;cursor:default}
+ select:not([multiple],[size]) option::checkmark{order:1;margin-inline-start:auto;color:#e4c1ff}
+}
+.bin-row,.neko-bin :is(header,section,footer){display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
+.bin-row>:first-child{min-width:0;flex:1}
+.bin-open,.bin-trash,.ns5 .bin-trash{background:transparent;border:none;border-radius:8px;cursor:pointer;color:var(--fg-1);padding:6px 8px;font-size:12px;flex-shrink:0}
+.bin-open{align-self:flex-start;margin-left:8px;color:var(--lav)}
+.bin-row .bin-trash:is(:hover,:focus-visible){color:#ffacbf;background:#fa94b61e}
+.neko-bin{margin:auto;background:var(--bg-2,#211c2b);color:var(--fg-0,#eee8fd);width:min(440px,94vw);border:1px solid #574969;border-radius:18px;padding:20px;font-size:14px;line-height:1.65;max-height:80vh;overflow:auto;overflow-wrap:anywhere}
+.neko-bin::backdrop{background:#09050fb5;backdrop-filter:blur(5px)}
+.neko-bin h2{margin:0;font-size:18px}
+.neko-bin header{margin-bottom:14px}
+.neko-bin p,.neko-bin small{display:block;color:var(--fg-1);margin:8px 0}
+.neko-bin [role=alert]{color:#ffacbf}
+.neko-bin section{border-top:1px solid var(--line);padding:9px 0}
+.neko-bin footer{justify-content:flex-end;gap:10px;margin-top:20px}
+.neko-bin button{display:flex;align-items:center;border-radius:9px;border:none;background:#ceb4fe18;color:var(--lav);padding:8px 12px;flex-shrink:0;cursor:pointer}
+.neko-bin .bin-confirm{background:#f6b6ca;color:#231522}
+.neko-bin button:hover,.bin-open:hover{filter:brightness(1.15)}
+button.crew-tab{margin-inline-start:auto}

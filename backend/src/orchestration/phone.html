@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#130f19">
+  <link rel="manifest" href="/phone.webmanifest">
+  <link rel="icon" href="/phone.svg">
+  <title>Neko · 手机协作</title>
+  <link rel="stylesheet" href="/phone.css">
+  <script src="/phone.js" defer></script>
+</head>
+<body>
+  <header>
+    <span class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#c2adff" d="M16 0Q20 12 32 16Q20 20 16 32Q12 20 0 16Q12 12 16 0"/><path fill="#f8c5e0" d="M16 0 22 16 16 32 10 16Z"/><path fill="white" d="m16 10 3 6-3 6-3-6Z"/></svg>neko</span>
+    <span id="link">手机协作</span>
+    <button id="alerts" hidden aria-label="通知">通知</button>
+  </header>
+  <main>
+    <section id="login">
+      <p class="kicker">手机协作</p><h1>连接到你的工作台</h1>
+      <p>输入 Neko 桌面上显示的六位配对码。</p>
+      <form id="pair"><input id="code" aria-label="配对码" placeholder="000000" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required>
+      <button class="primary">申请配对</button></form>
+      <small>只有桌面确认后，才能查看共享任务。</small>
+    </section>
+    <section hidden id="wait"><p class="kicker">等待桌面确认</p><h1>请核对两边的数字</h1><strong id="check"></strong>
+      <p>请在电脑的「手机协作」中核对并选择权限，2 分钟内有效。</p><button id="cancel">取消配对</button></section>
+    <section id="offline" hidden><h1>正在重新连接</h1>
+      <p>暂时无法联系电脑，已隐藏任务。请检查网络或确认桌面仍在共享。</p>
+      <button id="forget">清除此页的配对信息</button>
+    </section>
+    <div hidden id="work">
+      <div id="picker"><label for="tasks">当前任务</label><select id="tasks"></select></div>
+      <section id="progress"></section>
+      <section id="approval" hidden></section>
+      <section id="request" hidden>
+        <p class="kicker">需求</p><h1>告诉团队接下来做什么</h1>
+        <p id="permission"></p>
+        <form id="order" hidden>
+          <label for="mode">发送方式</label><select id="mode"></select>
+          <textarea aria-label="需求内容" rows="6" maxlength="2000" placeholder="描述期望的效果和验收标准…" required></textarea>
+          <p id="hint"></p><button class="primary">提交需求</button>
+        </form>
+        <div id="result"></div>
+      </section>
+      <section id="diff" hidden></section>
+      <div><button id="leave">断开本机</button><small id="expires"></small></div>
+    </div>
+    <p id="message" role="status"></p>
+  </main>
+  <nav hidden>
+    <button data-page="progress"><svg viewBox="0 0 24 24"><path d="M3 4h7l2 3h9v13H3zM7 12h10M7 16h5"/></svg>进度</button>
+    <button data-page="approval"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6"/></svg>审批</button>
+    <button data-page="request"><svg viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4zM8 9h8M8 13h5"/></svg>需求</button>
+    <button data-page="diff"><svg viewBox="0 0 24 24"><path d="M9 4 2 12l7 8M15 4l7 8-7 8"/></svg>Diff</button>
+  </nav>
+  <dialog id="inbox"><h2>任务通知</h2><div id="notes"></div>
+    <button id="notify">启用浏览器通知</button><button class="primary" id="back">返回任务</button></dialog>
+  <dialog id="confirm"><h2></h2><p></p><div class="row"><button id="no">返回</button><button id="yes" class="primary">确认</button></div></dialog>
+</body></html>

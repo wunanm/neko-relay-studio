@@ -1,0 +1,23 @@
+.merge-view {container-type:inline-size;min-width:0;margin:12px 0 18px;padding:14px 16px;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;color:var(--fg-1);font-size:13px}
+.merge-view header,.merge-file>div:first-child,.merge-view footer,.merge-options span {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.merge-view header svg {color:#cfabff}
+.merge-view header small,.merge-file strong {margin-left:auto}
+.merge-view small {color:color-mix(in srgb,var(--fg-1) 76%,var(--fg-2));line-height:1.65;font-size:12px}
+.merge-file {padding:12px 0;overflow-wrap:anywhere}
+.merge-file code {font-size:13px;color:var(--fg-1)}
+.merge-file strong {color:#81daba;font-size:12px}
+.merge-file strong[data-wait=true] {color:#ffc370}
+.merge-view fieldset {min-width:0;margin:12px 0 0;padding:0;border:0}
+.merge-view legend {padding:0;margin-bottom:6px;color:#ffd59c}
+.merge-view .merge-file pre {margin:5px 0 0;padding:0;max-height:225px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;line-height:1.6;background:none;color:var(--fg-1);font-size:12px}
+.merge-base,.merge-options label {background:var(--bg-1);border-radius:8px;padding:10px 12px;border:1px solid var(--line);min-width:0}
+.merge-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(228px,100%),1fr));gap:8px;margin-top:8px}
+.merge-options label {cursor:pointer}
+.merge-options label[data-chosen=true] {border-color:#bb89f3;background:#352342}
+.merge-options label:focus-within {outline:2px solid #e6cdff;outline-offset:2px}
+.merge-options input {accent-color:#cc9afa;margin:0}
+.merge-view footer {margin-top:6px}
+.merge-view footer small {flex:1 1 216px}
+.merge-view footer button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 12px;cursor:pointer;border-radius:8px;background:#ceaff8;color:#251333;border:0;font-weight:600}
+.merge-view footer button:disabled {opacity:.55;cursor:default}
+@container (max-width:400px){.merge-view footer button{width:100%}}
