@@ -1,0 +1,148 @@
+import { writeFile, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import path from 'node:path'
+import { baselineManifest, baselineBytes } from './baseline.mjs'
+import { initializeLocalGit } from './localGit.mjs'
+import { scanManifest } from './manifest.mjs'
+import { handle, publish } from './journal.mjs'
+import { checkName, contains, fail, localDirectory, policyVersion } from './policy.mjs'
+
+function relativeName(name: string) {
+  for (const part of name.split('/')) {
+    if (!part || /^\.git$/i.test(part)) fail('INVALID_NAME', '无效基线路径。')
+    checkName(part)
+  }
+  return name
+}
+
+export function workspacePolicy(
+  { policy }: { policy: Awaited<ReturnType<typeof scanManifest>>['policy'] },
+  root: string
+) {
+  if (policy.version !== policyVersion) fail('POLICY_MISMATCH', '当前版本不支持此基线策略。')
+  return {
+    includeOutputs: policy.includeOutputs,
+    protectedPaths: policy.protectedRelative.map((name: string) => path.join(root, relativeName(name))),
+  }
+}
+
+export async function checkRoots(project: string, store: string, workspaces: string) {
+  const roots = await Promise.all([project, store, workspaces].map(localDirectory))
+  if (roots.some((a, i) => roots.some((b, j) => i !== j && contains(a, b))))
+    fail('WORKSPACE_OVERLAP', '原项目、基线存储和成员目录必须互相独立。')
+  // A Git-less fallback must not discover a parent repository.
+  for (let dir = roots[2]; ; dir = path.dirname(dir)) {
+    const metadata = await lstat(path.join(dir, '.git')).catch((error) => {
+      if (error.code !== 'ENOENT') throw error
+    })
+    if (metadata) fail('WORKSPACE_IN_REPO', '成员目录不能嵌套在其他仓库内。')
+    if (dir === path.dirname(dir)) break
+  }
+  return roots
+}
+
+// The host supplies private, existing roots. Only publish the returned handle after verification.
+export async function createMemberWorkspace(options: Materialization) {
+  return materialize(options, null)
+}
+
+export type Materialization = {
+  project: string
+  store: string
+  workspaces: string
+  receipt: { id: string; baselineHash: string; manifestHash: string }
+  git?: string | null
+  signal?: AbortSignal
+  taskId?: string | null
+  memberId?: string | null
+}
+
+export function materialize(
+  options: Materialization,
+  previous:
+    | (Pick<Parameters<typeof handle>[0], 'id' | 'revision' | 'original' | 'pool' | 'taskId' | 'memberId'> & {
+        source: string
+      })
+    | null,
+  preview: true
+): Promise<{ cwd: string; preview: true; dispose(): Promise<void> }>
+
+export function materialize(
+  options: Materialization,
+  previous:
+    | (Pick<Parameters<typeof handle>[0], 'id' | 'revision' | 'original' | 'pool' | 'taskId' | 'memberId'> & {
+        source: string
+      })
+    | null,
+  preview?: false
+): Promise<ReturnType<typeof handle>>
+
+export async function materialize(
+  { project, store, workspaces, receipt, git, signal, taskId = null, memberId = null }: Materialization,
+  previous:
+    | (Pick<Parameters<typeof handle>[0], 'id' | 'revision' | 'original' | 'pool' | 'taskId' | 'memberId'> & {
+        source: string
+      })
+    | null,
+  preview = false
+) {
+  signal?.throwIfAborted()
+  const [source, base, pool] = await checkRoots(project, store, workspaces)
+  const baseline = await baselineManifest(base, receipt, { signal })
+  Object.keys(baseline.files).forEach(relativeName)
+  const root = await mkdtemp(path.join(pool, preview ? 'view-' : 'w-'))
+  let ready = false
+  try {
+    const options = workspacePolicy(baseline, root)
+    const baseCommit = await initializeLocalGit(root, base, baseline, { git, signal })
+    if (!baseCommit)
+      for (const [name, entry] of Object.entries(baseline.files)) {
+        signal?.throwIfAborted()
+        const dest = path.join(root, relativeName(name))
+        await mkdir(path.dirname(dest), { recursive: true })
+        const data = await baselineBytes(base, baseline, name, signal)
+        await writeFile(dest, data, { flag: 'wx', mode: entry.executable ? 0o700 : 0o600, signal })
+      }
+    const { baselineHash } = baseline
+    const actual = await scanManifest(root, { ...options, signal })
+    signal?.throwIfAborted()
+    if (actual.baselineHash !== baselineHash || actual.excluded.some((e) => e.path !== '.git'))
+      fail('MATERIALIZATION_MISMATCH', '工作区文件与基线不一致。')
+    const folder = path.basename(root)
+    const record = {
+      ...(previous ?? { id: folder, source, pool, taskId, memberId, original: receipt }),
+      folder,
+      baseCommit,
+      mode: baseCommit ? 'local-git' : 'manifest',
+      revision: previous ? previous.revision + 1 : 0,
+      checkpoint: receipt,
+      action: previous ? 'restore' : 'create',
+      createdAt: new Date().toISOString(),
+      inode: String((await lstat(root, { bigint: true })).ino),
+    }
+    if (preview) {
+      // Only remove the exact temporary directory created by this invocation.
+      // Never follow a substituted directory or a replaced pool.
+      ready = true
+      return {
+        cwd: root,
+        preview: true,
+        async dispose() {
+          try {
+            if (
+              (await localDirectory(pool)) !== pool ||
+              (await localDirectory(root)) !== root ||
+              String((await lstat(root, { bigint: true })).ino) !== record.inode
+            )
+              return
+            await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 })
+          } catch {} // A locked preview may be retained. Never touch the original.
+        },
+      }
+    }
+    await publish(base, record, signal)
+    ready = true
+    return handle(record)
+  } finally {
+    if (!ready) await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 })
+  }
+}

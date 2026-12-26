@@ -1,12 +1,13 @@
-import { realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import { realpathSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { phoneAssets } from './scripts/phoneAssets.mjs'
 
 export default defineConfig({
   // Use one drive for the HTML entry and Rollup output even through a Windows junction.
   root: realpathSync(fileURLToPath(new URL('.', import.meta.url))),
-  plugins: [react()],
+  plugins: [react(), phoneAssets()],
   // Keep React's cached runtime stable when only Neko panels change.
   build: {
     rollupOptions: {
@@ -21,11 +22,11 @@ export default defineConfig({
         changeOrigin: true,
         configure(proxy) {
           proxy.on('proxyReq', (out, request) => {
-            if (request.headers.origin === 'http://' + request.headers.host)
-              out.setHeader('origin', 'http://' + out.getHeader('host'));
-          });
+            if (request.headers.origin === `http://${request.headers.host}`)
+              out.setHeader('origin', `http://${out.getHeader('host')}`)
+          })
         },
       },
     },
   },
-});
+})

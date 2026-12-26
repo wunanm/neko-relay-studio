@@ -1,0 +1,126 @@
+.ns5 .n-tools .n-table-start {
+  color: var(--lav);
+}
+.n-read-toggle,
+.n-table-person,
+.n-table-options label,
+.n-read-log summary {
+  cursor: pointer;
+}
+.n-read-toggle:has(:checked),
+.ns5 .n-read-warning {
+  color: var(--mint);
+}
+.ns5 .n-read-warning {
+  display: block;
+  padding: 6px 4px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.n-read-log {
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 6px;
+  margin-bottom: 6px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  color: var(--fg-1);
+  font-size: 12px;
+}
+.n-read-log summary {
+  color: var(--mint);
+}
+.n-read-log div {
+  font-family: ui-monospace, monospace;
+}
+.ns5-sheet .n-table-topic {
+  width: 100%;
+  resize: vertical;
+  min-height: 64px;
+  max-height: 27vh;
+  padding: 10px;
+  color: var(--fg-0);
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-0);
+  font: inherit;
+  line-height: 1.5;
+}
+.n-table-person {
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.n-table-person:has(:checked) {
+  background: #bb98fc0e;
+  border-color: #b590f65a;
+}
+.n-table-options small,
+.n-table-budget small,
+.n-table-person .n-fill small {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.n-table-options {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.n-table-options span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.n-table-person input,
+.n-table-options input {
+  flex: none;
+}
+.n-minutes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.n-minutes h3,
+.n-minutes p {
+  margin: 0;
+}
+.n-minutes ul {
+  margin: 4px 0 0;
+  padding-inline-start: 1.35em;
+}
+.n-minutes li::marker,
+.n-minutes b,
+.ns5 .n-table-stage {
+  color: var(--lav);
+}
+.ns5 .n-table-stage {
+  display: block;
+  margin-bottom: 5px;
+}
+@media (max-width: 530px) {
+  .ns5-sheet:has(.n-table-topic) {
+    padding: 12px;
+    max-height: 92dvh;
+  }
+  .ns5-sheet .n-table-topic {
+    height: 64px;
+  }
+  .n-table-options {
+    margin: 8px 0;
+    gap: 6px;
+    padding: 6px 0;
+  }
+  .n-table-person {
+    padding: 5px;
+    gap: 5px;
+  }
+  .n-minutes .n-row {
+    flex-wrap: wrap;
+  }
+}

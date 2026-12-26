@@ -1,20 +1,27 @@
 {
   "name": "neko-gpt-relay-desktop",
   "productName": "Neko Relay Studio",
-  "version": "5.0.6",
+  "version": "6.2.2",
   "private": true,
   "type": "module",
   "main": "main.mjs",
   "scripts": {
+    "backup:windows": "pwsh.exe -NoProfile -File scripts/backup-local-windows.ps1",
+    "clean:staging": "node scripts/staging-cleanup.mjs",
     "prepackage:win": "install-electron",
     "package:win": "npm --prefix ../frontend run build && node scripts/package-win.mjs",
     "prepackage:unix": "install-electron",
     "package:unix": "npm --prefix ../frontend run build && node scripts/package-unix.mjs",
     "matrix": "node scripts/platform-matrix.mjs",
     "verify:vault": "node scripts/verify-vault.mjs",
-    "prebrand": "install-electron",
+    "prebrand": "node ../scripts/build-node.mts && install-electron",
     "brand": "node scripts/brand-exe.mjs",
-    "start": ".\\node_modules\\electron\\dist\\neko.exe"
+    "start": ".\\node_modules\\electron\\dist\\neko.exe",
+    "preclean:staging": "node ../scripts/build-node.mts",
+    "prematrix": "node ../scripts/build-node.mts",
+    "preverify:vault": "node ../scripts/build-node.mts",
+    "prestart": "node ../scripts/build-node.mts",
+    "prebackup:windows": "node ../scripts/build-node.mts"
   },
   "devDependencies": {
     "@types/node-forge": "1.3.14",

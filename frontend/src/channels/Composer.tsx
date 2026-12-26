@@ -1,0 +1,295 @@
+import { MessageEntry, QuoteStrip } from '../shared/ConversationView'
+import { ComposerTools } from './ComposerTools'
+import { insertMention, mentionTrigger } from './composer'
+import { useEffect, useRef } from 'react'
+import { Send, X } from 'lucide-react'
+import { SpeakerAvatar } from '../components/NekoIcons'
+import { channels, avatar, option, detail } from './api'
+import { status, spend, sendLabel } from './composerStatus'
+import type { Chat } from './useChat'
+export function Composer({ chat }: { chat: Chat }) {
+  const {
+    picker,
+    pick,
+    candidates,
+    cursor,
+    at,
+    person,
+    name,
+    manage,
+    advice,
+    auto,
+    low,
+    error,
+    warn,
+    refresh,
+    draft,
+    change,
+    byId,
+    direct,
+    mark,
+    input,
+    target,
+    routeChoice,
+    stale,
+    room,
+    loadFile,
+    active,
+    attachment,
+    files,
+    removeFile,
+    send,
+    disabled,
+    memo,
+    fallback,
+  } = chat
+  const nextPreparation = useRef(0)
+  useEffect(() => {
+    if (active) nextPreparation.current = 0
+  }, [active])
+  function prepareDirect() {
+    if (
+      !direct ||
+      !chat.online ||
+      active ||
+      !room ||
+      stale ||
+      attachment ||
+      !routeChoice?.ready ||
+      !routeChoice.standby ||
+      Date.now() < nextPreparation.current
+    )
+      return
+    nextPreparation.current = Date.now() + 25000
+    // Only the configured seat and revision are sent. Draft text never leaves the composer here.
+    void channels.standby(chat.channel.id, chat.channel.revision, routeChoice.key).catch(() => {})
+  }
+  function choose(id: string) {
+    const field = input.current
+    if (!field || memo || draft.resolveRound || draft.handoff || !draft.text || draft.text === '@')
+      return at(id)
+    const caret = field.selectionStart
+    const trigger = mentionTrigger(draft.text, caret)
+    if (!trigger && target) return at(id)
+    const insertion = insertMention(draft.text, caret, name(id))
+    if (!insertion) {
+      warn('请在正文中点名，避开邮箱、引文和代码。')
+      return
+    }
+    if (insertion.text.length > field.maxLength) {
+      warn('草稿太长，无法插入点名。')
+      return
+    }
+    change({ ...draft, text: insertion.text })
+    pick(false)
+    field.focus()
+    requestAnimationFrame(() => field.setSelectionRange(insertion.caret, insertion.caret))
+  }
+  useEffect(() => {
+    if (!picker || cursor < 0) return
+    input.current
+      ?.closest('.n-compose')
+      ?.querySelector('.n-picker button[aria-current=true]')
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [picker, input, cursor])
+  return (
+    <div className="n-compose">
+      {picker && (
+        <div className="n-picker">
+          <div className="n-row">
+            <b className="n-fill">选择一位工友</b>
+            <button type="button" onClick={() => pick(false)}>
+              <X size={15} />
+            </button>
+          </div>
+          {candidates.map((member, index) => (
+            <button
+              type="button"
+              key={member.id}
+              className="n-row"
+              aria-current={index === cursor}
+              onClick={() => choose(member.id)}
+            >
+              <SpeakerAvatar
+                speaker={avatar(member.id, option(person(member.id), member))}
+                size={30}
+                interactive={false}
+              />
+              {name(member.id)}
+              <small>{detail(option(person(member.id), member))}</small>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              pick(false)
+              manage()
+            }}
+          >
+            ＋ 邀请工友
+          </button>
+        </div>
+      )}
+      {advice && !auto && !low && (
+        <small className="n-learn">
+          本机学习 · 近期 {advice.rounds} 次短稿接力有 {advice.same} 次正文基本未变，建议单人直答。
+        </small>
+      )}
+      {error && (
+        <div role="alert">
+          {error}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              warn('')
+              void refresh()
+            }}
+          >
+            刷新
+          </button>
+        </div>
+      )}
+      {draft.resolveRound && (
+        <div className="n-row">
+          <small className="n-fill">继续处理上轮 · 仅发送输入框内容</small>
+          <button type="button" onClick={() => change({ ...draft, resolveRound: undefined })}>
+            取消关联
+          </button>
+        </div>
+      )}
+      {draft.quote && (
+        <QuoteStrip
+          title={draft.handoff ? '交接' : '引用'}
+          text={byId.get(draft.quote)?.text ?? ''}
+          cancel={() => change({ ...draft, quote: undefined, handoff: false })}
+          icon={<X size={14} />}
+        />
+      )}
+      <ComposerTools chat={chat} />
+      {chat.exploration && target && (
+        <small className="n-read-warning">
+          仅本次 · 「{chat.channel.preferences?.project?.label}」的相关代码片段会发送给{name(target)}
+          。只读，最多 8 步、40 KiB、9 次模型调用，逐次计量。
+        </small>
+      )}
+      {!!files.length && (
+        <div className="n-uploads">
+          {files.map((attachment, index) => (
+            <div className="n-row n-thread" key={attachment.uploadId}>
+              {attachment.image && (
+                <img
+                  src={attachment.image}
+                  width={56}
+                  height={42}
+                  style={{ objectFit: 'contain', borderRadius: 6 }}
+                  alt={`待发送图片 ${attachment.name}`}
+                />
+              )}
+              <small className="n-fill n-cut">
+                {attachment.name} ·{' '}
+                {attachment.image
+                  ? routeChoice?.textPreset
+                    ? '精简看图 · 仅查看附图'
+                    : '原图可能增加用量'
+                  : `${attachment.text?.length} 字`}{' '}
+                · 仅发送本次
+              </small>
+              <button
+                type="button"
+                aria-label="移除附件"
+                title={attachment.name}
+                onClick={() => removeFile(index)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <MessageEntry
+        inputRef={input}
+        disabled={disabled}
+        label={sendLabel(chat)}
+        hint={status(chat)}
+        details={spend(chat)}
+        send={send}
+        icon={<Send size={14} />}
+        input={{
+          onPointerDown: prepareDirect,
+          onInput: prepareDirect,
+          onCompositionStart: prepareDirect,
+          onPaste: (event) => {
+            if (event.clipboardData.files.length) {
+              event.preventDefault()
+              void loadFile(event.clipboardData.files)
+            }
+          },
+          'aria-label': '消息草稿',
+          value: draft.text,
+          placeholder: direct
+            ? '输入私聊消息…'
+            : memo || (!target && !chat.addressError && !draft.handoff)
+              ? '仅本机备忘，不调用工友…'
+              : target
+                ? `发给${name(target)}，@ 可更换或添加工友…`
+                : '输入消息…',
+          onKeyDown: (event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
+            if (picker) {
+              if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault()
+                if (candidates.length)
+                  mark(
+                    (cursor + (event.key === 'ArrowDown' ? 1 : -1) + candidates.length) % candidates.length
+                  )
+              } else if (event.key === 'Enter') {
+                event.preventDefault()
+                if (candidates[cursor]) choose(candidates[cursor].id)
+              }
+            } else if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault()
+              void send()
+            }
+          },
+          onChange: (event) => {
+            const text = event.target.value
+            if (
+              !direct &&
+              !memo &&
+              !draft.resolveRound &&
+              !draft.handoff &&
+              mentionTrigger(text, event.target.selectionStart) &&
+              !(event.nativeEvent as InputEvent).isComposing
+            ) {
+              mark(0)
+              pick(true)
+            } else pick(false)
+            const pinDefault =
+              !direct &&
+              !memo &&
+              !draft.handoff &&
+              !draft.resolveRound &&
+              !draft.target &&
+              !draft.quote &&
+              text &&
+              !text.includes('@')
+            change({
+              ...draft,
+              ...(pinDefault &&
+                fallback && { route: 'auto' as const, target: fallback.id, key: fallback.key }),
+              ...(!text && draft.route === 'auto' && { route: undefined, target: undefined, key: undefined }),
+              text,
+              resolveRound: text ? draft.resolveRound : undefined,
+              ...(!direct &&
+                !draft.resolveRound &&
+                !draft.handoff &&
+                !memo &&
+                text.startsWith('@') && { route: undefined, target: undefined, key: undefined }),
+              ...(direct && !draft.key && { target, key: routeChoice?.key }),
+            })
+          },
+        }}
+      />
+    </div>
+  )
+}

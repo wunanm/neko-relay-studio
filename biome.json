@@ -1,4 +1,5 @@
 {
+  "files": { "includes": ["**", "!!**/packages/protocol/runtime.mjs"] },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
@@ -16,16 +17,25 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": false,
+      "recommended": true,
       "correctness": {
         "noUnusedImports": "error",
         "noUnusedVariables": "error",
-        "noUnreachable": "error"
+        "noUnreachable": "error",
+        "useExhaustiveDependencies": "error"
       },
       "suspicious": {
         "noDebugger": "error",
         "noDuplicateObjectKeys": "error",
         "noExplicitAny": "error"
+      },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": {
+            "maxAllowedComplexity": 35
+          }
+        }
       }
     }
   }

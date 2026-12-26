@@ -1,5 +1,0 @@
-{
-  "extends": "./jsconfig.json",
-  "compilerOptions": { "lib": ["ES2024", "WebWorker"], "types": [] },
-  "include": ["backend/src/orchestration/phone.sw.js"]
-}

@@ -79,19 +79,19 @@ id_ecdsa*
 local-paths.json
 aliyun-credentials.json
 
-# Local milestone notes, handoffs and early design drafts (archived at v3.6.2)
-/NEKO_CORE_*.md
-/Neko_Core_智能编排重构实施规范.md
-/PHASE[0-9]*.md
-/HANDOFF_TO_GPT.md
-/ROADMAP_NEXT_HANDOFF.md
-/API_CONTRACT.md
-/ARCHITECTURE.md
+# Keep local audits and original artwork outside the public distribution.
+/verification/
+/frontend/artwork/
+/docs/OPEN_SOURCE_REVIEW.md
 
-# Ad hoc release reports and screenshots. Keep inputs used by verification scripts.
-/verification/v[0-9]*.png
-/verification/v[0-9]*.json
-!/verification/v270-history.json
-!/verification/v270-paired.json
-!/verification/v300-repeats.json
-!/verification/v362-windows.json
+# Node compiler output beside its .mts/.cts source. Do not author JS here.
+/backend/scripts/**/*.mjs
+/backend/src/**/*.mjs
+/desktop/*.mjs
+/desktop/*.cjs
+/desktop/scripts/**/*.mjs
+/desktop/scripts/**/*.cjs
+/frontend/scripts/**/*.mjs
+/frontend/tests/**/*.mjs
+/scripts/**/*.mjs
+/packages/protocol/build.mjs

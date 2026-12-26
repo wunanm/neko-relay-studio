@@ -1,0 +1,11 @@
+# Keep Biome inputs and reproducible desktop assets identical on Windows checkouts.
+*.mts text eol=lf
+*.cts text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.js text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+*.jsonc text eol=lf

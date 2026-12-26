@@ -1,30 +1,31 @@
-import { Remove, type Bin } from './RecycleBin'
-import { Puzzle } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { uiPreferences } from '../services/uiPreferences'
+import { ChannelTask, type ChannelTaskDraft } from './ChannelTask'
+import type { PhoneScope } from '../types/phone'
+import { useRelayState } from '../services/relayState'
+import { migratePreferences } from './migratePreferences'
+import { ChannelSidebar, Portrait } from './ChannelSidebar'
+import { TaskList } from './TaskList'
+import type { Bin } from './RecycleBin'
+import { Pin, PinOff } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AtSign,
   ChevronRight,
   Files,
-  FileDiff,
   LayoutPanelLeft,
   MessagesSquare,
-  Monitor,
   Plus,
   RefreshCw,
   Search,
-  Terminal,
-  UserPlus,
   Users,
   X,
 } from 'lucide-react'
 import { SpeakerAvatar, SceneArt } from '../components/NekoIcons'
 import { coreLabel, type Summary } from '../services/core'
-import type { ModelCatalog } from '../types/relay'
 import {
   channels,
   memberName,
   avatar,
-  detail,
   option,
   seat,
   type Channel,
@@ -32,58 +33,49 @@ import {
   type Hit,
   type Desk,
   type Seat,
-  type Running,
+  type DrawerTab,
+  type Panel,
+  type Guide,
 } from './api'
-import { Members, Sheet } from './Members'
+import { ExperimentalBadge, Members } from './Members'
 import { Conversation, type Consultations } from './Conversation'
 import './shell.css'
 
-const NewTask = lazy(() =>
-  import('../components/NewCommandModal').then((x) => ({ default: x.NewCommandModal }))
-)
 type Props = {
-  progressPanel: (id: string) => React.ReactNode
+  onPhoneScope?: (scope?: PhoneScope) => void
+  progressPanel: Panel
   library: { id: string; workspacePath: string }[]
   bin: Bin
-  extensions: () => void
+  services: React.ReactNode
   startGroup: boolean
   history: Summary[]
   linkedTask?: string
   online: boolean
-  catalog: ModelCatalog
   desk: Desk
   created: (task: Summary) => void
   visible: boolean
 }
-const sort = (rows: Channel[]) => [...rows].sort((a, b) => b.updated.localeCompare(a.updated))
+const sort = (rows: Channel[]) =>
+  [...rows].sort((previous, next) => next.updated.localeCompare(previous.updated))
 function remember(id: string) {
-  try {
-    localStorage.setItem('neko:last-channel', id)
-  } catch {}
+  uiPreferences.setItem('neko:last-channel', id)
 }
 function last() {
-  try {
-    return localStorage.getItem('neko:last-channel') || ''
-  } catch {
-    return ''
-  }
+  return uiPreferences.getItem('neko:last-channel') || ''
 }
-function Portrait({ person, member }: { person?: Person; member: Seat }) {
-  return <SpeakerAvatar speaker={avatar(member.id, option(person, member))} size={37} interactive={false} />
-}
-function ChannelArt({ channel: c, people }: { channel: Channel; people: Person[] }) {
-  const group = c.members.length > 1
+function ChannelArt({ channel: roomChannel, people }: { channel: Channel; people: Person[] }) {
+  const group = roomChannel.members.length > 1
   return (
-    <span className={'n-avatars' + (group ? ' n-many' : '')}>
-      {c.members.length ? (
-        c.members.slice(0, 4).map((m) => (
-          <span key={m.id}>
+    <span className={`n-avatars${group ? ' n-many' : ''}`}>
+      {roomChannel.members.length ? (
+        roomChannel.members.slice(0, 4).map((member) => (
+          <span key={member.id}>
             <SpeakerAvatar
               speaker={avatar(
-                m.id,
+                member.id,
                 option(
-                  people.find((p) => p.id === m.id),
-                  m
+                  people.find((person) => person.id === member.id),
+                  member
                 )
               )}
               size={group ? 18 : 38}
@@ -99,15 +91,15 @@ function ChannelArt({ channel: c, people }: { channel: Channel; people: Person[]
   )
 }
 export default function AppShell({
+  onPhoneScope,
   progressPanel,
   bin,
   library,
-  extensions,
+  services,
   startGroup,
   history,
   linkedTask,
   online,
-  catalog,
   desk: openDesk,
   created,
   visible,
@@ -115,38 +107,24 @@ export default function AppShell({
   const [stored, list] = useState<Channel[]>([]),
     [people, team] = useState<Person[]>([]),
     [id, select] = useState(last)
+  const [checks, setChecks] = useState<Record<string, string | null>>({})
+  async function inspect(id: string) {
+    if (checks[id] === null) return
+    setChecks((old) => ({ ...old, [id]: null }))
+    const result = await channels
+      .detect(id)
+      .then((response) => response.result)
+      .catch((error: Error) => error.message)
+    setChecks((old) => ({ ...old, [id]: result }))
+  }
+  function connections() {
+    if (window.desktopAPI?.members) window.dispatchEvent(new Event('neko:setup-members'))
+    else desk()
+  }
+  const [guides, setGuides] = useState<Guide[]>([])
+  const [drawer, openDrawer] = useState<DrawerTab>()
   const [summary, report] = useState<Consultations>()
-  const [relays, track] = useState<Running[]>([])
-  useEffect(() => {
-    if (!online || !visible) return
-    let done = false,
-      serial = 0,
-      timer: number
-    async function sync() {
-      const tick = ++serial
-      try {
-        const data = await channels.running()
-        if (!done && tick === serial && Array.isArray(data.relays)) track(data.relays)
-      } catch {
-        /* Next activity or reconnect refreshes the list. */
-      }
-    }
-    function schedule() {
-      clearTimeout(timer)
-      timer = window.setTimeout(sync, 180)
-    }
-    void sync()
-    const fallback = window.setInterval(sync, 30000)
-    window.addEventListener('neko:channel-activity', schedule)
-    window.addEventListener('focus', schedule)
-    return () => {
-      done = true
-      clearTimeout(timer)
-      clearInterval(fallback)
-      window.removeEventListener('neko:channel-activity', schedule)
-      window.removeEventListener('focus', schedule)
-    }
-  }, [visible, online])
+  const relays = useRelayState()
   const [section, tab] = useState<'chats' | 'people' | 'tasks'>('chats'),
     [query, search] = useState('')
   const [mobile, show] = useState(false),
@@ -155,47 +133,49 @@ export default function AppShell({
   const [editor, edit] = useState<{ channel?: Channel; initial?: string } | undefined>(
       startGroup ? {} : undefined
     ),
-    [draft, compose] = useState<{
-      id: string
-      text: string
-      source?: string
-      related?: string[]
-      path?: string
-      consume?: () => void
-      candidate?: string
-    }>()
+    [draft, compose] = useState<ChannelTaskDraft>()
   const [error, warn] = useState(''),
     [loading, spin] = useState(true)
   const version = useRef(0),
     launchTask = useRef(linkedTask)
   // Task updates already arrive over the workbench event stream.
-  const current = new Map(history.map((t) => [t.id, t]))
+  const current = new Map(history.map((task) => [task.id, task]))
   const desk: Desk = (taskId, view) => {
     if (taskId && !current.has(taskId)) {
       warn('任务尚未同步或已移除。请刷新任务列表再打开。')
       show(true)
       return
     }
+    if (taskId) {
+      const owner = rows.find((row) => row.tasks.some((job) => job.id === taskId))
+      if (owner) {
+        if (owner.id !== channel?.id) open(owner)
+        pin(taskId)
+        openDrawer(view ?? 'relay')
+        show(false)
+        return
+      }
+    }
     openDesk(taskId, view)
   }
   const rows = stored
-    .filter((c) => !bin.channels.has(c.id))
-    .map((c) => ({
-      ...c,
-      tasks: c.tasks
-        .filter((t) => !bin.removed.has(t.id))
-        .map((t) => {
-          const live = current.get(t.id)
-          return live ? { ...t, status: live.status, title: live.title, updatedAt: live.updatedAt } : t
+    .filter((roomChannel) => !bin.channels.has(roomChannel.id))
+    .map((roomChannel) => ({
+      ...roomChannel,
+      tasks: roomChannel.tasks
+        .filter((task) => !bin.removed.has(task.id))
+        .map((task) => {
+          const live = current.get(task.id)
+          return live ? { ...task, status: live.status, title: live.title, updatedAt: live.updatedAt } : task
         }),
     }))
-    .filter((c) => !bin.removed.has(c.id) || c.tasks.length > 0)
-  const channel = rows.find((c) => c.id === id) ?? rows[0]
+    .filter((roomChannel) => !bin.removed.has(roomChannel.id) || roomChannel.tasks.length > 0)
+  const channel = rows.find((roomChannel) => roomChannel.id === id) ?? rows[0]
   const liveUsage = summary?.id === channel?.id ? summary : undefined
   const missing = liveUsage?.missing ?? channel?.usage.missing ?? 0
-  const lookup = (id: string) => people.find((p) => p.id === id)
+  const lookup = (id: string) => people.find((person) => person.id === id)
   const refresh = useCallback(async () => {
-    const n = ++version.current
+    const requestVersion = ++version.current
     spin(true)
     let complete = false
     let retry: number | undefined
@@ -204,7 +184,7 @@ export default function AppShell({
     async function local() {
       try {
         const data = await channels.local()
-        if (complete || n !== version.current) return
+        if (complete || requestVersion !== version.current) return
         if (Array.isArray(data?.channels)) list((old) => (old.length ? old : data.channels))
         if (Array.isArray(data?.people)) team(data.people)
         retry = window.setTimeout(local, 1800)
@@ -212,52 +192,82 @@ export default function AppShell({
         /* Full index below reports failures. */
       }
     }
-    void local()
+    if (
+      !window.desktopAPI?.isDesktop ||
+      !Object.keys(localStorage).some((key) =>
+        /^neko:(?:channel-draft:|history:|relay-default:|pinned-groups)/.test(key)
+      )
+    )
+      void local()
     try {
       const index = await channels.index()
+      let migrationError = ''
+      if (window.desktopAPI?.isDesktop)
+        await migratePreferences(index.channels).catch(() => {
+          migrationError = '部分旧偏好尚未迁移，请刷新重试'
+        })
       complete = true
-      if (n !== version.current) return
+      if (requestVersion !== version.current) return
       if (!Array.isArray(index?.channels) || !Array.isArray(index.people))
         throw Error('当前后端不支持会话，请检查版本。')
       list((old) =>
         sort(
           index.channels.map(
-            (c) => old.find((x) => x.id === c.id && (x.revision > c.revision || x.updated > c.updated)) ?? c
+            (roomChannel) =>
+              old.find(
+                (item) =>
+                  item.id === roomChannel.id &&
+                  (item.revision > roomChannel.revision || item.updated > roomChannel.updated)
+              ) ?? roomChannel
           )
         )
       )
       team(index.people)
-      warn('')
+      setGuides(index.guides ?? [])
+      warn(migrationError)
       const linked =
-        launchTask.current && index.channels.find((c) => c.tasks.some((t) => t.id === launchTask.current))
+        launchTask.current &&
+        index.channels.find((roomChannel) => roomChannel.tasks.some((task) => task.id === launchTask.current))
       if (linked) {
         remember(linked.id)
         select(linked.id)
         launchTask.current = undefined
-      } else select((old) => (index.channels.some((c) => c.id === old) ? old : index.channels[0]?.id || ''))
-    } catch (e) {
-      if (n === version.current) warn((e as Error).message)
+      } else
+        select((old) =>
+          index.channels.some((roomChannel) => roomChannel.id === old) ? old : index.channels[0]?.id || ''
+        )
+    } catch (event) {
+      if (requestVersion === version.current) warn((event as Error).message)
     } finally {
       complete = true
       clearTimeout(retry)
-      if (n === version.current) spin(false)
+      if (requestVersion === version.current) spin(false)
     }
   }, [])
   useEffect(() => {
-    if (online && visible) void refresh()
+    function refreshMembers() {
+      if (online && visible) void refresh()
+    }
+    refreshMembers()
+    window.addEventListener('neko:members-changed', refreshMembers)
     return () => {
+      window.removeEventListener('neko:members-changed', refreshMembers)
       version.current++
     }
   }, [online, visible, refresh])
   useEffect(() => {
     if (!visible) return
-    function shortcuts(e: KeyboardEvent) {
-      if (e.ctrlKey && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open],[role=dialog]')) {
-        e.preventDefault()
+    function shortcuts(event: KeyboardEvent) {
+      if (
+        event.ctrlKey &&
+        event.key.toLowerCase() === 'k' &&
+        !document.querySelector('dialog[open],[role=dialog]')
+      ) {
+        event.preventDefault()
         show(true)
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.ns5 .n-search input')?.focus())
       }
-      if (e.key === 'Escape') show(false)
+      if (event.key === 'Escape') show(false)
     }
     window.addEventListener('keydown', shortcuts)
     return () => window.removeEventListener('keydown', shortcuts)
@@ -267,7 +277,7 @@ export default function AppShell({
     found([])
     if (!term || section !== 'chats') return
     let stale = false
-    const t = setTimeout(
+    const searchTimer = setTimeout(
       () =>
         channels
           .search(term)
@@ -281,95 +291,143 @@ export default function AppShell({
     )
     return () => {
       stale = true
-      clearTimeout(t)
+      clearTimeout(searchTimer)
     }
   }, [term, section])
-  function open(c: Channel, h?: Hit) {
+  function open(roomChannel: Channel, searchHit?: Hit) {
     launchTask.current = undefined
-    select(c.id)
-    remember(c.id)
+    openDrawer(undefined)
+    select(roomChannel.id)
+    remember(roomChannel.id)
     show(false)
-    jump(h)
+    jump(searchHit)
     search('')
     tab('chats')
   }
   const update = useCallback(
-    (c: Channel) => list((old) => sort([c, ...old.filter((a) => a.id !== c.id)])),
+    (roomChannel: Channel) =>
+      list((old) => sort([roomChannel, ...old.filter((previous) => previous.id !== roomChannel.id)])),
     []
   )
-  async function save(title: string, members: Seat[], direct = false) {
+  async function save(title: string, members: Seat[], direct = false, groupHistory?: boolean) {
     const current = direct ? undefined : editor?.channel
-    const { channel: c } = await channels.save({
+    const { channel: roomChannel } = await channels.save({
       title,
       members,
+      groupHistory,
       action: current ? 'edit' : 'create',
       id: current?.id,
       revision: current?.revision,
       kind: direct ? 'direct' : (current?.kind ?? 'group'),
     })
-    update(c)
-    open(c)
+    update(roomChannel)
+    open(roomChannel)
     edit(undefined)
     if (loading) void refresh()
   }
-  const privateChat = (p: Person) => {
-    const c = rows.find((x) => x.kind === 'direct' && x.members[0]?.id === p.id)
-    if (c) open(c)
-    else if (stored.some((x) => x.kind === 'direct' && x.members[0]?.id === p.id && bin.channels.has(x.id)))
+  const privateChat = (person: Person) => {
+    const roomChannel = rows.find((item) => item.kind === 'direct' && item.members[0]?.id === person.id)
+    if (roomChannel) open(roomChannel)
+    else if (
+      stored.some(
+        (item) => item.kind === 'direct' && item.members[0]?.id === person.id && bin.channels.has(item.id)
+      )
+    )
       bin.open()
-    else void save(p.name, [seat(p)], true).catch((e) => warn(e.message))
+    else void save(person.name, [seat(person)], true).catch((event) => warn(event.message))
   }
   const manage = (initial?: string) =>
     people.length ? edit({ channel, initial }) : warn('工友配置尚未就绪，请稍后刷新。')
   const [currentJob, pin] = useState(linkedTask)
-  const job = channel?.tasks.find((t) => t.id === currentJob) ?? channel?.tasks[0]
-  const [status, filterStatus] = useState('')
-  const tasks = rows
-    .flatMap((c) => c.tasks.map((t) => ({ c, t })))
+  const job = channel?.tasks.find((task) => task.id === currentJob) ?? channel?.tasks[0]
+  const channelId = channel?.id,
+    jobId = job?.id,
+    jobTitle = job?.title
+  useEffect(() => {
+    if (!onPhoneScope) return
+    onPhoneScope({ channel: channelId, task: jobId ? { id: jobId, title: jobTitle ?? '' } : undefined })
+    return () => onPhoneScope(undefined)
+  }, [onPhoneScope, channelId, jobId, jobTitle])
+  async function togglePin(channel: Channel) {
+    try {
+      update(
+        (await channels.preferences(channel.id, { action: 'pin', value: !channel.preferences?.pin })).channel
+      )
+    } catch (error) {
+      warn((error as Error).message)
+    }
+  }
+  const filtered = rows
     .filter(
-      ({ t }) =>
-        (!status || t.status === status) && (t.title + ' ' + coreLabel(t.status)).toLowerCase().includes(term)
+      (roomChannel) =>
+        roomChannel.title.toLowerCase().includes(term) ||
+        roomChannel.tasks.some((task) => task.title.toLowerCase().includes(term))
     )
-  const filtered = rows.filter(
-    (c) => c.title.toLowerCase().includes(term) || c.tasks.some((t) => t.title.toLowerCase().includes(term))
-  )
+    .sort((left, right) => (right.preferences?.pin ?? 0) - (left.preferences?.pin ?? 0))
   const projects = [
     ...new Map(
       history
-        .filter((t) => t.workspacePath && !/[/\\]text-spaces[/\\]/i.test(t.workspacePath))
-        .map((t) => [t.workspacePath.toLowerCase(), t])
+        .filter((task) => task.workspacePath && !/[/\\]text-spaces[/\\]/i.test(task.workspacePath))
+        .map((task) => [task.workspacePath.toLowerCase(), task])
     ).values(),
   ]
   const past = [
     ...new Set(
-      channel?.tasks.flatMap((t) => {
-        const job = current.get(t.id)
+      channel?.tasks.flatMap((task) => {
+        const job = current.get(task.id)
         return [...(job?.teamIds ?? []), job?.author, job?.reviewer].flatMap((id) =>
-          id ? [memberName(id) ?? id] : []
+          id ? [memberName(id, people) ?? id] : []
         )
       }) ?? []
     ),
   ]
-  const contacts = people.filter((p) =>
-    (p.name + ' ' + p.options.map((o) => o.model).join(' ')).toLowerCase().includes(term)
+  const contacts = people.filter((person) =>
+    `${person.name} ${person.options.map((routeChoice) => routeChoice.model).join(' ')}`
+      .toLowerCase()
+      .includes(term)
   )
-  const row = (c: Channel) => (
-    <button className="n-row n-entry" key={c.id} aria-current={channel?.id === c.id} onClick={() => open(c)}>
-      <ChannelArt channel={c} people={people} />
-      <span className="n-fill">
-        <b className="n-cut">{c.title}</b>
-        <small className="n-cut">
-          {relays.some((r) => r.channelId === c.id) && <strong>代批中 · </strong>}
-          {c.legacy ? '历史任务 · ' : ''}
-          {c.last ||
-            (c.tasks[0]
-              ? coreLabel(c.tasks[0].status)
-              : c.kind === 'group'
-                ? c.members.length + ' 位工友'
-                : '开始私聊')}
-        </small>
-      </span>
-    </button>
+  const row = (roomChannel: Channel) => (
+    <div key={roomChannel.id} className="n-index-row">
+      <button
+        type="button"
+        className="n-row n-entry"
+        key={roomChannel.id}
+        aria-current={channel?.id === roomChannel.id}
+        onClick={() => open(roomChannel)}
+      >
+        <ChannelArt channel={roomChannel} people={people} />
+        <span className="n-fill">
+          <b className="n-cut">{roomChannel.title}</b>
+          <small className="n-cut">
+            {relays.some(
+              (relay) => relay.channelId === roomChannel.id && relay.relay.mode === 'roundtable'
+            ) ? (
+              <strong>圆桌中 · </strong>
+            ) : (
+              relays.some((relay) => relay.channelId === roomChannel.id) && <strong>代批中 · </strong>
+            )}
+            {roomChannel.legacy ? '历史任务 · ' : ''}
+            {roomChannel.last ||
+              (roomChannel.tasks[0]
+                ? coreLabel(roomChannel.tasks[0].status)
+                : roomChannel.kind === 'group'
+                  ? `${roomChannel.members.length} 位工友`
+                  : '开始私聊')}
+          </small>
+        </span>
+      </button>
+      {roomChannel.kind === 'group' && !roomChannel.legacy && (
+        <button
+          type="button"
+          className="n-pin"
+          aria-label={roomChannel.preferences?.pin ? '取消群置顶' : '群置顶'}
+          aria-pressed={!!roomChannel.preferences?.pin}
+          onClick={() => togglePin(roomChannel)}
+        >
+          {roomChannel.preferences?.pin ? <PinOff size={15} /> : <Pin size={15} />}
+        </button>
+      )}
+    </div>
   )
   return (
     <div className="ns5 n-app" data-list={mobile || !channel} hidden={!visible}>
@@ -381,12 +439,13 @@ export default function AppShell({
             ['people', '工友', Users],
             ['tasks', '任务', Files],
           ] as const
-        ).map(([k, title, Icon]) => (
+        ).map(([key, title, Icon]) => (
           <button
-            key={k}
-            aria-pressed={section === k}
+            type="button"
+            key={key}
+            aria-pressed={section === key}
             onClick={() => {
-              tab(k)
+              tab(key)
               search('')
               show(true)
             }}
@@ -395,11 +454,13 @@ export default function AppShell({
             {title}
           </button>
         ))}
-        <button aria-label="扩展中心" title="扩展中心" onClick={extensions}>
-          <Puzzle size={21} />
-          扩展
-        </button>
-        <button className="n-bottom" onClick={() => desk()} title="全局工作台 · 回到上次访问的任务">
+        {services}
+        <button
+          type="button"
+          className="n-bottom"
+          onClick={() => desk()}
+          title="全局工作台 · 回到上次访问的任务"
+        >
           <LayoutPanelLeft size={21} />
           全部项目
         </button>
@@ -407,10 +468,11 @@ export default function AppShell({
       <section className="n-index">
         <div className="n-row">
           <h2 className="n-fill">{{ chats: '消息', people: '我的工友', tasks: '全部任务' }[section]}</h2>
-          <button aria-label="刷新会话" disabled={loading || !online} onClick={refresh}>
+          <button type="button" aria-label="刷新会话" disabled={loading || !online} onClick={refresh}>
             <RefreshCw size={15} className={loading ? 'n-spin' : ''} />
           </button>
           <button
+            type="button"
             className="n-primary"
             aria-label={section === 'tasks' ? '新建任务' : '发起群聊'}
             title="发起群聊或新建任务"
@@ -420,7 +482,7 @@ export default function AppShell({
             <Plus size={17} />
           </button>
           {channel && (
-            <button className="n-mobile" aria-label="关闭列表" onClick={() => show(false)}>
+            <button type="button" className="n-mobile" aria-label="关闭列表" onClick={() => show(false)}>
               <X size={16} />
             </button>
           )}
@@ -432,10 +494,10 @@ export default function AppShell({
             aria-label="搜索会话"
             placeholder={section === 'chats' ? '搜索会话、任务和群消息' : '搜索'}
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onChange={(event) => search(event.target.value)}
           />
           {query && (
-            <button aria-label="清空" onClick={() => search('')}>
+            <button type="button" aria-label="清空" onClick={() => search('')}>
               <X size={13} />
             </button>
           )}
@@ -445,129 +507,106 @@ export default function AppShell({
           {section === 'people' ? (
             <>
               <p className="n-hint">点击头像开始私聊</p>
-              {contacts.map((p) => (
-                <button className="n-row n-entry" key={p.id} onClick={() => privateChat(p)}>
-                  <Portrait member={seat(p)} person={p} />
+              {contacts.map((person) => (
+                <button
+                  type="button"
+                  className="n-row n-entry"
+                  key={person.id}
+                  onClick={() => privateChat(person)}
+                >
+                  <Portrait member={seat(person)} person={person} />
                   <span className="n-fill">
-                    <b>{p.name}</b>
-                    <small className="n-cut">
-                      {[...new Set(p.options.map((o) => o.driver))].join(' / ')}
-                    </small>
+                    <b>{person.name}</b>
+                    {[...new Map(person.options.map((route) => [route.driver, route.experimental]))].map(
+                      ([driver, experimental]) => (
+                        <small className="n-driver" key={driver}>
+                          {driver}
+                          {experimental && <ExperimentalBadge />}
+                        </small>
+                      )
+                    )}
                   </span>
                   <ChevronRight size={14} />
                 </button>
               ))}
-              <button className="n-btn" onClick={() => desk()}>
-                工作台 · 管理接入
+              {guides
+                .filter((guide) => (guide.name + guide.guide).toLowerCase().includes(term))
+                .map((guide) => (
+                  <details className={guide.experimental ? 'n-entry n-guide' : 'n-entry'} key={guide.id}>
+                    <summary>
+                      {guide.name} · 未接入{guide.experimental && <ExperimentalBadge />}
+                    </summary>
+                    <small>{guide.guide}</small>
+                    {guide.experimental && (
+                      <small id={`n-detect-${guide.id}`}>
+                        只检查本机配置或客户端路径，不验证账号，也不调用模型。
+                      </small>
+                    )}
+                    <button
+                      type="button"
+                      className="n-btn"
+                      aria-label={`检测本机接入（${guide.name}）`}
+                      aria-describedby={guide.experimental ? `n-detect-${guide.id}` : undefined}
+                      aria-disabled={checks[guide.id] === null}
+                      onClick={() => inspect(guide.id)}
+                    >
+                      检测本机接入
+                    </button>
+                    <output aria-label={`${guide.name} 本机检测结果`} aria-live="polite" aria-atomic="true">
+                      {checks[guide.id] === null ? '正在检测…' : checks[guide.id]}
+                    </output>
+                  </details>
+                ))}
+              <button type="button" className="n-btn" onClick={connections}>
+                管理接入
               </button>
             </>
           ) : section === 'tasks' ? (
-            <>
-              <div className="n-row">
-                <button className="n-btn" onClick={bin.open}>
-                  回收站 · {bin.items.length}
-                </button>
-                <select
-                  className="n-status"
-                  aria-label="筛选任务状态"
-                  value={status}
-                  onChange={(e) => filterStatus(e.target.value)}
-                >
-                  <option value="">全部状态</option>
-                  {[...new Set([...rows.flatMap((c) => c.tasks.map((t) => t.status)), 'completed'])].map(
-                    (k) => (
-                      <option key={k} value={k}>
-                        {coreLabel(k)}
-                      </option>
-                    )
-                  )}
-                </select>
-              </div>
-              {!!projects.length && (
-                <details className="n-projects">
-                  <summary>管理项目 · {projects.length}</summary>
-                  {projects.map(({ workspacePath: path }) => (
-                    <div className="bin-row" key={path}>
-                      <span title={path}>{path}</span>
-                      <Remove
-                        title={'删除项目 ' + path}
-                        run={() =>
-                          bin.remove(
-                            'project',
-                            library.filter((t) => t.workspacePath === path).map((t) => t.id),
-                            path,
-                            path
-                          )
-                        }
-                      />
-                    </div>
-                  ))}
-                </details>
-              )}
-              {!tasks.length && (
-                <p className="n-hint">{term || status ? '没有匹配的任务' : '尚无任务，可在会话中转任务'}</p>
-              )}
-              {tasks.map(({ c, t }) => (
-                <div className="bin-row" key={t.id} data-task={t.id}>
-                  <button className="n-entry" onClick={() => desk(t.id)}>
-                    <b className="n-cut">{t.title}</b>
-                    <small>
-                      {coreLabel(t.status)}
-                      {t.title !== c.title ? ' · ' + c.title : ''}
-                    </small>
-                  </button>
-                  <Remove title={'删除任务 ' + t.title} run={() => bin.remove('task', [t.id], t.title)} />
-                </div>
-              ))}
-              <button className="n-btn" onClick={() => desk()}>
-                查看工作台与旧版历史
-              </button>
-            </>
+            <TaskList {...{ term, rows, projects, bin, library, desk }} />
           ) : (
             <>
-              {filtered.filter((c) => !c.legacy).map(row)}
-              {filtered.some((c) => c.legacy) && (
+              {filtered.filter((roomChannel) => !roomChannel.legacy).map(row)}
+              {filtered.some((roomChannel) => roomChannel.legacy) && (
                 <details className="n-archive" open={!!term || !!channel?.legacy || undefined}>
-                  <summary>历史任务 · {filtered.filter((c) => c.legacy).length}</summary>
-                  {filtered.filter((c) => c.legacy).map(row)}
+                  <summary>历史任务 · {filtered.filter((roomChannel) => roomChannel.legacy).length}</summary>
+                  {filtered.filter((roomChannel) => roomChannel.legacy).map(row)}
                 </details>
               )}
-              {hits.some((h) => rows.some((x) => x.id === h.channelId)) && (
+              {hits.some((searchHit) => rows.some((item) => item.id === searchHit.channelId)) && (
                 <div className="n-sub">群消息</div>
               )}
-              {hits.map((h) => {
-                const c = rows.find((x) => x.id === h.channelId)
+              {hits.map((searchHit) => {
+                const roomChannel = rows.find((item) => item.id === searchHit.channelId)
                 return (
-                  c && (
-                    <button key={h.id} className="n-entry" onClick={() => open(c, { ...h })}>
-                      <b className="n-cut">{c.title}</b>
-                      <small>{h.text}</small>
+                  roomChannel && (
+                    <button
+                      type="button"
+                      key={searchHit.id}
+                      className="n-entry"
+                      onClick={() => open(roomChannel, { ...searchHit })}
+                    >
+                      <b className="n-cut">{roomChannel.title}</b>
+                      <small>{searchHit.text}</small>
                     </button>
                   )
                 )
               })}
-              {!loading && !filtered.length && !hits.some((h) => rows.some((x) => x.id === h.channelId)) && (
-                <p className="n-hint">{term ? '没有找到匹配项' : '新建群聊，或到工友列表发起私聊'}</p>
-              )}
+              {!loading &&
+                !filtered.length &&
+                !hits.some((searchHit) => rows.some((item) => item.id === searchHit.channelId)) && (
+                  <p className="n-hint">{term ? '没有找到匹配项' : '新建群聊，或到工友列表发起私聊'}</p>
+                )}
             </>
           )}
         </div>
-        <small className="n-footer">
-          {online
-            ? loading
-              ? people.length
-                ? '本机已加载 · 正在核对连接…'
-                : '正在同步…'
-              : people.length + ' 位工友 · 本机历史'
-            : '后端连接中…'}
-        </small>
+        <small className="n-footer">{connectionStatus(online, loading, people.length)}</small>
       </section>
       {channel ? (
         <>
           <Conversation
             progressPanel={progressPanel}
             report={report}
-            remote={relays.find((r) => r.channelId === channel.id)}
+            remote={relays.find((relay) => relay.channelId === channel.id)}
             pin={pin}
             initialJob={currentJob}
             key={channel.id}
@@ -577,161 +616,64 @@ export default function AppShell({
             showList={() => show(true)}
             update={update}
             manage={manage}
-            desk={desk}
+            drawer={drawer}
+            openDrawer={openDrawer}
             projects={projects}
-            task={(text, source, related, path, candidate, consume) =>
-              compose({ id: channel.id, text, source, related, path, candidate, consume })
+            task={(text, source, related, path, candidate, consume, image) =>
+              compose({ id: channel.id, text, source, related, path, candidate, consume, image })
             }
             hit={hit?.channelId === channel.id ? hit : undefined}
           />
-          <aside className="n-side">
-            <div className="n-row">
-              <h3 className="n-fill">{channel.kind === 'group' ? '本群工友' : '私聊对象'}</h3>
-              <small>
-                {channel.members.length}
-                {channel.kind === 'group' ? ' / 32' : ''}
-              </small>
-            </div>
-            {channel.legacy && (
-              <p className="n-hint">
-                {past.length ? '曾参与 · ' + past.join('、') : '历史对话已保留'}
-                。仅当前名单中的工友可接收新消息。
-              </p>
-            )}
-            {channel.members.map((m) => (
-              <button key={m.id} className="n-row n-entry" onClick={() => manage(m.id)}>
-                <Portrait member={m} person={lookup(m.id)} />
-                <span className="n-fill">
-                  <b className="n-cut">
-                    {lookup(m.id)?.name ?? memberName(m.id) ?? m.id} <small>{m.role}</small>
-                  </b>
-                  <small className="n-cut">{detail(option(lookup(m.id), m))}</small>
-                </span>
-                <ChevronRight size={13} />
-              </button>
-            ))}
-            {channel.kind === 'group' && (
-              <button className="n-add" onClick={() => manage()}>
-                <UserPlus size={15} />
-                邀请工友
-              </button>
-            )}
-            <hr />
-            <h3>工作台</h3>
-            {job ? (
-              <>
-                <button className="n-entry n-current-job" title={job.title} onClick={() => desk(job.id)}>
-                  <b>{job.title}</b>
-                  <small>{coreLabel(job.status)} ↗</small>
-                </button>
-                <div className="n-grid">
-                  {(
-                    [
-                      ['diff', 'Diff', FileDiff],
-                      ['terminal', '终端', Terminal],
-                      ['files', '文件', Files],
-                      ['preview', '预览', Monitor],
-                    ] as const
-                  ).map(([k, label, Icon]) => (
-                    <button className="n-btn" key={k} onClick={() => desk(job.id, k)}>
-                      <Icon size={15} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="n-hint">先讨论，确定方向再创建任务。</p>
-            )}
-            <hr />
-            <h3>本会话咨询</h3>
-            <div className="n-total">
-              {channel.usage.tokens.toLocaleString()} <small>输入 + 输出 Token</small>
-            </div>
-            <small>
-              {liveUsage?.calls ?? channel.usage.calls} 次
-              {liveUsage?.active ? ' · ' + liveUsage.active + ' 进行中' : ''} · 金额未知{' '}
-              {channel.usage.unknown} 笔
-            </small>
-            {!!missing && <p>缺少用量回执 {missing} 笔</p>}
-            {!job && !channel.legacy && !stored.find((t) => t.id === channel.id)?.tasks.length && (
-              <button className="n-btn" onClick={() => bin.remove('channel', [channel.id], channel.title)}>
-                删除会话
-              </button>
-            )}
-          </aside>
+          <ChannelSidebar
+            openFiles={() => openDrawer('files')}
+            {...{ channel, people, past, manage, lookup, job, desk, liveUsage, missing, bin, stored }}
+          />
         </>
       ) : (
         <div className="n-empty n-welcome">
           <SceneArt scene="welcome" />
           <h2>今天想和谁一起工作？</h2>
           <div className="n-row">
-            <button className="n-primary" disabled={!people.length} onClick={() => edit({})}>
+            <button type="button" className="n-primary" disabled={!people.length} onClick={() => edit({})}>
               新建群聊
             </button>
-            <button className="n-btn" onClick={() => tab('people')}>
+            <button type="button" className="n-btn" onClick={() => tab('people')}>
               <AtSign size={16} />
               找工友
             </button>
           </div>
-          {!loading && !people.length && <button onClick={() => desk()}>到工作台接入成员</button>}
+          {!loading && !people.length && (
+            <button type="button" onClick={connections}>
+              接入工友
+            </button>
+          )}
         </div>
       )}
       {editor && (
         <Members {...editor} loading={loading} people={people} close={() => edit(undefined)} save={save} />
       )}
       {draft && channel && channel.id === draft.id && (
-        <Suspense
-          fallback={
-            <Sheet title="加载任务" close={() => compose(undefined)}>
-              正在加载…
-            </Sheet>
-          }
-        >
-          <NewTask
-            open
-            initialWorkspace={draft.path}
-            channelId={channel.id}
-            channelRevision={channel.revision}
-            related={draft.related}
-            candidate={draft.candidate}
-            channelLabels={Object.fromEntries(
-              channel.members.flatMap((m) => {
-                const p = lookup(m.id),
-                  o = option(p, m)
-                return o ? [[o.agentId, [p!.name, o.driver, detail(o)].join(' · ')]] : []
-              })
-            )}
-            channelRoster={channel.members
-              .map((m) => {
-                const p = lookup(m.id),
-                  o = option(p, m)
-                return (
-                  (p?.name ?? memberName(m.id) ?? m.id) + ' · ' + detail(o) + (o?.ready ? '' : '（不可用）')
-                )
-              })
-              .join(' / ')}
-            channelAgents={[...channel.members]
-              .sort((a, b) => Number(b.id === draft.source) - Number(a.id === draft.source))
-              .flatMap((m) => {
-                const o = option(lookup(m.id), m)
-                return o?.ready ? [o.agentId] : []
-              })}
-            pluginDraft={draft.text}
-            backendOnline={online}
-            catalog={catalog}
-            onTextCreated={(t) => {
-              draft.consume?.()
-              created(t)
-              void refresh()
-            }}
-            onClose={() => compose(undefined)}
-            onCreate={async () => {
-              throw Error('请使用编排任务')
-            }}
-          />
-        </Suspense>
+        <ChannelTask
+          channel={channel}
+          people={people}
+          online={online}
+          draft={draft}
+          close={() => compose(undefined)}
+          created={(task) => {
+            created(task)
+            pin(task.id)
+            openDrawer('relay')
+            show(false)
+            void refresh()
+          }}
+        />
       )}
     </div>
   )
+}
+
+function connectionStatus(online: boolean, loading: boolean, count: number) {
+  if (!online) return '后端连接中…'
+  if (loading) return count ? '本机已加载 · 正在核对连接…' : '正在同步…'
+  return `${count} 位工友 · 本机历史`
 }

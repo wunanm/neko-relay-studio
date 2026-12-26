@@ -1,0 +1,23 @@
+import { acpTransport } from '../shared/acpTransport.mjs'
+import type { RuntimeContext } from '../shared/driver.mjs'
+import { detectAntigravity } from './acp.mjs'
+import { createCatTeam } from './agent.mjs'
+export function cloudPool({ env }: RuntimeContext) {
+  if (env.NEKO_AGY_ENABLED !== '1') return
+  const acp = acpTransport({
+    source: 'native',
+    discover: detectAntigravity,
+    timeoutMs: 20000,
+    initializeTimeoutMs: 20000,
+    enabled: env.NEKO_NATIVE_ACP !== '0' && env.NEKO_AGY_ACP !== '0',
+  })
+  const team = createCatTeam({ acp })
+  return {
+    name: 'cats',
+    close: team.close,
+    invalidate: team.invalidate,
+    members: team.members,
+    refresh: team.refresh,
+    chatOnly: () => team.claude,
+  }
+}

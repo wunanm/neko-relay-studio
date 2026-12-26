@@ -1,0 +1,56 @@
+.n-workspace-channel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.n-workspace-channel .n-chat {
+  flex: 1;
+  min-height: 0;
+}
+.n-workspace-channel .n-top {
+  min-height: 48px;
+  padding: 6px 12px;
+}
+.n-workspace-channel .n-job {
+  display: none;
+}
+.n-workspace-channel .n-top .n-mobile {
+  display: none;
+}
+.n-task-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  font-size: 12px;
+}
+.ns5 .n-task-tools button {
+  font-size: 12px;
+  padding: 3px 6px;
+  color: var(--lav);
+}
+.n-task-tools strong {
+  color: var(--fg-1);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.n-history {
+  max-height: 60vh;
+  overflow: auto;
+}
+.n-history pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.n-task-tools .n-cut {
+  max-width: 100%;
+}
+.n-task-library .library {
+  position: static;
+}
+.n-task-library .library details {
+  max-width: 100%;
+}

@@ -59,7 +59,11 @@ ClickFinish=点击“完成”退出安装向导。
 Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [Files]
-Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "installer-cleanup.cjs"; Flags: dontcopy
+Source: "runtime-inventory.cjs"; Flags: dontcopy
+Source: "{#Payload}\neko-next.json"; Flags: dontcopy
+Source: "{#Payload}\*"; Excludes: "\neko-next.json,\neko.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "{#Payload}\neko.exe"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: VerifyAndRetire
 
 [Icons]
 Name: "{userprograms}\Neko Relay Studio"; Filename: "{app}\neko.exe"; WorkingDir: "{app}"; AppUserModelID: "com.gemineko.relay.studio"; Check: not IsVerification
@@ -71,9 +75,80 @@ Filename: "{app}\neko.exe"; Description: "启动 Neko Relay Studio"; Flags: nowa
 Filename: "{app}\neko.exe"; Flags: nowait; Check: ResumeAfterUpdate
 
 [UninstallDelete]
+Type: files; Name: "{app}\neko-runtime.json"
 Type: files; Name: "{app}\neko-source.txt"
 
 [Code]
+var
+  UpgradeMode: String;
+
+function SetProcessEnv(Name: String; Value: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+function Attributes(Name: String): LongWord;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function RuntimeSafe(const Dir: String): Boolean;
+var
+  Item: TFindRec;
+begin
+  Result := False;
+  if not DirExists(Dir) then begin Result := True; Exit; end;
+  if (Attributes(Dir) and $400) <> 0 then Exit;
+  if FindFirst(Dir + '\*', Item) then
+  try
+    repeat
+      if (Item.Name <> '.') and (Item.Name <> '..') then begin
+        if (Item.Attributes and $400) <> 0 then Exit;
+        if (Item.Attributes and $10) <> 0 then
+          if not RuntimeSafe(Dir + '\' + Item.Name) then Exit;
+      end;
+    until not FindNext(Item);
+  finally
+    FindClose(Item);
+  end;
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Root: String;
+  Meta: AnsiString;
+begin
+  Result := '';
+  UpgradeMode := 'fresh';
+  Root := ExpandConstant('{app}');
+  if not RuntimeSafe(Root + '\resources') or not RuntimeSafe(Root + '\locales') then begin
+    Result := '运行目录包含链接，请先检查安装位置。';
+    Exit;
+  end;
+  if FileExists(Root + '\neko.exe') and
+     LoadStringFromFile(Root + '\resources\app\package.json', Meta) and
+     (Pos('"neko-relay-studio"', String(Meta)) > 0) then UpgradeMode := 'upgrade';
+end;
+
+procedure VerifyAndRetire;
+var
+  Code: Integer;
+  Args, OldMode, OldOptions: String;
+begin
+  ExtractTemporaryFile('installer-cleanup.cjs');
+  ExtractTemporaryFile('runtime-inventory.cjs');
+  ExtractTemporaryFile('neko-next.json');
+  Args := ExpandConstant('"{tmp}\installer-cleanup.cjs" "{app}" "{tmp}\neko-next.json" ') + UpgradeMode;
+  OldMode := GetEnv('ELECTRON_RUN_AS_NODE');
+  OldOptions := GetEnv('NODE_OPTIONS');
+  try
+    if not SetProcessEnv('NODE_OPTIONS', '') or not SetProcessEnv('ELECTRON_RUN_AS_NODE', '1') then
+      RaiseException('无法启动安装校验。');
+    if not Exec(ExpandConstant('{app}\neko.exe'), Args, ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      RaiseException('安装目录校验未通过，请检查旧文件占用、权限和可用空间。');
+    Log('Neko runtime inventory verified: ' + UpgradeMode);
+  finally
+    SetProcessEnv('ELECTRON_RUN_AS_NODE', OldMode);
+    SetProcessEnv('NODE_OPTIONS', OldOptions);
+  end;
+end;
+
 function ResumeAfterUpdate: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:NEKOLAUNCH|0}') = '1') and (ExpandConstant('{param:NEKOCHECK|0}') <> '1');

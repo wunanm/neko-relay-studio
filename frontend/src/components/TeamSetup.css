@@ -1,35 +1,206 @@
-.nt-team,.nt-project {display:grid;margin:6px 0;gap:10px;min-width:0;font-size:13px}
-.nt-team header,.nt-project>summary,.nt-query,.nt-person,.nt-name,.nt-duty,.nt-limits,.nt-modes{display:flex;align-items:center;gap:7px}
-.nt-team header small,.nt-project>summary small{margin-left:auto}
-.core-setup .nt-team small,.core-setup .nt-project small{color:#bcaecb;font-size:12px;line-height:1.6}
-.nt-team button,.nt-project summary{cursor:pointer;color:inherit;font:inherit}
-.nt-modes {display:grid;grid-template-columns:repeat(3,1fr);gap:4px;border-radius:11px;background:#100e16;padding:4px}
-.nt-modes button,.nt-name,.nt-duty,.nt-reserve{border:1px solid transparent;border-radius:8px;background:transparent;padding:6px}
-.nt-modes button[aria-pressed=true]{background:#32253e;color:#e1c0ff;border-color:#775885}
-.nt-people{display:grid;gap:4px}
-.nt-person{min-width:0;flex-wrap:wrap;border-bottom:1px solid #ffffff0a;padding-bottom:4px}
-.nt-person .nt-name{flex:1;min-width:95px;text-align:left;overflow-wrap:anywhere;color:#a697b3}
-.nt-name[aria-pressed=true]{color:#f4e7ff;background:#b081ec13}
-.nt-name[aria-pressed=true]::after{content:'✓';margin-left:auto;color:#d0a3ff}
-.nt-person .nt-reserve,.nt-person .nt-duty{color:#bfa8d5;font-size:12px}
-.nt-person .nt-reserve[aria-pressed=true]{color:#9fe1d6;background:#46746644}
-.nt-team button:hover,.nt-project summary:hover {color:#fff;background-color:#ba8fe625}
-.nt-roles{width:100%;padding-left:4px}
-.nt-limits{align-items:stretch;gap:10px}
-.nt-limits label{display:grid;gap:5px;min-width:0;flex:1;color:#c2b2d2;font-size:12px}
-.nt-limits .orca-input{min-width:0;width:100%;padding:7px 9px}
-.nt-project{border-block:1px solid #ffffff10;padding:10px 0;margin-bottom:6px}
-.nt-project>summary{color:#d8bdf3;list-style:none;padding:4px 2px}
-.nt-project>summary::after{content:'＋';font-size:14px}
-.nt-project[open]>summary::after{content:'－'}
-.nt-query{margin:10px 0}
-.nt-query .orca-input{min-width:0;flex:1}
-.nt-results{margin-top:8px;max-height:285px;overflow:auto}
-.nt-result{display:flex;align-items:baseline;gap:6px;margin:7px 0}
-.nt-result details{flex:1;min-width:0;overflow-wrap:anywhere;color:#e2d5f4}
-.nt-result input{accent-color:#e2abfa}
-.nt-result pre,.nt-context pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#100e16;padding:9px;max-height:180px;overflow:auto;font-size:12px}
-.nt-project [role=alert],.nt-team [role=alert]{font-size:12px;color:#ffb4c6;margin:0}
-.nt-context{margin:12px 0;font-size:13px;line-height:1.8;color:#c3b1d7;overflow-wrap:anywhere}
-.nt-context summary{cursor:pointer}
-@media(max-width:460px){.nt-person{gap:1px}.nt-person .nt-name small{display:none}.nt-modes button{padding:5px 1px}.nt-query{flex-wrap:wrap}.nt-project>summary small{font-size:11px}}
+.nt-team,
+.nt-project {
+  display: grid;
+  margin: 6px 0;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+}
+.nt-team header,
+.nt-project > summary,
+.nt-query,
+.nt-person,
+.nt-name,
+.nt-duty,
+.nt-limits,
+.nt-modes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.nt-team header small,
+.nt-project > summary small {
+  margin-left: auto;
+}
+.core-setup .nt-team small,
+.core-setup .nt-project small {
+  color: #bcaecb;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.nt-team button,
+.nt-project summary {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.nt-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  border-radius: 11px;
+  background: #100e16;
+  padding: 4px;
+}
+.nt-modes button,
+.nt-name,
+.nt-duty,
+.nt-reserve {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  padding: 6px;
+}
+.nt-modes button[aria-pressed="true"] {
+  background: #32253e;
+  color: #e1c0ff;
+  border-color: #775885;
+}
+.nt-people {
+  display: grid;
+  gap: 4px;
+}
+.nt-person {
+  min-width: 0;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #ffffff0a;
+  padding-bottom: 4px;
+}
+.nt-person .nt-name {
+  flex: 1;
+  min-width: 95px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: #a697b3;
+}
+.nt-name[aria-pressed="true"] {
+  color: #f4e7ff;
+  background: #b081ec13;
+}
+.nt-name[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: auto;
+  color: #d0a3ff;
+}
+.nt-person .nt-reserve,
+.nt-person .nt-duty {
+  color: #bfa8d5;
+  font-size: 12px;
+}
+.nt-person .nt-reserve[aria-pressed="true"] {
+  color: #9fe1d6;
+  background: #46746644;
+}
+.nt-team button:hover,
+.nt-project summary:hover {
+  color: #fff;
+  background-color: #ba8fe625;
+}
+.nt-roles {
+  width: 100%;
+  padding-left: 4px;
+}
+.nt-limits {
+  align-items: stretch;
+  gap: 10px;
+}
+.nt-limits label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  color: #c2b2d2;
+  font-size: 12px;
+}
+.nt-limits .orca-input {
+  min-width: 0;
+  width: 100%;
+  padding: 7px 9px;
+}
+.nt-project {
+  border-block: 1px solid #ffffff10;
+  padding: 10px 0;
+  margin-bottom: 6px;
+}
+.nt-project > summary {
+  color: #d8bdf3;
+  list-style: none;
+  padding: 4px 2px;
+}
+.nt-project > summary::after {
+  content: "＋";
+  font-size: 14px;
+}
+.nt-project[open] > summary::after {
+  content: "－";
+}
+.nt-query {
+  margin: 10px 0;
+}
+.nt-query .orca-input {
+  min-width: 0;
+  flex: 1;
+}
+.nt-results {
+  margin-top: 8px;
+  max-height: 285px;
+  overflow: auto;
+}
+.nt-result {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 7px 0;
+}
+.nt-result details {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #e2d5f4;
+}
+.nt-result input {
+  accent-color: #e2abfa;
+}
+.nt-result pre,
+.nt-context pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #100e16;
+  padding: 9px;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 12px;
+}
+.nt-project [role="alert"],
+.nt-team [role="alert"] {
+  font-size: 12px;
+  color: #ffb4c6;
+  margin: 0;
+}
+.nt-context {
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #c3b1d7;
+  overflow-wrap: anywhere;
+}
+.nt-context summary {
+  cursor: pointer;
+}
+@media (max-width: 460px) {
+  .nt-person {
+    gap: 1px;
+  }
+  .nt-person .nt-name small {
+    display: none;
+  }
+  .nt-modes button {
+    padding: 5px 1px;
+  }
+  .nt-query {
+    flex-wrap: wrap;
+  }
+  .nt-project > summary small {
+    font-size: 11px;
+  }
+}

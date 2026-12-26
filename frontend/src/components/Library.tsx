@@ -1,39 +1,40 @@
-import { ask } from './interaction';
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { Paperclip, FolderOpen, LibraryBig, X } from 'lucide-react';
-import { relayApi } from '../services/api';
+import { keyedRows } from '../viewValues'
+import { ask } from './interaction'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { Paperclip, FolderOpen, LibraryBig, X } from 'lucide-react'
+import { relayApi } from '../services/api'
 
 type Row = {
-  id: string;
-  name: string;
-  size: number;
-  entries: number;
-  chars: number;
-  notes: string[];
-  pics: string[][];
-  scope: string;
-  models: string[];
-  uses: { model: string; bytes: number; images: number; usage?: { input: number; output: number } }[];
-};
-const url = relayApi.apiBase + '/api/library';
-const size = (n: number) => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KiB');
+  id: string
+  name: string
+  size: number
+  entries: number
+  chars: number
+  notes: string[]
+  pics: string[][]
+  scope: string
+  models: string[]
+  uses: { model: string; bytes: number; images: number; usage?: { input: number; output: number } }[]
+}
+const url = `${relayApi.apiBase}/api/library`
+const size = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KiB`)
 export function useLibrary(workspace: string, taskId?: string) {
-  const key = JSON.stringify([workspace.trim(), taskId]);
+  const key = JSON.stringify([workspace.trim(), taskId])
   const [state, set] = useState<{ key: string; selected: Row[]; busy: boolean }>({
     key,
     selected: [],
-    busy: false
-  });
-  const selected = key === state.key ? state.selected : [];
+    busy: false,
+  })
+  const selected = key === state.key ? state.selected : []
   const change = useCallback(
     (fn: (rows: Row[]) => Row[], busy?: boolean) =>
       set((old) => ({
         key,
         selected: fn(old.key === key ? old.selected : []),
-        busy: busy ?? (old.key === key && old.busy)
+        busy: busy ?? (old.key === key && old.busy),
       })),
     [key]
-  );
+  )
   return {
     workspace: workspace.trim(),
     taskId,
@@ -42,27 +43,27 @@ export function useLibrary(workspace: string, taskId?: string) {
     change,
     busy: key === state.key && state.busy,
     ids: selected.map((r) => r.id),
-    sent: () => change((rows) => rows.filter((r) => r.scope === 'session'))
-  };
+    sent: () => change((rows) => rows.filter((r) => r.scope === 'session')),
+  }
 }
-export type Selection = ReturnType<typeof useLibrary>;
+export type Selection = ReturnType<typeof useLibrary>
 export function Library({
   lib,
   attach,
-  disabled
+  disabled,
 }: {
-  lib: Selection;
-  attach: React.MutableRefObject<((files: File[]) => void) | null>;
-  disabled?: boolean;
+  lib: Selection
+  attach: React.MutableRefObject<((files: File[]) => void) | null>
+  disabled?: boolean
 }) {
-  const { workspace, taskId, selected, change, busy } = lib;
+  const { workspace, taskId, selected, change, busy } = lib
   const file = useRef<HTMLInputElement>(null),
     dir = useRef<HTMLInputElement | null>(null),
-    request = useRef<XMLHttpRequest | null>(null);
+    request = useRef<XMLHttpRequest | null>(null)
   const [rows, list] = useState<Row[]>([]),
     [error, fail] = useState(''),
-    [progress, status] = useState('');
-  const [preview, show] = useState<{ id: string; names: string[]; text: string }>();
+    [progress, status] = useState('')
+  const [preview, show] = useState<{ id: string; names: string[]; text: string }>()
   const [opts, options] = useState({
     ocr: false,
     visual: false,
@@ -71,110 +72,113 @@ export function Library({
     page: 1,
     start: 0,
     duration: 120,
-    interval: 10
-  });
-  const [acl, editAcl] = useState('');
-  const [filter, search] = useState('');
-  async function api(op: string, fields: object = {}) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ op, workspace, taskId, ...fields })
-    });
-    const v = await res.json();
-    if (!res.ok) throw Error(v.error || '资料库请求失败');
-    return v;
-  }
-  const remove = (id: string) => change((a) => a.filter((r) => r.id !== id));
+    interval: 10,
+  })
+  const [acl, editAcl] = useState('')
+  const [filter, search] = useState('')
+  const api = useCallback(
+    async (op: string, fields: object = {}) => {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op, workspace, taskId, ...fields }),
+      })
+      const v = await res.json()
+      if (!res.ok) throw Error(v.error || '资料库请求失败')
+      return v
+    },
+    [taskId, workspace]
+  )
+  const remove = (id: string) => change((a) => a.filter((r) => r.id !== id))
   function replace(row: Row) {
-    list((a) => [row, ...a.filter((r) => r.id !== row.id)]);
-    change((a) => a.map((r) => (r.id === row.id ? row : r)).filter((r) => r.scope !== 'local'));
+    list((a) => [row, ...a.filter((r) => r.id !== row.id)])
+    change((a) => a.map((r) => (r.id === row.id ? row : r)).filter((r) => r.scope !== 'local'))
   }
   async function action(row: Row, op: string, fields: object = {}) {
-    fail('');
+    fail('')
     try {
-      const v = await api(op, { id: row.id, scope: row.scope, models: row.models, ...fields });
+      const v = await api(op, { id: row.id, scope: row.scope, models: row.models, ...fields })
       if (op === 'inspect') {
-        editAcl(row.models.join(','));
-        show({ ...v, id: row.id });
+        editAcl(row.models.join(','))
+        show({ ...v, id: row.id })
       }
       if (op === 'delete') {
-        remove(row.id);
-        list((a) => a.filter((r) => r.id !== row.id));
-        show(undefined);
+        remove(row.id)
+        list((a) => a.filter((r) => r.id !== row.id))
+        show(undefined)
       }
-      if (op === 'update') replace(v);
+      if (op === 'update') replace(v)
     } catch (e) {
-      fail(String(e));
+      fail(String(e))
     }
   }
   useEffect(() => {
-    let live = true;
+    let live = true
     if (taskId)
       void api('list')
         .then((a: Row[]) => {
           if (live) {
-            list(a);
+            list(a)
             change((old) => [
               ...old,
-              ...a.filter((r) => r.scope === 'session' && !old.some((o) => o.id === r.id))
-            ]);
+              ...a.filter((r) => r.scope === 'session' && !old.some((o) => o.id === r.id)),
+            ])
           }
         })
-        .catch(() => {});
+        .catch(() => {})
     return () => {
-      live = false;
-      request.current?.abort();
-    };
-  }, [lib.key]);
+      live = false
+      request.current?.abort()
+    }
+  }, [api, taskId, change])
   async function upload(files: File[], folder = false) {
-    if (disabled || busy || request.current || !files.length) return;
-    if (!workspace) return fail('请先选择项目目录');
+    if (disabled || busy || request.current || !files.length) return
+    if (!workspace) return fail('请先选择项目目录')
     if (files.length > (folder ? 5000 : 100 - selected.length))
-      return fail('每轮最多 100 份资料，目录最多 5000 项');
-    fail('');
-    change((a) => a, true);
+      return fail('每轮最多 100 份资料，目录最多 5000 项')
+    fail('')
+    change((a) => a, true)
     try {
       const blobs = folder
-        ? [new Blob([JSON.stringify(files.map((f) => [f.webkitRelativePath, f.size])) + '\n', ...files])]
-        : files;
+        ? [new Blob([`${JSON.stringify(files.map((f) => [f.webkitRelativePath, f.size]))}\n`, ...files])]
+        : files
       for (const [i, blob] of blobs.entries()) {
-        const name = folder ? files[0].webkitRelativePath.split('/')[0] : files[i].name;
-        if (blob.size > 500 * 1024 ** 2) throw Error(name + ' 超过 500 MiB');
+        const name = folder ? files[0].webkitRelativePath.split('/')[0] : files[i].name
+        if (blob.size > 500 * 1024 ** 2) throw Error(`${name} 超过 500 MiB`)
         const row = await new Promise<Row>((resolve, reject) => {
-          const x = (request.current = new XMLHttpRequest());
+          request.current = new XMLHttpRequest()
+          const x = request.current
           x.open(
             'POST',
-            url + '?options=' + encodeURIComponent(JSON.stringify({ workspace, name, folder, ...opts }))
-          );
-          x.setRequestHeader('Content-Type', 'application/octet-stream');
-          x.responseType = 'json';
-          const label = i + 1 + '/' + blobs.length + ' ' + name + ' ';
-          status(label + '上传中');
+            `${url}?options=${encodeURIComponent(JSON.stringify({ workspace, name, folder, ...opts }))}`
+          )
+          x.setRequestHeader('Content-Type', 'application/octet-stream')
+          x.responseType = 'json'
+          const label = `${i + 1}/${blobs.length} ${name} `
+          status(`${label}上传中`)
           x.upload.onprogress = (e) =>
             status(
-              label +
-                (e.loaded === e.total ? '本地解析中' : Math.round((100 * e.loaded) / e.total) + '%')
-            );
+              label + (e.loaded === e.total ? '本地解析中' : `${Math.round((100 * e.loaded) / e.total)}%`)
+            )
           x.onload = () =>
             x.status === 201
               ? resolve(x.response)
-              : reject(Error(name + ' · ' + (x.response?.error || x.status)));
-          x.onerror = x.onabort = () => reject(Error('上传已中断'));
-          x.send(blob);
-        });
-        list((a) => [row, ...a]);
-        change((a) => [...a, row]);
+              : reject(Error(`${name} · ${x.response?.error || x.status}`))
+          x.onerror = x.onabort = () => reject(Error('上传已中断'))
+          x.send(blob)
+        })
+        list((a) => [row, ...a])
+        change((a) => [...a, row])
       }
     } catch (e) {
-      fail(String(e));
+      fail(String(e))
     } finally {
-      request.current = null;
-      status('');
-      change((a) => a, false);
+      request.current = null
+      status('')
+      change((a) => a, false)
     }
   }
-  attach.current = (files) => void upload(files);
+  attach.current = (files) => void upload(files)
   return (
     <div className="library">
       <input
@@ -183,8 +187,8 @@ export function Library({
         multiple
         ref={file}
         onChange={(e) => {
-          void upload(Array.from(e.target.files || []));
-          e.target.value = '';
+          void upload(Array.from(e.target.files || []))
+          e.target.value = ''
         }}
       />
       <input
@@ -192,12 +196,12 @@ export function Library({
         hidden
         multiple
         ref={(el) => {
-          dir.current = el;
-          el?.setAttribute('webkitdirectory', '');
+          dir.current = el
+          el?.setAttribute('webkitdirectory', '')
         }}
         onChange={(e) => {
-          void upload(Array.from(e.target.files || []), true);
-          e.target.value = '';
+          void upload(Array.from(e.target.files || []), true)
+          e.target.value = ''
         }}
       />
       <div className="lib-bar">
@@ -225,7 +229,7 @@ export function Library({
             disabled={disabled}
             type="button"
             key={r.id}
-            title={[r.name, r.chars + ' 字', r.pics.length + ' 图', ...r.notes].join('\n')}
+            title={[r.name, `${r.chars} 字`, `${r.pics.length} 图`, ...r.notes].join('\n')}
             onClick={() => remove(r.id)}
           >
             <span>{r.name}</span>
@@ -238,7 +242,7 @@ export function Library({
           if (e.currentTarget.open)
             void api('list')
               .then(list)
-              .catch((e) => fail(String(e)));
+              .catch((e) => fail(String(e)))
         }}
       >
         <summary>
@@ -273,11 +277,7 @@ export function Library({
               </label>
             ))}
           </div>
-          <input
-            placeholder="搜索已导入的资料"
-            value={filter}
-            onChange={(e) => search(e.target.value)}
-          />
+          <input placeholder="搜索已导入的资料" value={filter} onChange={(e) => search(e.target.value)} />
           {rows
             .filter((r) => r.name.toLowerCase().includes(filter.toLowerCase()))
             .map((r) => (
@@ -312,8 +312,7 @@ export function Library({
                     type="button"
                     disabled={disabled}
                     onClick={async () => {
-                      if (await ask('删除本机资料副本和索引？原件及既有消息保留。'))
-                        void action(r, 'delete');
+                      if (await ask('删除本机资料副本和索引？原件及既有消息保留。')) void action(r, 'delete')
                     }}
                   >
                     删除
@@ -335,21 +334,21 @@ export function Library({
                     >
                       保存权限
                     </button>
-                    <label>当前 {r.models.join(', ') || '全部'}</label>
+                    <span>当前 {r.models.join(', ') || '全部'}</span>
                     {!!preview.names.length && (
                       <select onChange={(e) => void action(r, 'inspect', { entry: +e.target.value })}>
-                        {preview.names.map((n, i) => (
-                          <option key={i} value={i}>
+                        {keyedRows(preview.names).map(({ item: n, rowKey }, i) => (
+                          <option key={rowKey} value={i}>
                             {n}
                           </option>
                         ))}
                       </select>
                     )}
                     <pre>{preview.text}</pre>
-                    {r.uses.map((u, i) => (
-                      <div key={i}>
-                        {u.model} · 引用 {size(u.bytes)} / {u.images} 图 · 整轮输入{' '}
-                        {u.usage?.input ?? '未知'} / 输出 {u.usage?.output ?? '未知'} tokens
+                    {keyedRows(r.uses).map(({ item: u, rowKey }) => (
+                      <div key={rowKey}>
+                        {u.model} · 引用 {size(u.bytes)} / {u.images} 图 · 整轮输入 {u.usage?.input ?? '未知'}{' '}
+                        / 输出 {u.usage?.output ?? '未知'} tokens
                       </div>
                     ))}
                   </div>
@@ -360,5 +359,5 @@ export function Library({
       </details>
       {error && <small role="alert">{error}</small>}
     </div>
-  );
+  )
 }

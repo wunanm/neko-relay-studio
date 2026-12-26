@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "name": "neko-workspace",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:node": "node scripts/build-node.mts",
+    "verify": "npm run check --workspace=@neko/protocol && npm --prefix frontend run verify",
+    "test": "npm --prefix backend test"
+  }
+}

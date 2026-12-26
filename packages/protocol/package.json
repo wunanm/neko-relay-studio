@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "name": "@neko/protocol",
+  "version": "6.2.2",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./runtime.d.mts",
+      "import": "./runtime.mjs"
+    }
+  },
+  "scripts": {
+    "build": "node build.mts",
+    "check": "node build.mts --check"
+  }
+}

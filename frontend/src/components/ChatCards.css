@@ -1,48 +1,242 @@
-.card-metrics {margin-top:12px;font-size:12px;color:var(--fg-1)}
-.card-metrics summary {cursor:pointer;color:var(--lav)}
-.card-metrics table {width:100%;margin-top:10px;font-variant-numeric:tabular-nums}
-.card-metrics th,.card-metrics td {text-align:right;padding:4px 0}
-.card-metrics th:first-child,.card-metrics td:first-child {text-align:left}
+.card-metrics {
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--fg-1);
+}
+.card-metrics summary {
+  cursor: pointer;
+  color: var(--lav);
+}
+.card-metrics table {
+  width: 100%;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.card-metrics th,
+.card-metrics td {
+  text-align: right;
+  padding: 4px 0;
+}
+.card-metrics th:first-child,
+.card-metrics td:first-child {
+  text-align: left;
+}
 .neko-interactive {
-  margin-top:10px;display:grid;gap:10px;min-width:0;width:min(358px,100%);box-sizing:border-box;
-  background:var(--bg-1);border:1px solid var(--line-strong);border-radius:15px;padding:14px;
-  white-space:normal;overflow-wrap:anywhere;color:var(--fg-0);font-size:13px;line-height:1.55
+  margin-top: 10px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  width: min(358px, 100%);
+  box-sizing: border-box;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+  padding: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--fg-0);
+  font-size: 13px;
+  line-height: 1.55;
 }
-.neko-interactive .card-caption {display:flex;align-items:center;gap:6px;color:var(--lav);font-size:12px}
-.neko-interactive fieldset {display:grid;gap:7px;padding:0;margin:0;border:0;min-width:0}
-.neko-interactive label {display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg-2);border-radius:10px;padding:9px 10px;cursor:pointer;min-width:0}
-.neko-interactive label.picked {border-color:var(--lav);background:#b790fa18}
-.neko-interactive input {accent-color:var(--lav);margin:0;flex:none}
-.neko-interactive [type=text] {box-sizing:border-box;width:100%;min-width:0;padding:8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg-0);color:var(--fg-0)}
-.neko-interactive[data-kind=form] label {display:grid;gap:5px;background:transparent;border:0;padding:0}
-.neko-interactive ul {padding-left:18px;margin:0}
-.neko-interactive small {color:var(--fg-1);white-space:pre-wrap;font-size:12px}
-.neko-interactive small[role=alert] {color:var(--bad)}
-.neko-interactive button {min-height:35px;white-space:normal;justify-content:center}
-@media(max-width:768px){.neko-interactive {padding:10px}.neko-interactive button {min-height:42px}}
+.neko-interactive .card-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lav);
+  font-size: 12px;
+}
+.neko-interactive fieldset {
+  display: grid;
+  gap: 7px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.neko-interactive label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  border-radius: 10px;
+  padding: 9px 10px;
+  cursor: pointer;
+  min-width: 0;
+}
+.neko-interactive label.picked {
+  border-color: var(--lav);
+  background: #b790fa18;
+}
+.neko-interactive input {
+  accent-color: var(--lav);
+  margin: 0;
+  flex: none;
+}
+.neko-interactive [type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-0);
+  color: var(--fg-0);
+}
+.neko-interactive[data-kind="form"] label {
+  display: grid;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.neko-interactive ul {
+  padding-left: 18px;
+  margin: 0;
+}
+.neko-interactive small {
+  color: var(--fg-1);
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+.neko-interactive small[role="alert"] {
+  color: var(--bad);
+}
+.neko-interactive button {
+  min-height: 35px;
+  white-space: normal;
+  justify-content: center;
+}
+@media (max-width: 768px) {
+  .neko-interactive {
+    padding: 10px;
+  }
+  .neko-interactive button {
+    min-height: 42px;
+  }
+}
 
-.neko-interactive,.neko-interactive fieldset,.neko-interactive[data-kind=form] label {grid-template-columns:minmax(0,1fr)}
-.neko-interactive button {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.neko-interactive,
+.neko-interactive fieldset,
+.neko-interactive[data-kind="form"] label {
+  grid-template-columns: minmax(0, 1fr);
+}
+.neko-interactive button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 @container (max-width: 580px) {
-  .neko-chat-row:has(.neko-interactive) .neko-bubble {max-width:100%;padding:7px}
+  .neko-chat-row:has(.neko-interactive) .neko-bubble {
+    max-width: 100%;
+    padding: 7px;
+  }
 }
 
-.nd-text {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
-.nd-text [role=heading] {font-size:1.08em;font-weight:700;margin-block:.35em}
-.nd-text pre,.nd-text blockquote {padding:8px 11px;background:var(--bg-1);border-radius:8px;margin:6px 0;white-space:pre-wrap;max-width:100%;overflow:auto}
-.nd-text code {font: .95em/1.6 ui-monospace,Consolas,monospace;background:var(--bg-1);border-radius:4px;padding-inline:3px}
-.nd-text blockquote {border-left:3px solid var(--lav)}
-.nd-text ul {padding-inline-start:1.5em;list-style:disc;margin:6px 0}
-.nd-text strong {font-weight:700}
-.nd-data {display:grid;gap:10px;max-width:100%;overflow:auto;overflow-wrap:anywhere}
-.nd-data svg {width:100%;max-height:180px}
-.nd-data .core-goals {display:flex;flex-wrap:wrap;gap:6px;padding:3px;border-radius:12px;background:var(--bg-0)}
-.nd-data .core-goals button {flex:1 1 6em;border:1px solid transparent;border-radius:9px;padding:5px 9px;font:inherit;font-weight:500;color:var(--fg-1);background:transparent;cursor:pointer}
-.nd-data .core-goals button[aria-pressed=true] {background:var(--bg-2);border-color:var(--lav);color:var(--fg-0);box-shadow:inset 0 -2px var(--lav);font-weight:700}
-.nd-data .core-goals button:disabled {cursor:default;opacity:.7}
-.nd-data p {margin:0}
-.nd-data progress {flex:1;min-width:2em;accent-color:var(--lav)}
-.neko-interactive :is(button,input):focus-visible {outline:2px solid var(--lav);outline-offset:1px}
-.nd-data table {table-layout:fixed}
-.nd-data table {width:100%;border-collapse:collapse;font-size:13px}
-.nd-data td,.nd-data th {padding:6px;text-align:left;border-bottom:1px solid var(--line)}
+.nd-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.nd-text :is(h3, h4, h5, h6) {
+  font-size: 1.08em;
+  font-weight: 700;
+  margin-block: 0.35em;
+}
+.nd-text pre,
+.nd-text blockquote {
+  padding: 8px 11px;
+  background: var(--bg-1);
+  border-radius: 8px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+  max-width: 100%;
+  overflow: auto;
+}
+.nd-text code {
+  font:
+    0.95em / 1.6 ui-monospace,
+    Consolas,
+    monospace;
+  background: var(--bg-1);
+  border-radius: 4px;
+  padding-inline: 3px;
+}
+.nd-text blockquote {
+  border-left: 3px solid var(--lav);
+}
+.nd-text ul {
+  padding-inline-start: 1.5em;
+  list-style: disc;
+  margin: 6px 0;
+}
+.nd-text strong {
+  font-weight: 700;
+}
+.nd-data {
+  display: grid;
+  gap: 10px;
+  max-width: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.nd-data svg {
+  width: 100%;
+  max-height: 180px;
+}
+.nd-data .core-goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-0);
+}
+.nd-data .core-goals button {
+  flex: 1 1 6em;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 5px 9px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--fg-1);
+  background: transparent;
+  cursor: pointer;
+}
+.nd-data .core-goals button[aria-pressed="true"] {
+  background: var(--bg-2);
+  border-color: var(--lav);
+  color: var(--fg-0);
+  box-shadow: inset 0 -2px var(--lav);
+  font-weight: 700;
+}
+.nd-data .core-goals button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.nd-data p {
+  margin: 0;
+}
+.nd-data progress {
+  flex: 1;
+  min-width: 2em;
+  accent-color: var(--lav);
+}
+.neko-interactive :is(button, input):focus-visible {
+  outline: 2px solid var(--lav);
+  outline-offset: 1px;
+}
+.nd-data table {
+  table-layout: fixed;
+}
+.nd-data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.nd-data td,
+.nd-data th {
+  padding: 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}

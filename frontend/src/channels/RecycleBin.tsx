@@ -13,16 +13,16 @@ export function useRecycle(online: boolean) {
   const version = useRef(0)
   useEffect(() => {
     if (!online) return
-    const n = ++version.current
+    const count = ++version.current
     fetchJson<{ items: Item[] }>(url, { cache: 'no-store' })
       .then((data) => {
-        if (n === version.current && Array.isArray(data.items)) {
+        if (count === version.current && Array.isArray(data.items)) {
           set(data.items)
           warn('')
         }
       })
       .catch(() => {
-        if (n === version.current) warn('未能同步回收站，请重新连接。')
+        if (count === version.current) warn('未能同步回收站，请重新连接。')
       })
     return () => {
       version.current++
@@ -37,16 +37,16 @@ export function useRecycle(online: boolean) {
       const data = await fetchJson<{ items: Item[] }>(url, { method: 'POST', body: JSON.stringify(change) })
       set(data.items)
       if (change.action !== 'restore' || !data.items.length) ask(undefined)
-    } catch (e) {
-      warn((e as Error).message)
+    } catch (event) {
+      warn((event as Error).message)
     } finally {
       wait(false)
     }
   }
   const keys = useMemo(
     () => ({
-      removed: new Set(items.filter((i) => i.kind === 'task').map((i) => i.id)),
-      channels: new Set(items.filter((i) => i.kind === 'channel').map((i) => i.id)),
+      removed: new Set(items.filter((item) => item.kind === 'task').map((item) => item.id)),
+      channels: new Set(items.filter((item) => item.kind === 'channel').map((item) => item.id)),
     }),
     [items]
   )
@@ -79,58 +79,63 @@ export function Remove({ title, run }: { title: string; run: () => void }) {
     </button>
   )
 }
-export function RecycleDialog({ bin: b }: { bin: Bin }) {
+export function RecycleDialog({ bin: other }: { bin: Bin }) {
   const ref = useRef<HTMLDialogElement>(null),
-    p = b.pending
+    person = other.pending
   useEffect(() => {
-    if (p !== undefined) ref.current?.showModal()
-  }, [p])
-  if (p === undefined) return null
+    if (person !== undefined) ref.current?.showModal()
+  }, [person])
+  if (person === undefined) return null
   const batches = new Map<string, Item[]>()
-  for (const item of b.items) {
+  for (const item of other.items) {
     if (!batches.has(item.batch)) batches.set(item.batch, [])
-    batches.get(item.batch)!.push(item)
+    batches.get(item.batch)?.push(item)
   }
   return (
     <dialog
       className="neko-bin"
       ref={ref}
       aria-labelledby="bin-title"
-      onCancel={(e) => {
-        e.preventDefault()
-        b.close()
+      onCancel={(event) => {
+        event.preventDefault()
+        other.close()
       }}
     >
       <header>
-        <h2 id="bin-title">{p ? '移入回收站？' : '回收站'}</h2>
-        <button aria-label="关闭" disabled={b.busy} onClick={b.close}>
+        <h2 id="bin-title">{person ? '移入回收站？' : '回收站'}</h2>
+        <button type="button" aria-label="关闭" disabled={other.busy} onClick={other.close}>
           <X size={16} />
         </button>
       </header>
-      {p && (
+      {person && (
         <>
-          <strong>{p.title}</strong>
+          <strong>{person.title}</strong>
           <p>
-            {p.change.action === 'project'
-              ? '移除该目录下全部 ' + p.change.ids.length + ' 条任务，包括搜索范围外的记录。'
-              : p.change.action === 'task'
+            {person.change.action === 'project'
+              ? `移除该目录下全部 ${person.change.ids.length} 条任务，包括搜索范围外的记录。`
+              : person.change.action === 'task'
                 ? '从任务列表中移除这条任务及其专属会话。'
                 : '将此会话从列表中移除。'}
           </p>
         </>
       )}
       <p>随时可恢复。磁盘文件、配置、账本和本机学习数据都会保留。</p>
-      {b.error && <p role="alert">{b.error}</p>}
-      {p ? (
+      {other.error && <p role="alert">{other.error}</p>}
+      {person ? (
         <footer>
-          <button onClick={b.close} disabled={b.busy}>
+          <button type="button" onClick={other.close} disabled={other.busy}>
             取消
           </button>
-          <button className="bin-confirm" onClick={() => b.apply(p.change)} disabled={!b.online || b.busy}>
+          <button
+            type="button"
+            className="bin-confirm"
+            onClick={() => other.apply(person.change)}
+            disabled={!other.online || other.busy}
+          >
             移入回收站
           </button>
         </footer>
-      ) : !b.items.length ? (
+      ) : !other.items.length ? (
         <p>回收站为空</p>
       ) : (
         [...batches].map(([batch, items]) => (
@@ -139,10 +144,14 @@ export function RecycleDialog({ bin: b }: { bin: Bin }) {
               {items[0].label}
               <small>
                 {new Date(items[0].at).toLocaleString()} ·{' '}
-                {items[0].kind === 'channel' ? '会话' : items.length + ' 条任务'}
+                {items[0].kind === 'channel' ? '会话' : `${items.length} 条任务`}
               </small>
             </div>
-            <button disabled={!b.online || b.busy} onClick={() => b.apply({ action: 'restore', batch })}>
+            <button
+              type="button"
+              disabled={!other.online || other.busy}
+              onClick={() => other.apply({ action: 'restore', batch })}
+            >
               恢复
             </button>
           </section>

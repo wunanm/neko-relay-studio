@@ -41,14 +41,14 @@ body,
   background: rgba(255, 236, 255, 0.24);
 }
 
-*:focus-visible {
-  outline: 2px solid var(--lav) !important;
+body #root :focus-visible {
+  outline: 2px solid var(--lav);
   outline-offset: 2px;
   border-radius: 8px;
 }
 
-input[type='checkbox'],
-.lib-panel input[type='checkbox'] {
+input[type="checkbox"],
+.lib-panel input[type="checkbox"] {
   width: 16px;
   height: 16px;
   border-radius: 5px;
@@ -56,13 +56,13 @@ input[type='checkbox'],
   background: transparent;
   transition: all 0.15s ease;
 }
-input[type='checkbox']:checked,
-.lib-panel input[type='checkbox']:checked {
+input[type="checkbox"]:checked,
+.lib-panel input[type="checkbox"]:checked {
   background: var(--lav);
   border-color: var(--lav);
 }
-input[type='checkbox']:checked::after,
-.lib-panel input[type='checkbox']:checked::after {
+input[type="checkbox"]:checked::after,
+.lib-panel input[type="checkbox"]:checked::after {
   width: 8px;
   height: 4px;
   border-left: 2px solid #21173a;
@@ -88,7 +88,7 @@ input[type='checkbox']:checked::after,
   background: var(--bg-0);
 }
 .orca-ide::before {
-  content: '';
+  content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -171,16 +171,16 @@ input[type='checkbox']:checked::after,
   color: var(--fg-0);
   transition: all 0.15s ease;
 }
-.btn-orca:hover:not(:disabled) {
+:where(.btn-orca):where(:hover:not(:disabled)) {
   background: var(--bg-3);
   border-color: rgba(255, 236, 255, 0.22);
 }
-.btn-neko,
-.sidebar-brand .btn-orca-primary,
-.btn-orca-pink {
-  background: var(--neko-grad) !important;
-  color: #2a1830 !important;
-  border: 0 !important;
+body .btn-neko,
+body .sidebar-brand .btn-orca-primary,
+body .btn-orca-pink {
+  background: var(--neko-grad);
+  color: #2a1830;
+  border: 0;
   border-radius: 9px;
   font-weight: 600;
   box-shadow: 0 4px 16px rgba(245, 163, 211, 0.24);
@@ -190,19 +190,19 @@ input[type='checkbox']:checked::after,
 .btn-orca-pink:hover:not(:disabled) {
   filter: brightness(1.08);
 }
-.btn-orca-gold {
-  background: var(--gold) !important;
-  color: #2b2108 !important;
-  border: 0 !important;
+body .btn-orca-gold {
+  background: var(--gold);
+  color: #2b2108;
+  border: 0;
   box-shadow: 0 4px 18px rgba(252, 209, 106, 0.24);
 }
 .btn-orca-gold:hover:not(:disabled) {
   filter: brightness(1.06);
 }
-.btn-orca-lav {
-  background: var(--lav) !important;
-  color: #21173a !important;
-  border: 0 !important;
+body .btn-orca-lav {
+  background: var(--lav);
+  color: #21173a;
+  border: 0;
   box-shadow: 0 4px 18px rgba(195, 166, 255, 0.24);
 }
 .btn-orca-lav:hover:not(:disabled) {
@@ -285,7 +285,7 @@ input[type='checkbox']:checked::after,
 }
 @keyframes neko-fade {
   from {
-    opacity: .8;
+    opacity: 0.8;
     transform: translateY(4px);
   }
   to {
@@ -341,7 +341,7 @@ input[type='checkbox']:checked::after,
   font-size: 12px;
   color: var(--fg-2);
 }
-.nav-scope button[aria-pressed='true'] {
+.nav-scope button[aria-pressed="true"] {
   background: var(--bg-3);
   color: var(--fg-0);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
@@ -357,7 +357,7 @@ input[type='checkbox']:checked::after,
   font-size: 12px;
   color: var(--fg-1);
 }
-.project-switch[aria-expanded='true'] svg {
+.project-switch[aria-expanded="true"] svg {
   color: var(--pink);
 }
 .orca-task-row {
@@ -448,7 +448,7 @@ input[type='checkbox']:checked::after,
   color: var(--fg-0);
 }
 .neko-select-chip::after {
-  content: '▾';
+  content: "▾";
   position: absolute;
   right: 9px;
   font-size: 10px;
@@ -683,7 +683,7 @@ input[type='checkbox']:checked::after,
   color: var(--fg-1);
 }
 .neko-ev-row time {
-  font-family: 'Cascadia Code', Consolas, monospace;
+  font-family: "Cascadia Code", Consolas, monospace;
   color: var(--fg-2);
   font-size: 11px;
 }
@@ -719,7 +719,7 @@ input[type='checkbox']:checked::after,
   padding-left: 48px;
 }
 .neko-pl::before {
-  content: '';
+  content: "";
   position: absolute;
   left: 17px;
   top: 18px;
@@ -852,7 +852,7 @@ input[type='checkbox']:checked::after,
   background: var(--bg-0);
   border: 1px solid var(--line);
   padding: 12px 14px;
-  font-family: 'Cascadia Code', Consolas, monospace;
+  font-family: "Cascadia Code", Consolas, monospace;
   font-size: 11.5px;
   line-height: 1.75;
   color: var(--fg-1);
@@ -877,7 +877,7 @@ input[type='checkbox']:checked::after,
   margin-top: 6px;
 }
 .neko-shimmer::after {
-  content: '';
+  content: "";
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
@@ -904,7 +904,7 @@ input[type='checkbox']:checked::after,
   border-radius: 9px;
   background: var(--bg-0);
   border: 1px solid var(--line);
-  font-family: 'Cascadia Code', Consolas, monospace;
+  font-family: "Cascadia Code", Consolas, monospace;
   font-size: 11.5px;
   color: var(--fg-1);
   cursor: pointer;
@@ -1045,7 +1045,9 @@ input[type='checkbox']:checked::after,
   background: var(--bg-1);
   border: 1px solid var(--line-strong);
   padding: 12px 14px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .composer:focus-within {
   border-color: rgba(245, 163, 211, 0.36);
@@ -1061,7 +1063,11 @@ input[type='checkbox']:checked::after,
   overflow: auto;
   container-type: inline-size;
   padding: 16px;
-  font: 13px/1.6 'Inter','Microsoft YaHei',system-ui,sans-serif;
+  font:
+    13px / 1.6 "Inter",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
   white-space: normal;
   color: var(--fg-0);
 }
@@ -1079,32 +1085,61 @@ input[type='checkbox']:checked::after,
   pointer-events: none;
   filter: drop-shadow(0 8px 12px #08061055);
 }
-.neko-scene[data-scene="welcome"] { width: min(250px, 60cqw, 35vh); }
-.neko-scene[data-scene="loading"] { width: min(142px, 44cqw, 23vh); }
-.neko-pl-header .neko-scene { width: 86px; }
-.neko-pl-header:has(.neko-scene) > div:first-of-type { flex: 1; min-width: 148px; }
-.iframe-stage:has(.neko-sleep-wrap) { background: var(--bg-0); }
-.diff-code-area > .empty-center { padding: 0; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
-.neko-sleep-wrap .neko-sleep-desc { color: var(--fg-1); }
-@media (prefers-reduced-motion: no-preference) {
-  .neko-scene[data-scene="sleep"] { animation: neko-breathe 5s ease-in-out infinite; }
-  .neko-scene[data-scene="loading"] { animation: neko-bob .95s ease-in-out infinite; }
-  .neko-scene[data-scene="loading"][data-character="claude"] { animation: neko-breathe 4s ease-in-out infinite; }
-  .neko-scene[data-scene="loading"][data-character="fish"] { animation-duration: 1.35s; }
-  .neko-scene[data-scene="loading"][data-character="gpt"] { animation-duration: 2.2s; }
-  .neko-scene[data-scene="approved"] { animation: neko-bob .65s ease-in-out 2; }
+.neko-scene[data-scene="welcome"] {
+  width: min(250px, 60cqw, 35vh);
 }
-.neko-sleep-title {
-  margin-top: 14px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--fg-0);
+.neko-scene[data-scene="loading"] {
+  width: min(142px, 44cqw, 23vh);
+}
+.neko-pl-header .neko-scene {
+  width: 86px;
+}
+.neko-pl-header:has(.neko-scene) > div:first-of-type {
+  flex: 1;
+  min-width: 148px;
+}
+.iframe-stage:has(.neko-sleep-wrap) {
+  background: var(--bg-0);
+}
+.diff-code-area > .empty-center {
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .neko-sleep-desc {
   margin-top: 6px;
   font-size: 12.5px;
   color: var(--fg-2);
   line-height: 1.65;
+}
+.neko-sleep-wrap .neko-sleep-desc {
+  color: var(--fg-1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .neko-scene[data-scene="sleep"] {
+    animation: neko-breathe 5s ease-in-out infinite;
+  }
+  .neko-scene[data-scene="loading"] {
+    animation: neko-bob 0.95s ease-in-out infinite;
+  }
+  .neko-scene[data-scene="loading"][data-character="claude"] {
+    animation: neko-breathe 4s ease-in-out infinite;
+  }
+  .neko-scene[data-scene="loading"][data-character="fish"] {
+    animation-duration: 1.35s;
+  }
+  .neko-scene[data-scene="loading"][data-character="gpt"] {
+    animation-duration: 2.2s;
+  }
+  .neko-scene[data-scene="approved"] {
+    animation: neko-bob 0.65s ease-in-out 2;
+  }
+}
+.neko-sleep-title {
+  margin-top: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fg-0);
 }
 .neko-sleep-actions {
   margin-top: 14px;
@@ -1133,4 +1168,17 @@ input[type='checkbox']:checked::after,
   }
 }
 
-
+:where(fieldset) {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+button.chibi-avatar-frame {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  background-color: transparent;
+  cursor: pointer;
+}

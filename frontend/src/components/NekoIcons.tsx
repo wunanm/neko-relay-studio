@@ -1,13 +1,15 @@
-import React from 'react';
+import { AvatarFrame, MoonBadge } from '../shared/Avatar'
+import React from 'react'
 
 interface IconProps {
-  size?: number;
-  className?: string;
+  size?: number
+  className?: string
 }
 
 /** 圆润可爱的双色猫猫脸图标（带小星星发卡与 ω 猫嘴） */
 export const NekoFaceIcon: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg
+    aria-hidden="true"
     width={size}
     height={size}
     viewBox="0 0 28 28"
@@ -48,11 +50,12 @@ export const NekoFaceIcon: React.FC<IconProps> = ({ size = 20, className }) => (
       fill="#FBBF24"
     />
   </svg>
-);
+)
 
 /** 软萌肉垫猫爪图标 */
 export const PawPadIcon: React.FC<IconProps> = ({ size = 18, className }) => (
   <svg
+    aria-hidden="true"
     width={size}
     height={size}
     viewBox="0 0 24 24"
@@ -113,11 +116,12 @@ export const PawPadIcon: React.FC<IconProps> = ({ size = 18, className }) => (
       strokeLinejoin="round"
     />
   </svg>
-);
+)
 
 /** GPT小姐专属星花小龙角徽章图标 */
 export const GptHornIcon: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg
+    aria-hidden="true"
     width={size}
     height={size}
     viewBox="0 0 28 28"
@@ -180,11 +184,12 @@ export const GptHornIcon: React.FC<IconProps> = ({ size = 20, className }) => (
       strokeLinecap="round"
     />
   </svg>
-);
+)
 
 /** 宝贝总指挥专属星钻皇冠图标 */
 export const CrownStarIcon: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg
+    aria-hidden="true"
     width={size}
     height={size}
     viewBox="0 0 24 24"
@@ -202,11 +207,12 @@ export const CrownStarIcon: React.FC<IconProps> = ({ size = 20, className }) => 
     />
     <circle cx="12" cy="14" r="1.6" fill="currentColor" />
   </svg>
-);
+)
 
 /** 双姝星轨接力图标 */
 export const StarRelayIcon: React.FC<IconProps> = ({ size = 20, className }) => (
   <svg
+    aria-hidden="true"
     width={size}
     height={size}
     viewBox="0 0 24 24"
@@ -228,44 +234,48 @@ export const StarRelayIcon: React.FC<IconProps> = ({ size = 20, className }) => 
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <path
-      d="M12 9.8L12.6 11.4L14.2 12L12.6 12.6L12 14.2L11.4 12.6L9.8 12L11.4 11.4L12 9.8Z"
-      fill="#FBBF24"
-    />
+    <path d="M12 9.8L12.6 11.4L14.2 12L12.6 12.6L12 14.2L11.4 12.6L9.8 12L11.4 11.4L12 9.8Z" fill="#FBBF24" />
   </svg>
-);
+)
 
-import type { NekoModelId } from '../types/relay';
-export function nekoFamily(value:string):NekoModelId|undefined{
-  const id=value.trim().toLowerCase().replace(/^neko:/,'');
-  const match=/^(?:gemini-4-)?(carbon|hydrogen|neon)(?:-(?:low|medium|high|xhigh))?$/.exec(id);
-  if(match)return match[1] as NekoModelId;
-  if(/^(?:gemini-)?helium(?:-(?:low|medium|high|xhigh))?$/.test(id))return 'helium';
-  switch(id.split(' · ')[0]){
-    case '碳猫猫':return 'carbon';
-    case '氖猫猫':return 'neon';
-    case '氢猫猫':return 'hydrogen';
-    case '氦猫猫':return 'helium';
+import type { NekoModelId } from '../types/relay'
+export function nekoFamily(value: string): NekoModelId | undefined {
+  const id = value
+    .trim()
+    .toLowerCase()
+    .replace(/^neko:/, '')
+  const match = /^(?:gemini-4-)?(carbon|hydrogen|neon)(?:-(?:low|medium|high|xhigh))?$/.exec(id)
+  if (match) return match[1] as NekoModelId
+  if (/^(?:gemini-)?helium(?:-(?:low|medium|high|xhigh))?$/.test(id)) return 'helium'
+  switch (id.split(' · ')[0]) {
+    case '碳猫猫':
+      return 'carbon'
+    case '氖猫猫':
+      return 'neon'
+    case '氢猫猫':
+      return 'hydrogen'
+    case '氦猫猫':
+      return 'helium'
   }
 }
-function placeholder(event:React.SyntheticEvent<HTMLImageElement>,label?:string){
-  const img=event.currentTarget;
-  img.hidden=!!label;
-  const parent=img.parentElement;
-  if(label)parent?.setAttribute('data-missing',label);
-  else parent?.removeAttribute('data-missing');
+function placeholder(event: React.SyntheticEvent<HTMLImageElement>, label?: string) {
+  const img = event.currentTarget
+  img.hidden = !!label
+  const parent = img.parentElement
+  if (label) parent?.setAttribute('data-missing', label)
+  else parent?.removeAttribute('data-missing')
 }
 
 /** Q版立绘头像组件（支持碳猫猫/氖猫猫/氢猫猫/小克 Claude/GPT姐姐立绘 + 戳一戳弹跳互动） */
 export const ChibiAvatar: React.FC<{
-  character: 'neko' | 'claude' | 'gpt' | 'gem';
-  nekoVariant?: NekoModelId;
-  working?: boolean;
-  ring?: boolean;
-  muted?: boolean;
-  interactive?: boolean;
-  size?: number;
-  className?: string;
+  character: 'neko' | 'claude' | 'gpt' | 'gem'
+  nekoVariant?: NekoModelId
+  working?: boolean
+  ring?: boolean
+  muted?: boolean
+  interactive?: boolean
+  size?: number
+  className?: string
 }> = ({
   character,
   nekoVariant = 'carbon',
@@ -276,93 +286,98 @@ export const ChibiAvatar: React.FC<{
   size = 48,
   className = '',
 }) => {
-  const ref = React.useRef<HTMLDivElement>(null);
-  let src = '/sprites/star-gem.webp';
-  let alt = 'Star Gem';
-  const familyInitial=(name:string)=>name.includes('helium')?'氦':name.slice(0,1).toUpperCase();
-  let variantClass = '';
+  let src = '/sprites/star-gem.webp'
+  let alt = 'Star Gem'
+  const familyInitial = (name: string) => (name.includes('helium') ? '氦' : name.slice(0, 1).toUpperCase())
+  let variantClass = ''
 
+  const applyCharacterGpt = () => {
+    src = working ? '/sprites/gpt-working.webp' : '/sprites/gpt-idle.webp'
+    alt = 'GPT 姐姐'
+  }
   if (character === 'neko') {
-    const family=nekoFamily(nekoVariant);
-    if(!family)return <span aria-label={nekoVariant} className="chibi-avatar-frame" style={{width:size,height:size}}>✦</span>;
-    src = family==='helium'?'/sprites/helium-idle.webp':working ? `/sprites/${family}-working.webp` : `/sprites/${family}-idle.webp`;
-    alt = `${family} 猫猫`;
-    variantClass = `chibi-neko-${family}`;
+    const family = nekoFamily(nekoVariant)
+    if (!family)
+      return (
+        <span
+          role="img"
+          aria-label={nekoVariant}
+          className="chibi-avatar-frame"
+          style={{ width: size, height: size }}
+        >
+          ✦
+        </span>
+      )
+    src =
+      family === 'helium'
+        ? '/sprites/helium-idle.webp'
+        : working
+          ? `/sprites/${family}-working.webp`
+          : `/sprites/${family}-idle.webp`
+    alt = `${family} 猫猫`
+    variantClass = `chibi-neko-${family}`
   } else if (character === 'claude') {
-    src = working ? '/sprites/claude-working.webp' : '/sprites/claude-idle.webp';
-    alt = '小克 Claude';
+    src = working ? '/sprites/claude-working.webp' : '/sprites/claude-idle.webp'
+    alt = '小克 Claude'
   } else if (character === 'gpt') {
-    src = working ? '/sprites/gpt-working.webp' : '/sprites/gpt-idle.webp';
-    alt = 'GPT 姐姐';
+    applyCharacterGpt()
   }
 
-  const ringClass = ring
-    ? character === 'neko'
-      ? 'av-ring-neko'
-      : character === 'claude'
-        ? 'av-ring-claude'
-        : character === 'gpt'
-          ? 'av-ring-gpt'
-          : ''
-    : '';
-  const motionClass =
-    character === 'gem' ? '' : working ? 'neko-bob' : size >= 28 ? 'neko-breathe' : '';
+  const resolveRingClass = () => {
+    return character === 'claude' ? 'av-ring-claude' : character === 'gpt' ? 'av-ring-gpt' : ''
+  }
+  const ringClass = ring ? (character === 'neko' ? 'av-ring-neko' : resolveRingClass()) : ''
+  const motionClass = character === 'gem' ? '' : working ? 'neko-bob' : size >= 28 ? 'neko-breathe' : ''
 
   return (
-    <div
-      ref={ref}
-      onClick={
-        interactive
-          ? (e) => {
-              e.stopPropagation();
-              ref.current?.animate?.(
-                [
-                  { transform: 'scale(1)' },
-                  { transform: 'scale(1.18) rotate(8deg)' },
-                  { transform: 'scale(1)' }
-                ],
-                { duration: 420, easing: 'ease-out' }
-              );
-            }
-          : undefined
-      }
+    <AvatarFrame
+      interactive={interactive}
+      onClick={(e) => {
+        e.stopPropagation()
+        e.currentTarget.animate?.(
+          [{ transform: 'scale(1)' }, { transform: 'scale(1.18) rotate(8deg)' }, { transform: 'scale(1)' }],
+          { duration: 420, easing: 'ease-out' }
+        )
+      }}
       className={`chibi-avatar-frame chibi-${character} ${variantClass} ${ringClass} ${motionClass} ${
         working ? 'is-working' : ''
       } ${muted ? 'is-muted' : ''} ${interactive ? 'is-interactive' : ''} ${className}`}
       style={{ width: size, height: size }}
       title={interactive && character !== 'gem' ? `摸摸${alt}` : undefined}
     >
-      {variantClass==='chibi-neko-helium'&&!working&&size<=72?<AtlasCell character="helium" index={8} avatar/>:
-      <img key={src} src={src} onLoad={e=>placeholder(e)} onError={e=>placeholder(e,familyInitial(alt))} alt={alt} draggable={false} />}
-    </div>
-  );
-};
+      {variantClass === 'chibi-neko-helium' && !working && size <= 72 ? (
+        <AtlasCell character="helium" index={8} avatar />
+      ) : (
+        <img
+          key={src}
+          src={src}
+          onLoad={(e) => placeholder(e)}
+          onError={(e) => placeholder(e, familyInitial(alt))}
+          alt={alt}
+          draggable={false}
+        />
+      )}
+    </AvatarFrame>
+  )
+}
 
-export type SpeakerKind =
-  | 'user'
-  | 'neko'
-  | 'claude'
-  | 'gpt'
-  | 'fish'
-  | 'kimi'
-  | 'acp'
-  | 'system';
+export type SpeakerKind = 'user' | 'neko' | 'claude' | 'gpt' | 'fish' | 'kimi' | 'acp' | 'system'
 
 export interface SpeakerVisual {
-  kind: SpeakerKind;
-  unrecognized?:boolean;
-  nekoVariant: NekoModelId;
-  ringClass: string;
-  bubbleClass: string;
-  nameColor: string;
-  chipClass: string;
+  kind: SpeakerKind
+  unrecognized?: boolean
+  nekoVariant: NekoModelId
+  ringClass: string
+  bubbleClass: string
+  nameColor: string
+  chipClass: string
 }
 
 export function resolveSpeakerVisual(
   idOrActor?: string,
   fallbackVariant: NekoModelId = 'carbon'
 ): SpeakerVisual {
-  const raw = (idOrActor || '').trim().toLowerCase();
+  const raw = (idOrActor || '').trim().toLowerCase()
   if (raw === 'user' || raw === '你' || raw === '指挥官') {
     return {
       kind: 'user',
@@ -370,8 +385,8 @@ export function resolveSpeakerVisual(
       ringClass: 'av-ring-gold',
       bubbleClass: 'b-me',
       nameColor: 'var(--gold)',
-      chipClass: 'c-gold'
-    };
+      chipClass: 'c-gold',
+    }
   }
   if (raw === 'system' || raw === '工坊') {
     return {
@@ -380,18 +395,24 @@ export function resolveSpeakerVisual(
       ringClass: 'av-ring-lav',
       bubbleClass: 'b-claude',
       nameColor: 'var(--fg-1)',
-      chipClass: 'c-mute'
-    };
+      chipClass: 'c-mute',
+    }
   }
-  if (raw === 'dsh' || raw === 'fish' || raw.includes('deepseek') || raw.includes('肥鱼') || raw.includes('百炼')) {
+  if (
+    raw === 'dsh' ||
+    raw === 'fish' ||
+    raw.includes('deepseek') ||
+    raw.includes('肥鱼') ||
+    raw.includes('百炼')
+  ) {
     return {
       kind: 'fish',
       nekoVariant: fallbackVariant,
       ringClass: 'av-ring-fish',
       bubbleClass: 'b-fish',
       nameColor: '#fbbf24',
-      chipClass: 'c-gold'
-    };
+      chipClass: 'c-gold',
+    }
   }
   if (raw === 'kimi' || raw.includes('moonshot')) {
     return {
@@ -400,8 +421,8 @@ export function resolveSpeakerVisual(
       ringClass: 'av-ring-kimi',
       bubbleClass: 'b-kimi',
       nameColor: '#7dd3fc',
-      chipClass: 'c-gpt'
-    };
+      chipClass: 'c-gpt',
+    }
   }
   if (raw === 'acp') {
     return {
@@ -410,8 +431,8 @@ export function resolveSpeakerVisual(
       ringClass: 'av-ring-claude',
       bubbleClass: 'b-claude',
       nameColor: 'var(--lav)',
-      chipClass: 'c-lav'
-    };
+      chipClass: 'c-lav',
+    }
   }
   if (raw.startsWith('neko:claude') || raw.includes('claude') || raw.includes('小克')) {
     return {
@@ -420,25 +441,29 @@ export function resolveSpeakerVisual(
       ringClass: 'av-ring-claude',
       bubbleClass: 'b-claude',
       nameColor: 'var(--lav)',
-      chipClass: 'c-lav'
-    };
+      chipClass: 'c-lav',
+    }
   }
   if (
     raw === 'neko' ||
     raw === 'neko-acp' ||
     raw.startsWith('neko:') ||
     raw.includes('猫') ||
-    raw.startsWith('gemini-')||nekoFamily(raw)
+    raw.startsWith('gemini-') ||
+    nekoFamily(raw)
   ) {
-    const v=nekoFamily(raw)??(['neko','neko-acp','猫猫'].includes(raw)?nekoFamily(fallbackVariant):undefined);
+    const v =
+      nekoFamily(raw) ??
+      (['neko', 'neko-acp', '猫猫'].includes(raw) ? nekoFamily(fallbackVariant) : undefined)
     return {
-      kind: 'neko',unrecognized:!v,
-      nekoVariant: v??fallbackVariant,
+      kind: 'neko',
+      unrecognized: !v,
+      nekoVariant: v ?? fallbackVariant,
       ringClass: 'av-ring-neko',
       bubbleClass: 'b-neko',
-      nameColor: v==='helium'?'#76e2cc':'var(--pink)',
-      chipClass: 'c-neko'
-    };
+      nameColor: v === 'helium' ? '#76e2cc' : 'var(--pink)',
+      chipClass: 'c-neko',
+    }
   }
   return {
     kind: 'gpt',
@@ -446,19 +471,19 @@ export function resolveSpeakerVisual(
     ringClass: 'av-ring-gpt',
     bubbleClass: 'b-gpt',
     nameColor: 'var(--mint)',
-    chipClass: 'c-gpt'
-  };
+    chipClass: 'c-gpt',
+  }
 }
 
 /** 全员统一发言头像组件（覆盖：你/碳猫/氖猫/氢猫/小克/GPT姐姐/大肥鱼/Kimi/ACP/工坊） */
 export const SpeakerAvatar: React.FC<{
-  speaker?: string;
-  fallbackVariant?: NekoModelId;
-  working?: boolean;
-  ring?: boolean;
-  interactive?: boolean;
-  size?: number;
-  className?: string;
+  speaker?: string
+  fallbackVariant?: NekoModelId
+  working?: boolean
+  ring?: boolean
+  interactive?: boolean
+  size?: number
+  className?: string
 }> = ({
   speaker,
   fallbackVariant = 'carbon',
@@ -466,13 +491,29 @@ export const SpeakerAvatar: React.FC<{
   ring = true,
   interactive = true,
   size = 32,
-  className = ''
+  className = '',
 }) => {
-  const ref = React.useRef<HTMLDivElement>(null);
-  const vis = resolveSpeakerVisual(speaker, fallbackVariant);
+  const vis = resolveSpeakerVisual(speaker, fallbackVariant)
 
-  if(vis.unrecognized||speaker==='gem')
-    return <span aria-label={speaker} className={className} style={{display:'inline-grid',placeItems:'center',width:size,height:size,borderRadius:'50%',background:'#413455',color:'#fff'}}>✦</span>;
+  if (vis.unrecognized || speaker === 'gem')
+    return (
+      <span
+        role="img"
+        aria-label={speaker}
+        className={className}
+        style={{
+          display: 'inline-grid',
+          placeItems: 'center',
+          width: size,
+          height: size,
+          borderRadius: '50%',
+          background: '#413455',
+          color: '#fff',
+        }}
+      >
+        ✦
+      </span>
+    )
   if (vis.kind === 'neko' || vis.kind === 'claude' || vis.kind === 'gpt') {
     return (
       <ChibiAvatar
@@ -484,30 +525,22 @@ export const SpeakerAvatar: React.FC<{
         size={size}
         className={className}
       />
-    );
+    )
   }
 
-  const iconSize = Math.max(12, Math.round(size * 0.58));
-  const motion = working ? 'neko-bob' : size >= 28 ? 'neko-breathe' : '';
+  const iconSize = Math.max(12, Math.round(size * 0.58))
+  const motion = working ? 'neko-bob' : size >= 28 ? 'neko-breathe' : ''
 
   return (
-    <div
-      ref={ref}
-      onClick={
-        interactive
-          ? (e) => {
-              e.stopPropagation();
-              ref.current?.animate?.(
-                [
-                  { transform: 'scale(1)' },
-                  { transform: 'scale(1.18) rotate(8deg)' },
-                  { transform: 'scale(1)' }
-                ],
-                { duration: 420, easing: 'ease-out' }
-              );
-            }
-          : undefined
-      }
+    <AvatarFrame
+      interactive={interactive}
+      onClick={(e) => {
+        e.stopPropagation()
+        e.currentTarget.animate?.(
+          [{ transform: 'scale(1)' }, { transform: 'scale(1.18) rotate(8deg)' }, { transform: 'scale(1)' }],
+          { duration: 420, easing: 'ease-out' }
+        )
+      }}
       className={`chibi-avatar-frame speaker-badge speaker-${vis.kind} ${
         ring ? vis.ringClass : ''
       } ${motion} ${interactive ? 'is-interactive' : ''} ${className}`}
@@ -518,79 +551,131 @@ export const SpeakerAvatar: React.FC<{
       ) : vis.kind === 'fish' ? (
         <AtlasCell character="fish" index={8} avatar />
       ) : vis.kind === 'kimi' ? (
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none">
-          <path
-            d="M18.5 15.2A7.5 7.5 0 0 1 8.8 5.5A7.5 7.5 0 1 0 18.5 15.2Z"
-            fill="#7DD3FC"
-            fillOpacity="0.32"
-            stroke="#7DD3FC"
+        <MoonBadge iconSize={iconSize} />
+      ) : vis.kind === 'acp' ? (
+        <svg aria-hidden="true" width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none">
+          <rect
+            x="4"
+            y="5"
+            width="16"
+            height="14"
+            rx="4"
+            stroke="#C3A6FF"
             strokeWidth="1.8"
+            fill="#C3A6FF"
+            fillOpacity="0.2"
+          />
+          <path
+            d="M8 10L10.8 12L8 14M12.5 14H16"
+            stroke="#C3A6FF"
+            strokeWidth="1.8"
+            strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx="16.5" cy="7.5" r="1.3" fill="#FCD16A" />
-        </svg>
-      ) : vis.kind === 'acp' ? (
-        <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none">
-          <rect x="4" y="5" width="16" height="14" rx="4" stroke="#C3A6FF" strokeWidth="1.8" fill="#C3A6FF" fillOpacity="0.2" />
-          <path d="M8 10L10.8 12L8 14M12.5 14H16" stroke="#C3A6FF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       ) : (
-        <img src="/sprites/star-gem.webp" alt="Neko 工坊" style={{ width: '74%', height: '74%', objectFit: 'contain' }} draggable={false} />
+        <img
+          src="/sprites/star-gem.webp"
+          alt="Neko 工坊"
+          style={{ width: '74%', height: '74%', objectFit: 'contain' }}
+          draggable={false}
+        />
       )}
-    </div>
-  );
-};
+    </AvatarFrame>
+  )
+}
 
-export type NekoScene = 'sleep' | 'diff' | 'files' | 'offline' | 'welcome' | 'loading' | 'error' | 'approved';
+export type NekoScene = 'sleep' | 'diff' | 'files' | 'offline' | 'welcome' | 'loading' | 'error' | 'approved'
 
-export type SceneCharacter = NekoModelId | 'claude' | 'gpt' | 'fish' | 'gem';
-export const SceneContext = React.createContext<SceneCharacter>('carbon');
+export type SceneCharacter = NekoModelId | 'claude' | 'gpt' | 'fish' | 'gem'
+export const SceneContext = React.createContext<SceneCharacter>('carbon')
 const slots: Record<NekoScene, number> = {
-  sleep: 0, diff: 1, files: 2, offline: 3, welcome: 4, loading: 5, error: 6, approved: 7
-};
+  sleep: 0,
+  diff: 1,
+  files: 2,
+  offline: 3,
+  welcome: 4,
+  loading: 5,
+  error: 6,
+  approved: 7,
+}
 
-function AtlasCell({character, index, avatar = false}: {
-  character: Exclude<SceneCharacter,'carbon'>; index: number; avatar?: boolean;
+function AtlasCell({
+  character,
+  index,
+  avatar = false,
+}: {
+  character: Exclude<SceneCharacter, 'carbon'>
+  index: number
+  avatar?: boolean
 }) {
-  const row = Math.floor(index / 3);
-  const column = index % 3;
-  return <span className={avatar ? 'scene-cell is-portrait' : 'scene-cell'}>
-    <img src={'/sprites/' + character + '-atlas.webp'} draggable={false} decoding="async"
-      onLoad={e=>placeholder(e)} onError={e=>placeholder(e,character==='helium'?'氦':'✦')}
-      alt={avatar ? character==='helium'?'氦猫猫':'大肥鱼' : ''} style={{left: -column*100 + '%', top: -row*100 + '%'}}/>
-  </span>;
+  const row = Math.floor(index / 3)
+  const column = index % 3
+  return (
+    <span className={avatar ? 'scene-cell is-portrait' : 'scene-cell'}>
+      <img
+        src={`/sprites/${character}-atlas.webp`}
+        draggable={false}
+        decoding="async"
+        onLoad={(e) => placeholder(e)}
+        onError={(e) => placeholder(e, character === 'helium' ? '氦' : '✦')}
+        alt={avatar ? (character === 'helium' ? '氦猫猫' : '大肥鱼') : ''}
+        style={{ left: `${-column * 100}%`, top: `${-row * 100}%` }}
+      />
+    </span>
+  )
 }
 
 const loadingArtwork: Partial<Record<SceneCharacter, string>> = {
   fish: '/sprites/fish-rice.webp',
   claude: '/sprites/claude-tea.webp',
-  gpt: '/sprites/gpt-books.webp'
-};
-
-export function SceneArt({ scene, character }: {scene: NekoScene; character?: SceneCharacter}) {
-  const selected = React.useContext(SceneContext);
-  const id = character || selected;
-  const standalone = id==='gem'?'/sprites/star-gem.webp':scene === 'loading' ? loadingArtwork[id] : undefined;
-  return <span className="neko-scene" data-scene={scene} data-character={id} aria-hidden="true">
-    {id === 'carbon' || standalone ? <img key={id+scene} src={standalone ?? '/sprites/carbon-' + scene + '-scene.webp'} alt="" draggable={false} decoding="async"
-        onLoad={e=>placeholder(e)} onError={e=>placeholder(e,'✦')}/>
-      : <AtlasCell character={id} index={slots[scene]} />}
-  </span>;
+  gpt: '/sprites/gpt-books.webp',
 }
 
-export function NekoEmpty({scene, title, description, children}: React.PropsWithChildren<{
-  scene: NekoScene;
-  title: string;
-  description?: string;
+export function SceneArt({ scene, character }: { scene: NekoScene; character?: SceneCharacter }) {
+  const selected = React.useContext(SceneContext)
+  const id = character || selected
+  const standalone =
+    id === 'gem' ? '/sprites/star-gem.webp' : scene === 'loading' ? loadingArtwork[id] : undefined
+  return (
+    <span className="neko-scene" data-scene={scene} data-character={id} aria-hidden="true">
+      {id === 'carbon' || standalone ? (
+        <img
+          key={id + scene}
+          src={standalone ?? `/sprites/carbon-${scene}-scene.webp`}
+          alt=""
+          draggable={false}
+          decoding="async"
+          onLoad={(e) => placeholder(e)}
+          onError={(e) => placeholder(e, '✦')}
+        />
+      ) : (
+        <AtlasCell character={id} index={slots[scene]} />
+      )}
+    </span>
+  )
+}
+
+export function NekoEmpty({
+  scene,
+  title,
+  description,
+  children,
+}: React.PropsWithChildren<{
+  scene: NekoScene
+  title: string
+  description?: string
 }>) {
   return (
     <div className="neko-sleep-wrap">
       <div className="neko-sleep-card">
         <SceneArt scene={scene} />
-        <div className="neko-sleep-title" role="status">{title}</div>
+        <div className="neko-sleep-title" aria-live="polite" aria-atomic="true">
+          {title}
+        </div>
         {description && <div className="neko-sleep-desc">{description}</div>}
         {children && <div className="neko-sleep-actions">{children}</div>}
       </div>
     </div>
-  );
+  )
 }

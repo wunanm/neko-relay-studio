@@ -1,25 +1,123 @@
-.ext-dialog .pkg,.ext-dialog .pkg-source,.ext-dialog .mcp-tool{min-width:0;overflow-wrap:anywhere}
-.ext-dialog .pkg-file{position:relative;overflow:hidden}
-.ext-dialog .pkg-file input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-.ext-dialog .pkg-file:focus-within{outline:2px solid var(--lav);outline-offset:3px}
-.ext-dialog .pkg footer{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:7px}
-.ext-dialog .pkg details{margin:10px 0}
-.ext-dialog .pkg summary,.pkg-source small,.ext-dialog .pkg p[role=status]{color:var(--lav);font-size:12px}
-.ext-dialog .pkg summary{cursor:pointer}
-.pkg-source{display:grid;gap:5px;padding:12px;background:var(--bg-2);border-radius:9px;margin:10px 0}
-.pkg-source code,.ext-dialog .fingerprint{font:12px/1.5 ui-monospace,monospace;color:var(--fg-1);word-break:break-all;user-select:text;white-space:normal;display:block}
-.ext-dialog .pkg pre{white-space:pre-wrap;font:inherit;max-height:18vh;overflow:auto;background:var(--bg-2);padding:12px;border-radius:9px}
-.ext-dialog .pkg fieldset{border:0;padding:0;margin:0;min-width:0}
-.pkg .ext-permission{margin-top:10px}
-.pkg label:not(.btn-orca),.skills label.check-core{display:flex;align-items:center;gap:9px;margin:12px 0;font-size:13px;flex-wrap:wrap}
-.pkg label>input[type=checkbox],.skills label.check-core input{width:16px;height:16px;margin:0;accent-color:var(--lav)}
-.mcp [role=alert]{border-left:2px solid var(--gold);padding-left:12px;margin-bottom:14px}
-.pkg .skill-empty .btn-orca{margin-top:4px}
-.pkg-output{border-top:1px solid var(--line);margin-top:12px}
-.ext-dialog .pkg button:disabled{opacity:.56}
-@media(max-width:620px){
-  .ext-dialog{padding:14px;box-sizing:border-box}
-  .ext-dialog article{padding:12px}
-  .ext-tabs button{padding:7px 10px}
-  .pkg-source{grid-template-columns:minmax(0,1fr)}
+.pkg-source {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  background: var(--bg-2);
+  border-radius: 9px;
+  margin: 10px 0;
+}
+.ext-dialog .pkg,
+.ext-dialog .pkg-source,
+.ext-dialog .mcp-tool {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ext-dialog .pkg-file {
+  position: relative;
+  overflow: hidden;
+}
+.ext-dialog .pkg-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ext-dialog .pkg-file:focus-within {
+  outline: 2px solid var(--lav);
+  outline-offset: 3px;
+}
+.ext-dialog .pkg footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+.ext-dialog .pkg details {
+  margin: 10px 0;
+}
+.ext-dialog .pkg summary,
+.pkg-source small,
+.ext-dialog .pkg p[aria-live="polite"] {
+  color: var(--lav);
+  font-size: 12px;
+}
+.ext-dialog .pkg summary {
+  cursor: pointer;
+}
+.pkg-source code,
+.ext-dialog .fingerprint {
+  font:
+    12px / 1.5 ui-monospace,
+    monospace;
+  color: var(--fg-1);
+  word-break: break-all;
+  user-select: text;
+  white-space: normal;
+  display: block;
+}
+.ext-dialog .pkg pre {
+  white-space: pre-wrap;
+  font: inherit;
+  max-height: 18vh;
+  overflow: auto;
+  background: var(--bg-2);
+  padding: 12px;
+  border-radius: 9px;
+}
+.ext-dialog .pkg fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.pkg .ext-permission {
+  margin-top: 10px;
+}
+.pkg label:not(.btn-orca),
+.skills label.check-core {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.pkg label > input[type="checkbox"],
+.skills label.check-core input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--lav);
+}
+.mcp [role="alert"] {
+  border-left: 2px solid var(--gold);
+  padding-left: 12px;
+  margin-bottom: 14px;
+}
+.pkg .skill-empty .btn-orca {
+  margin-top: 4px;
+}
+.pkg-output {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.ext-dialog .pkg button:disabled {
+  opacity: 0.56;
+}
+@media (max-width: 620px) {
+  .ext-dialog {
+    padding: 14px;
+    box-sizing: border-box;
+  }
+  .ext-dialog article {
+    padding: 12px;
+  }
+  .ext-tabs button {
+    padding: 7px 10px;
+  }
+  .pkg-source {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

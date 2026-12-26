@@ -1,0 +1,41 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "target": "ES2024",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "typeRoots": ["./desktop/node_modules/@types"],
+    "skipLibCheck": false,
+    "preserveSymlinks": true,
+    "resolveJsonModule": true,
+    "forceConsistentCasingInFileNames": true,
+    "moduleDetection": "force",
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "strictBuiltinIteratorReturn": true,
+    "alwaysStrict": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": true,
+    "strictBindCallApply": true
+  },
+  "include": [
+    "backend/src/**/*.mts",
+    "backend/scripts/**/*.mts",
+    "desktop/*.mts",
+    "desktop/*.cts",
+    "desktop/scripts/**/*.mts",
+    "frontend/src/types/relay.ts",
+    "frontend/scripts/**/*.mts",
+    "frontend/tests/**/*.mts",
+    "scripts/**/*.mts",
+    "scripts/**/*.cts",
+    "packages/**/*.mts",
+    "desktop/scripts/**/*.cts",
+    "frontend/vite.config.ts"
+  ]
+}

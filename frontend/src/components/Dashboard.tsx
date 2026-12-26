@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { RefreshCw, Activity } from 'lucide-react';
-import { relayApi } from '../services/api';
+import { keyedRows } from '../viewValues'
+import { useEffect, useState } from 'react'
+import { RefreshCw, Activity } from 'lucide-react'
+import type { relayApi } from '../services/api'
 
-export type Report = Awaited<ReturnType<typeof relayApi.limits>>;
+export type Report = Awaited<ReturnType<typeof relayApi.limits>>
 
 const fmt = (s?: number) =>
   s && Number.isFinite(s)
@@ -11,25 +12,25 @@ const fmt = (s?: number) =>
         day: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
-        second: '2-digit'
+        second: '2-digit',
       })
-    : '';
+    : ''
 
 function countdown(targetMs?: number): string {
-  if (!targetMs || !Number.isFinite(targetMs)) return '';
-  const diffMin = Math.max(0, Math.round((targetMs - Date.now()) / 60000));
-  if (diffMin <= 0) return '即将重置';
-  const days = Math.floor(diffMin / 1440);
-  const hours = Math.floor((diffMin % 1440) / 60);
-  const mins = diffMin % 60;
-  if (days > 0) return `${days} 天 ${hours} 小时后重置`;
-  if (hours > 0) return `${hours} 小时 ${mins} 分后重置`;
-  return `${mins} 分钟后重置`;
+  if (!targetMs || !Number.isFinite(targetMs)) return ''
+  const diffMin = Math.max(0, Math.round((targetMs - Date.now()) / 60000))
+  if (diffMin <= 0) return '即将重置'
+  const days = Math.floor(diffMin / 1440)
+  const hours = Math.floor((diffMin % 1440) / 60)
+  const mins = diffMin % 60
+  if (days > 0) return `${days} 天 ${hours} 小时后重置`
+  if (hours > 0) return `${hours} 小时 ${mins} 分后重置`
+  return `${mins} 分钟后重置`
 }
 
 function fmtPct(v: number): string {
-  const rounded = Math.round(v * 10) / 10;
-  return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`;
+  const rounded = Math.round(v * 10) / 10
+  return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`
 }
 
 const labels: Record<string, string> = {
@@ -39,21 +40,21 @@ const labels: Record<string, string> = {
   planner: '规划',
   worker: '实现',
   reviewer: '审查',
-  advisor: '建议'
-};
+  advisor: '建议',
+}
 
 function Line({ title, value, time }: { title: string; value: number; time?: number }) {
-  const safeVal = Math.max(0, Math.min(100, Math.round(value * 10) / 10));
-  const tip = time ? `${fmt(time)}（${countdown(time)}）` : '';
+  const safeVal = Math.max(0, Math.min(100, Math.round(value * 10) / 10))
+  const tip = time ? `${fmt(time)}（${countdown(time)}）` : ''
   return (
     <div className="qline" title={tip}>
       <span>{title}</span>
       <div>
-        <i style={{ width: safeVal + '%', background: safeVal < 15 ? '#fb7185' : undefined }} />
+        <i style={{ width: `${safeVal}%`, background: safeVal < 15 ? '#fb7185' : undefined }} />
       </div>
       <b>{fmtPct(safeVal)}</b>
     </div>
-  );
+  )
 }
 
 export function Dashboard({
@@ -62,39 +63,76 @@ export function Dashboard({
   refresh,
   online,
   error,
-  children
+  children,
 }: {
-  data?: Report;
-  loading: boolean;
-  refresh: () => void;
-  online: boolean;
-  error: string;
-  children: React.ReactNode;
+  data?: Report
+  loading: boolean
+  refresh: () => void
+  online: boolean
+  error: string
+  children: React.ReactNode
 }) {
-  const [tab, set] = useState(0);
-  const [, tick] = useState(0);
+  const [tab, set] = useState(0)
+  const [, tick] = useState(0)
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!document.hidden) tick((n) => n + 1);
-    }, 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+      if (!document.hidden) tick((n) => n + 1)
+    }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const m = data?.money,
-    b = m?.bill;
+    b = m?.bill
   const cat = (data?.neko || '').split('\n').flatMap((row) => {
-    const [g, p, v, t] = row.split('\t');
-    return /^\d+(\.\d+)?%$/.test(v) ? [{ g, p, v: parseFloat(v), t: Date.parse(t) }] : [];
-  });
-  const records = data?.performance || [];
-  const codexLive = Boolean(data?.source && !data.source.includes('快照'));
-  const nekoLive = Boolean(data?.nekoSource && data.nekoSource !== 'agy CLI');
+    const [g, p, v, t] = row.split('\t')
+    return /^\d+(\.\d+)?%$/.test(v) ? [{ g, p, v: parseFloat(v), t: Date.parse(t) }] : []
+  })
+  const records = data?.performance || []
+  const codexLive = Boolean(data?.source && !data.source.includes('快照'))
+  const nekoLive = Boolean(data?.nekoSource && data.nekoSource !== 'agy CLI')
 
+  const renderArticleHeader = () => {
+    return (
+      <article>
+        <header>
+          猫猫{' '}
+          <small>
+            {nekoLive
+              ? Date.now() - Date.parse(data?.nekoAt || '') > 90000
+                ? '本机快照'
+                : '本机同步'
+              : 'Antigravity'}
+          </small>
+        </header>
+        {keyedRows(cat).map(({ item: x, rowKey }) => (
+          <Line
+            key={rowKey}
+            title={
+              (x.g.startsWith('Gemini') ? 'Gemini' : '小克/GPT') + (x.p.includes('Weekly') ? ' 周' : ' 5h')
+            }
+            value={x.v}
+            time={x.t}
+          />
+        ))}
+        {!cat.length && <small>{data?.neko || '等待数据'}</small>}
+        <details>
+          <summary>重置时间{data?.nekoAt ? ` · 更新 ${fmt(Date.parse(data.nekoAt))}` : ''} </summary>
+          {data?.nekoSource && <div>{data.nekoSource}</div>}
+          {keyedRows(cat).map(({ item: x, rowKey }) => (
+            <div key={rowKey}>
+              {x.g.startsWith('Gemini') ? 'Gemini' : '小克/GPT'} {x.p.includes('Weekly') ? '每周' : '5 小时'}
+              ：{Number.isFinite(x.t) ? `${countdown(x.t)}（${fmt(x.t)}）` : '暂未触发计时'}
+            </div>
+          ))}
+        </details>
+      </article>
+    )
+  }
   return (
     <section className="dash">
       <div className="dashbar">
         <Activity size={16} />
         {['剩余额度', '本次用量', '历史表现'].map((x, i) => (
-          <button key={x} aria-pressed={tab === i} onClick={() => set(i)}>
+          <button type="button" key={x} aria-pressed={tab === i} onClick={() => set(i)}>
             {x}
           </button>
         ))}
@@ -105,7 +143,12 @@ export function Dashboard({
         >
           {online ? '● 自动同步' : ''}
         </small>
-        <button title="立即检测成员并刷新实时额度" disabled={!online || loading} onClick={refresh}>
+        <button
+          type="button"
+          title="立即检测成员并刷新实时额度"
+          disabled={!online || loading}
+          onClick={refresh}
+        >
           <RefreshCw size={13} className={loading ? 'spin' : ''} />
           {loading ? '查询中' : '刷新'}
         </button>
@@ -118,10 +161,10 @@ export function Dashboard({
               Codex
               <small>{codexLive ? 'CLI 实时' : '本机快照'}</small>
             </header>
-            {data?.windows?.map((w, i) => (
+            {keyedRows(data?.windows ?? [], (item) => item.minutes)?.map(({ item: w, rowKey }) => (
               <Line
-                key={i}
-                title={w.minutes === 10080 ? '周额度' : w.minutes / 60 + ' 小时'}
+                key={rowKey}
+                title={w.minutes === 10080 ? '周额度' : `${w.minutes / 60} 小时`}
                 value={100 - w.used}
                 time={w.reset * 1000}
               />
@@ -144,46 +187,12 @@ export function Dashboard({
               ))}
             </details>
           </article>
-          <article>
-            <header>
-              猫猫{' '}
-              <small>
-                {nekoLive
-                  ? Date.now() - Date.parse(data?.nekoAt || '') > 90000
-                    ? '本机快照'
-                    : '本机同步'
-                  : 'Antigravity'}
-              </small>
-            </header>
-            {cat.map((x, i) => (
-              <Line
-                key={i}
-                title={
-                  (x.g.startsWith('Gemini') ? 'Gemini' : '小克/GPT') +
-                  (x.p.includes('Weekly') ? ' 周' : ' 5h')
-                }
-                value={x.v}
-                time={x.t}
-              />
-            ))}
-            {!cat.length && <small>{data?.neko || '等待数据'}</small>}
-            <details>
-              <summary>重置时间{data?.nekoAt ? ` · 更新 ${fmt(Date.parse(data.nekoAt))}` : ''} </summary>
-              {data?.nekoSource && <div>{data.nekoSource}</div>}
-              {cat.map((x, i) => (
-                <div key={i}>
-                  {x.g.startsWith('Gemini') ? 'Gemini' : '小克/GPT'}{' '}
-                  {x.p.includes('Weekly') ? '每周' : '5 小时'}：
-                  {Number.isFinite(x.t) ? `${countdown(x.t)}（${fmt(x.t)}）` : '暂未触发计时'}
-                </div>
-              ))}
-            </details>
-          </article>
+          {renderArticleHeader()}
           <article>
             <header>
               大肥鱼 <small>百炼</small>
             </header>
-            <strong>{typeof m?.coupons === 'number' ? '¥ ' + m.coupons.toFixed(2) : '—'}</strong>
+            <strong>{typeof m?.coupons === 'number' ? `¥ ${m.coupons.toFixed(2)}` : '—'}</strong>
             <small>有效代金券合计</small>
             <details>
               <summary>
@@ -193,7 +202,7 @@ export function Dashboard({
                       ? '查询中'
                       : '账单不可用'
                     : b.posted
-                      ? '今日 ¥ ' + b.pretax.toFixed(2)
+                      ? `今日 ¥ ${b.pretax.toFixed(2)}`
                       : '今日尚未出账')}
               </summary>
               抵扣 ¥{b?.offset ?? '—'} · 现金 ¥{b?.cash ?? '—'}
@@ -206,12 +215,10 @@ export function Dashboard({
       {tab === 1 && <div className="stats">{children}</div>}
       {tab === 2 && (
         <div className="stats">
-          <small>
-            按难度、角色和模型汇总已结束的协作轮次。验收和返工为团队结果，Token 为该成员实测。
-          </small>
+          <small>按难度、角色和模型汇总已结束的协作轮次。验收和返工为团队结果，Token 为该成员实测。</small>
           {!records.length && <p>还没有已结算的协作轮次。暂无历史加减分。</p>}
-          {records.map((r, i) => (
-            <div key={i}>
+          {keyedRows(records, (item) => [item.model, item.role, item.level]).map(({ item: r, rowKey }) => (
+            <div key={rowKey}>
               <b>
                 {r.model} · {labels[r.role]} / {labels[r.level]}
               </b>
@@ -219,12 +226,12 @@ export function Dashboard({
               <br />
               通过 {r.successes}/{r.attempts} · 返工 {Math.round((r.reworks / r.attempts) * 100)}% ·{' '}
               {r.metered
-                ? Math.round(r.tokens / r.metered).toLocaleString() + ' Token/轮（' + r.metered + ' 轮）'
+                ? `${Math.round(r.tokens / r.metered).toLocaleString()} Token/轮（${r.metered} 轮）`
                 : '未计量'}
             </div>
           ))}
         </div>
       )}
     </section>
-  );
+  )
 }

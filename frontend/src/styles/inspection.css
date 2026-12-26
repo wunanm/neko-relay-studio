@@ -103,9 +103,15 @@
 }
 
 .diff-row {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   display: grid;
   grid-template-columns: 38px 38px 18px 1fr 24px;
-  font-family: 'Cascadia Code', Consolas, monospace;
+  font-family: "Cascadia Code", Consolas, monospace;
   font-size: 12px;
   line-height: 1.55;
   cursor: pointer;
@@ -189,7 +195,7 @@
   overflow-y: auto;
   background: #060709;
   padding: 10px 14px;
-  font-family: 'Cascadia Code', Consolas, monospace;
+  font-family: "Cascadia Code", Consolas, monospace;
   font-size: 12px;
   line-height: 1.55;
 }
@@ -288,4 +294,3 @@
   font-size: 11px;
   color: var(--gold);
 }
-

@@ -1,87 +1,86 @@
-import { ask, useDialog } from './interaction';
-import { useState } from 'react';
-import { History, GitCommitHorizontal, GitPullRequest, X } from 'lucide-react';
-import { relayApi } from '../services/api';
+import { ask, useDialog } from './interaction'
+import { useState } from 'react'
+import { History, GitCommitHorizontal, GitPullRequest, X } from 'lucide-react'
+import { relayApi } from '../services/api'
 type Status = {
-  branch: string;
-  head: string;
-  slug: string;
-  version: string;
-  clean: boolean;
-  logged: boolean;
-  noRepo?: boolean;
-  prBody: string;
-  files: { name: string; enabled: boolean; code: string }[];
-  checkpoints: { id: string; label: string; count: number }[];
-};
-type Tab = '还原点' | '提交' | '创建 PR';
+  branch: string
+  head: string
+  slug: string
+  version: string
+  clean: boolean
+  logged: boolean
+  noRepo?: boolean
+  prBody: string
+  files: { name: string; enabled: boolean; code: string }[]
+  checkpoints: { id: string; label: string; count: number }[]
+}
+type Tab = '还原点' | '提交' | '创建 PR'
 export function GitPanel({
   id,
   stage,
-  refresh
+  refresh,
 }: {
-  id: string;
-  stage: string;
-  refresh: () => Promise<void>;
+  id: string
+  stage: string
+  refresh: () => Promise<void>
 }) {
   const [tab, open] = useState<Tab>(),
     [data, set] = useState<Status>(),
     [busy, lock] = useState(false),
-    [note, info] = useState('');
+    [note, info] = useState('')
   const [files, pick] = useState<string[]>([]),
     [label, name] = useState(''),
-    [message, write] = useState('');
+    [message, write] = useState('')
   const [title, edit] = useState(''),
     [base, target] = useState('main'),
-    [draft, mark] = useState(true);
-  const { ref, fromBackdrop } = useDialog(!!tab, () => open(undefined), busy);
-  const approved = stage === 'APPROVED';
+    [draft, mark] = useState(true)
+  const { ref, fromBackdrop } = useDialog(!!tab, () => open(undefined), busy)
+  const approved = stage === 'APPROVED'
   async function call(op = '', body: object = {}) {
     const r = await fetch(
-      relayApi.apiBase + '/api/tasks/' + encodeURIComponent(id) + '/git' + (op ? '/' + op : ''),
+      `${relayApi.apiBase}/api/tasks/${encodeURIComponent(id)}/git${op ? `/${op}` : ''}`,
       op
         ? {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ version: data?.version, ...body })
+            body: JSON.stringify({ version: data?.version, ...body }),
           }
         : {}
-    );
-    const v = await r.json();
-    if (!r.ok) throw Error(v.error || '操作失败');
-    return v;
+    )
+    const v = await r.json()
+    if (!r.ok) throw Error(v.error || '操作失败')
+    return v
   }
   async function run(fn: () => Promise<string>, reload = true) {
-    if (busy) return;
-    lock(true);
-    info('');
+    if (busy) return
+    lock(true)
+    info('')
     try {
-      const result = await fn();
+      const result = await fn()
       if (reload) {
-        set(await call());
-        pick([]);
-        window.dispatchEvent(new Event('neko-git-change'));
-        await refresh();
+        set(await call())
+        pick([])
+        window.dispatchEvent(new Event('neko-git-change'))
+        await refresh()
       }
-      info(result);
+      info(result)
     } catch (e) {
-      info(String(e));
+      info(String(e))
     } finally {
-      lock(false);
+      lock(false)
     }
   }
   function show(t: Tab) {
-    open(t);
-    set(undefined);
-    void run(async () => '');
+    open(t)
+    set(undefined)
+    void run(async () => '')
   }
   async function restore(checkpointId: string) {
-    const v = await call('rollback', { checkpointId });
-    if (!v.paths.length) return '文件与还原点一致';
-    if (!(await ask('即将覆盖下列文件，操作前会自动备份。确认还原？\n' + v.paths.join('\n'))))
-      return '已取消';
-    const result = await call('rollback', { checkpointId, confirm: v.token });
-    return '已还原 ' + result.restored + ' 个文件';
+    const v = await call('rollback', { checkpointId })
+    if (!v.paths.length) return '文件与还原点一致'
+    if (!(await ask(`即将覆盖下列文件，操作前会自动备份。确认还原？\n${v.paths.join('\n')}`))) return '已取消'
+    const result = await call('rollback', { checkpointId, confirm: v.token })
+    return `已还原 ${result.restored} 个文件`
   }
   return (
     <>
@@ -99,38 +98,28 @@ export function GitPanel({
       ))}
       {tab && (
         <div
+          role="presentation"
           className="orca-modal-backdrop git-shade"
           onPointerDown={(e) => {
-            fromBackdrop.current = e.target === e.currentTarget;
+            fromBackdrop.current = e.target === e.currentTarget
           }}
-          onClick={(e) => {
-            if (!busy && fromBackdrop.current && e.currentTarget === e.target) open(undefined);
+          onPointerUp={(e) => {
+            if (!busy && fromBackdrop.current && e.currentTarget === e.target) open(undefined)
           }}
         >
           <div
             ref={ref}
             role="dialog"
             aria-modal="true"
-            aria-label={'Git ' + tab}
+            aria-label={`Git ${tab}`}
             className="orca-modal git-dialog"
-            onClick={(e) => e.stopPropagation()}
           >
             <div className="mini-row">
               <strong>主工作区 · {tab}</strong>
-              <button
-                type="button"
-                className="btn-orca ml-auto"
-                disabled={busy}
-                onClick={() => show(tab)}
-              >
+              <button type="button" className="btn-orca ml-auto" disabled={busy} onClick={() => show(tab)}>
                 刷新
               </button>
-              <button
-                type="button"
-                className="icon-tiny"
-                disabled={busy}
-                onClick={() => open(undefined)}
-              >
+              <button type="button" className="icon-tiny" disabled={busy} onClick={() => open(undefined)}>
                 <X size={16} />
               </button>
             </div>
@@ -143,7 +132,7 @@ export function GitPanel({
                       ' · ' +
                       (data.head.slice(0, 9) || '尚无提交') +
                       ' · ' +
-                      (data.clean ? '工作区干净' : data.files.length + ' 个变更')}
+                      (data.clean ? '工作区干净' : `${data.files.length} 个变更`)}
                 </small>
                 {tab === '还原点' ? (
                   <>
@@ -160,9 +149,9 @@ export function GitPanel({
                           className="btn-orca"
                           onClick={() =>
                             void run(async () => {
-                              await call('checkpoint', { label });
-                              name('');
-                              return '已保存本机还原点';
+                              await call('checkpoint', { label })
+                              name('')
+                              return '已保存本机还原点'
                             })
                           }
                         >
@@ -171,8 +160,8 @@ export function GitPanel({
                       </div>
                     )}
                     <small>
-                      采纳前自动保存变更文件。手动快照保留当前普通文件，恢复时不删除后来新增的文件。最近
-                      10 份保留在本机。
+                      采纳前自动保存变更文件。手动快照保留当前普通文件，恢复时不删除后来新增的文件。最近 10
+                      份保留在本机。
                     </small>
                     {data.checkpoints.map((c) => (
                       <div className="mini-row git-line" key={c.id}>
@@ -201,10 +190,8 @@ export function GitPanel({
                             disabled={!f.enabled}
                             checked={files.includes(f.name)}
                             onChange={(e) => {
-                              pick(
-                                e.target.checked ? [...files, f.name] : files.filter((n) => n !== f.name)
-                              );
-                              write('');
+                              pick(e.target.checked ? [...files, f.name] : files.filter((n) => n !== f.name))
+                              write('')
                             }}
                           />
                           <code>{f.code}</code>
@@ -226,8 +213,8 @@ export function GitPanel({
                         disabled={!files.length}
                         onClick={() =>
                           void run(async () => {
-                            write((await call('message', { files })).message);
-                            return '请检查生成的说明';
+                            write((await call('message', { files })).message)
+                            return '请检查生成的说明'
                           }, false)
                         }
                       >
@@ -240,15 +227,11 @@ export function GitPanel({
                         disabled={!approved || !files.length || !message.trim()}
                         onClick={() =>
                           void run(async () => {
-                            if (
-                              !(await ask(
-                                '确认在 ' + data.branch + ' 提交选中的 ' + files.length + ' 个文件？'
-                              ))
-                            )
-                              return '已取消';
-                            const v = await call('commit', { files, message });
-                            write('');
-                            return '已提交 ' + v.head.slice(0, 10);
+                            if (!(await ask(`确认在 ${data.branch} 提交选中的 ${files.length} 个文件？`)))
+                              return '已取消'
+                            const v = await call('commit', { files, message })
+                            write('')
+                            return `已提交 ${v.head.slice(0, 10)}`
                           })
                         }
                       >
@@ -278,11 +261,7 @@ export function GitPanel({
                         placeholder="目标分支"
                       />
                       <label>
-                        <input
-                          type="checkbox"
-                          checked={draft}
-                          onChange={(e) => mark(e.target.checked)}
-                        />{' '}
+                        <input type="checkbox" checked={draft} onChange={(e) => mark(e.target.checked)} />{' '}
                         草稿
                       </label>
                     </div>
@@ -304,20 +283,16 @@ export function GitPanel({
                       }
                       onClick={() =>
                         void run(async () => {
-                          if (
-                            !(await ask(
-                              '确认将整个分支 ' + data.branch + ' 推送至 ' + data.slug + ' 并创建 PR？'
-                            ))
-                          )
-                            return '已取消';
+                          if (!(await ask(`确认将整个分支 ${data.branch} 推送至 ${data.slug} 并创建 PR？`)))
+                            return '已取消'
                           return (
                             await call('pr', {
                               base,
                               title,
                               draft,
-                              confirm: data.slug + '@' + data.head
+                              confirm: `${data.slug}@${data.head}`,
                             })
-                          ).url;
+                          ).url
                         })
                       }
                     >
@@ -327,10 +302,14 @@ export function GitPanel({
                 )}
               </fieldset>
             )}
-            {(busy || note) && <div role="status">{busy ? '正在处理…' : note}</div>}
+            {(busy || note) && (
+              <div aria-live="polite" aria-atomic="true">
+                {busy ? '正在处理…' : note}
+              </div>
+            )}
           </div>
         </div>
       )}
     </>
-  );
+  )
 }

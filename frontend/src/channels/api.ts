@@ -1,6 +1,21 @@
+import type {
+  ChannelRequest,
+  RoomRequest,
+  ChangePreferencesRequest,
+} from '../../../packages/protocol/index.mts'
 import { fetchJson } from '../services/api'
+export type Guide = { id: string; member: string; name: string; guide: string; experimental?: boolean }
 export type Option = {
+  contextWindow?: number
+  experimental?: boolean
+  modelLabel?: string
+  avatar?: string
+  textPreset?: string
+  imagePreset?: string
+  reviewOnly?: boolean
+  standby?: boolean
   canRelay?: boolean
+  canExplore?: boolean
   image?: boolean
   recent?: { min: number; max: number; n: number }
   key: string
@@ -19,6 +34,14 @@ export type Person = { id: string; name: string; defaultKey: string; options: Op
 export type Seat = { id: string; key: string; role: string }
 export type Job = { id: string; updatedAt?: string; title: string; version: number; status: string }
 export type Channel = {
+  preferences?: {
+    pin?: number
+    prior?: boolean
+    history?: boolean
+    relay?: import('./RelayGrantSheet').Grant | null
+    preset?: import('./RelayGrantSheet').Grant
+    project?: { id: string; label: string } | null
+  }
   legacy?: boolean
   id: string
   kind: 'group' | 'direct'
@@ -30,7 +53,17 @@ export type Channel = {
   updated: string
   usage: { calls: number; tokens: number; missing: number; unknown: number }
 }
+export type Exploration = {
+  binding: string
+  records: { path: string; startLine: number; endLine: number }[]
+  steps: number
+  bytes: number
+}
 export type Round = {
+  mode?: 'roundtable' | 'pipeline'
+  rounds?: 1 | 2
+  summarize?: boolean
+  minutes?: { consensus: string[]; differences: string[]; options: string[] }
   continuation?: string
   continuationTokens?: number | null
   chars?: number
@@ -55,7 +88,10 @@ export type Round = {
   missing: number
   question?: { prompt: string; options: string[] }
 }
+export type TableStage = 'blind' | 'challenge' | 'minutes'
 export type Message = {
+  collapsed?: number
+  delivery?: { id: string; title: string; files: number }
   batch?: string
   original?: string
   relay?: Round
@@ -69,9 +105,19 @@ export type Message = {
   text: string
   cards: boolean
   unconfirmed?: boolean
-  profile?: { modelId: string; driverId: string; reasoningEffort: string }
+  profile?: {
+    libraryCount?: number
+    roundtableStage?: TableStage
+    exploration?: Exploration
+    modelId: string
+    driverId: string
+    reasoningEffort: string
+  }
 }
 export type Receipt = {
+  explore?: string | null
+  mode?: 'roundtable' | 'pipeline'
+  stage?: TableStage
   quick?: number
   resume?: string
   step?: number
@@ -95,9 +141,20 @@ export type Receipt = {
   input: number | null
   output: number | null
   billed: number | null
+  quota?: boolean
+  reference?: {
+    micros: number
+    currency: 'CNY'
+    updatedAt: string
+    label: string
+    input: number
+    output: number
+  }
   at: string
 }
 export type RelayProgress = {
+  mode?: 'roundtable' | 'pipeline'
+  stage?: TableStage
   root: string
   index: number
   limit: number
@@ -125,49 +182,73 @@ export type Room = {
   receipts: Receipt[]
 }
 export type Hit = { channelId: string; id: string; thread?: string; text: string }
-export type Desk = (
-  id?: string,
-  tab?: 'relay' | 'files' | 'terminal' | 'preview' | 'diff' | 'chat' | 'crew'
-) => void
+export type DrawerTab = 'relay' | 'files' | 'terminal' | 'preview' | 'diff'
+export type Panel = (
+  id: string,
+  tab: DrawerTab,
+  go: (tab: DrawerTab) => void,
+  discuss: (text: string, image?: string) => void
+) => React.ReactNode
+export type Desk = (id?: string, tab?: DrawerTab) => void
 const base = '/api/orchestration/channels'
 const post = (body: unknown) => ({ method: 'POST', body: JSON.stringify(body) })
 export const channels = {
-  running: () => fetchJson<{ relays: Running[] }>(base + '/running'),
-  local: () => fetchJson<{ channels: Channel[]; people: Person[] }>(base + '/local'),
-  activity: (id: string) =>
-    fetchJson<{ activity: Activity[] }>(base + '/' + encodeURIComponent(id) + '/activity'),
-  index: () => fetchJson<{ people: Person[]; channels: Channel[] }>(base, undefined, 40000),
-  save: (body: unknown) => fetchJson<{ channel: Channel }>(base, post(body), 40000),
-  room: (id: string, body?: unknown) =>
+  standby: (id: string, revision: number, optionKey: string) =>
+    fetchJson<{ started: boolean }>(
+      `${base}/${encodeURIComponent(id)}/standby`,
+      post({ revision, optionKey })
+    ),
+  detect: (id: string) => fetchJson<{ result: string }>(`${base}/detect`, post({ id })),
+  preferences: (id: string, body: ChangePreferencesRequest) =>
+    fetchJson<{ channel: Channel }>(`${base}/${encodeURIComponent(id)}/preferences`, post(body)),
+  draft: (id: string, thread: string, value?: unknown) =>
+    fetchJson<{ draft?: import('./drafts').Draft & { revision?: number } }>(
+      `${base}/${encodeURIComponent(id)}/preferences`,
+      post({ action: 'draft', thread, value })
+    ),
+  taskDirectory: (id: string, binding: string) =>
+    fetchJson<{ workspacePath: string }>(
+      `${base}/${encodeURIComponent(id)}/files`,
+      post({ binding, taskDirectory: true })
+    ),
+  files: (id: string, taskId?: string, path?: string, binding?: string) =>
+    fetchJson<{ files?: string[]; content?: string; truncated?: boolean }>(
+      `${base}/${encodeURIComponent(id)}/files`,
+      post({ taskId, path, binding })
+    ),
+  local: () => fetchJson<{ channels: Channel[]; people: Person[] }>(`${base}/local`),
+  activity: (id: string) => fetchJson<{ activity: Activity[] }>(`${base}/${encodeURIComponent(id)}/activity`),
+  index: () => fetchJson<{ people: Person[]; channels: Channel[]; guides?: Guide[] }>(base, undefined, 40000),
+  save: (body: ChannelRequest) => fetchJson<{ channel: Channel }>(base, post(body), 40000),
+  postMessage: (id: string, body: object) =>
+    fetchJson<{ accepted: true }>(
+      `${base}/${encodeURIComponent(id)}/room`,
+      post({ ...body, incremental: true }),
+      'relay' in body ? 2250000 : 'explore' in body ? 255000 : 200000
+    ),
+  room: (id: string, body?: RoomRequest) =>
     fetchJson<Room>(
-      base + '/' + encodeURIComponent(id) + '/room',
+      `${base}/${encodeURIComponent(id)}/room`,
       body ? post(body) : undefined,
       body ? ('relay' in Object(body) ? 2250000 : 200000) : 15000
     ),
-  search: (query: string) => fetchJson<{ hits: Hit[] }>(base + '/search', post({ query })),
+  search: (query: string) => fetchJson<{ hits: Hit[] }>(`${base}/search`, post({ query })),
 }
-export const strength = (s: string) =>
+export const strength = (value: string) =>
   ({ low: '低', medium: '中', high: '高', xhigh: '超高', max: '最大', ultra: '极致', persistent: '持续' })[
-    s
-  ] || s
-export const modelName = (o: Pick<Option, 'model'>) =>
-  ({
-    'gemini-4-carbon': '碳猫猫',
-    'gemini-4-neon': '氖猫猫',
-    'gemini-4-hydrogen': '氢猫猫',
-    'gemini-helium': '氦猫猫',
-  })[o.model] ||
-  o.model.replace(
-    /^claude-(opus|sonnet)-(\d+)-(\d+)$/i,
-    (_, tier, a, b) => 'Claude ' + (tier === 'opus' ? 'Opus' : 'Sonnet') + ' ' + a + '.' + b
-  )
-export const detail = (o?: Option) =>
-  o ? modelName(o) + (o.effort ? ' · ' + strength(o.effort) : '') : '待重新选择'
-export const avatar = (id: string, o?: Option) =>
-  id === 'codex' ? 'gpt' : id === 'neko' ? (o?.agentId ?? id) : id
-export const option = (p: Person | undefined, s: Seat) => p?.options.find((o) => o.key === s.key)
-export const seat = (p: Person): Seat => ({ id: p.id, key: p.defaultKey, role: '' })
+    value
+  ] || value
+export const modelName = (route: Option) => route.modelLabel ?? route.model
+export const detail = (routeChoice?: Option) =>
+  routeChoice
+    ? modelName(routeChoice) + (routeChoice.effort ? ` · ${strength(routeChoice.effort)}` : '')
+    : '待重新选择'
+export const avatar = (id: string, route?: Option) => route?.avatar ?? id
+export const option = (person: Person | undefined, value: Seat) =>
+  person?.options.find((routeChoice) => routeChoice.key === value.key)
+export const seat = (person: Person): Seat => ({ id: person.id, key: person.defaultKey, role: '' })
 
-export const memberName = (id: string) =>
-  ({ codex: '小龙', claude: '小克', neko: '猫猫', dsh: '大肥鱼' })[id] ??
-  (id.startsWith('neko:claude-') ? '小克' : id.startsWith('neko:gemini-') ? '猫猫' : undefined)
+export function memberName(id: string, people: Person[]) {
+  return people.find((person) => person.id === id || person.options.some((route) => route.agentId === id))
+    ?.name
+}

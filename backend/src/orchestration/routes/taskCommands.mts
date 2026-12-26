@@ -1,0 +1,172 @@
+import path from 'node:path'
+import type { JobRecord, JobState, SqlStore } from '../../contracts.mjs'
+import { errorInfo } from '../../errorInfo.mjs'
+import { collaborationRecords } from '../consultation.mjs'
+import { approveLaunch } from '../desktopLaunch.mjs'
+import { changeGrant, fail, hash, publicTask } from '../taskDefinition.mjs'
+import type { CommandBody, RouteRequest, TransactionEntry } from './services.mjs'
+import { taskActions } from './taskActions.mjs'
+import { taskApproval } from './taskApproval.mjs'
+import { taskCreation } from './taskCreation.mjs'
+
+export function createTaskCommands(services: import('./services.mjs').RouteServices) {
+  const {
+    host: { env, writeScopes, requiredGates, browser, resources },
+    session: { get, pending, store, writing, record, afterWrite, update, publish },
+    team: { engine },
+  } = services
+
+  return async function commitCommand(request: RouteRequest, id: string, action: string) {
+    const { actor, retryWrite, checkAccess } = request
+
+    const { ensureWorkspace, workspaceInput, prepareNewTask, createBoundTask } = taskCreation(services, {
+      id,
+      actor,
+      input: request.input as CommandBody,
+      retryWrite,
+    })
+
+    await ensureWorkspace()
+    const input = workspaceInput()
+
+    const scope = JSON.stringify([
+      actor,
+      id ?? path.resolve(input.workspacePath),
+      action ?? 'create',
+      input.idempotencyKey,
+    ])
+    const digest = hash(input)
+
+    await prepareNewTask(scope)
+
+    const transaction: TransactionEntry[] = []
+    const command = { id, actor, action, input, scope, retryWrite, checkAccess }
+    const { approveProject, applyTaskTransition, checked } = taskApproval(services, command, transaction)
+    const { prepareTaskAction, modifyExistingTask } = taskActions(services, command, applyTaskTransition)
+
+    let task: ReturnType<typeof get>, replay: boolean | undefined
+
+    const approving = id && action === 'approval' && input.decision === 'approve'
+    if (id && writing.has(id)) fail(409, 'ORCHESTRATION_CONFLICT', '正在确认交付，请稍后刷新')
+    if (approving) writing.add(id)
+    async function rollbackCommand() {
+      const failures: unknown[] = []
+      async function rollbackEntry(entry: { rollback: () => unknown }) {
+        try {
+          await entry.rollback()
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+      for (const entry of transaction.reverse()) {
+        await rollbackEntry(entry)
+      }
+      const [failure] = failures
+      if (failure) {
+        pending.set(id, errorInfo(failure).message)
+        throw failure
+      }
+    }
+    try {
+      await prepareTaskAction()
+
+      async function checkApproval() {
+        if (approving && !store.hasCommand(scope)) {
+          await approveProject()
+        }
+      }
+      await checkApproval()
+
+      checkAccess?.()
+      function recordWritebackRecovery(current: JobRecord, now: string) {
+        if (retryWrite) {
+          current.orchestration.decisions ??= []
+          current.orchestration.decisions.push({
+            kind: 'writebackRecovery',
+            at: now,
+            subjectHash: input.subjectHash,
+            actor: 'engine',
+          })
+        }
+      }
+      function verifyCurrentTask(current: { updatedAt: string }, prev: JobState) {
+        if (
+          id &&
+          (current.updatedAt !== input.expectedUpdatedAt ||
+            (action === 'resume' &&
+              input.planVersion !== undefined &&
+              input.planVersion !== prev.planVersion))
+        ) {
+          fail(409, 'ORCHESTRATION_CONFLICT', '任务已更新，请刷新')
+        }
+      }
+
+      const result = store.commit(scope, digest, (db: SqlStore) => {
+        let current = id ? get(id) : undefined
+        const prev = current?.orchestration
+        if (current && prev) verifyCurrentTask(current, prev)
+
+        const now = new Date(
+          Math.max(Date.now(), current ? Date.parse(current.updatedAt) + 1 : 0)
+        ).toISOString()
+        const ctx = {
+          env,
+          actor,
+          now,
+          writeScopes,
+          requiredGates,
+          browser: !!browser,
+          allowedKinds: resources?.allowedKinds ?? [],
+        }
+
+        if (!id || !current || !prev) {
+          current = createBoundTask(ctx)
+        } else if (action.startsWith('grants')) {
+          changeGrant(current, action, input as Parameters<typeof changeGrant>[2], ctx, resources, db)
+        } else {
+          if (actor === 'desktop-launch') approveLaunch(current, ctx, db, resources, store)
+          const modifyExistingTaskResult = modifyExistingTask(current, prev, ctx, now, db)
+          if (modifyExistingTaskResult) return modifyExistingTaskResult
+        }
+        for (const entry of transaction) entry.commit?.(db)
+        recordWritebackRecovery(current, now)
+
+        return record(current, action ?? 'create', actor, now)
+      })
+      if (!result.task) fail(409, 'ORCHESTRATION_CONFLICT', '任务已更新，请刷新')
+      task = result.task
+      replay = result.replay
+    } catch (e) {
+      await rollbackCommand()
+      throw e
+    } finally {
+      function applyApproving() {
+        writing.delete(id)
+        const waiting = afterWrite.get(id) ?? []
+        afterWrite.delete(id)
+        for (const { kind, step } of waiting) update(id, kind, step)
+        if (waiting.length && task) task = get(id)
+      }
+      if (approving) {
+        applyApproving()
+      }
+    }
+    for (const entry of transaction) {
+      try {
+        await entry.cleanup()
+      } catch (error) {
+        console.warn('写回临时文件清理失败', errorInfo(error).code)
+      }
+    }
+    if (!replay) {
+      publish(task)
+      if (action !== 'reconcile') engine.dispatch(task, checked())
+    }
+    return {
+      status: id ? 200 : 201,
+      body: {
+        task: { ...publicTask(task), collaborationRecords: collaborationRecords(task.orchestration) },
+      },
+    }
+  }
+}

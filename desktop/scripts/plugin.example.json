@@ -6,14 +6,7 @@
   "version": "1.0.0",
   "source": "https://example.org/neko/release",
   "description": "查看任务概况，逐项核对交付准备情况，再起草复核任务。",
-  "permissions": [
-    "tasks.count",
-    "tasks.draft"
-  ],
-  "checklist": [
-    "确认影响范围和待处理任务",
-    "核对测试结果与交付文件",
-    "记录已知限制和回退方式"
-  ],
+  "permissions": ["tasks.count", "tasks.draft"],
+  "checklist": ["确认影响范围和待处理任务", "核对测试结果与交付文件", "记录已知限制和回退方式"],
   "draft": "请检查当前项目的发布准备情况，列出需要修复的问题和已有验收证据。"
 }

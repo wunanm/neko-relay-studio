@@ -5,3 +5,5 @@
 Neko 名称与标志不授予商标使用权。角色插画、界面展示图和应用图标由各权利人保留权利，未按 MIT 许可。范围包括 frontend/public/sprites/、desktop/app.ico、desktop/app-dock.png、docs/ 下的截图及手机端品牌图。可随原版应用使用和为本项目本地构建、测试、贡献而复制。再发布衍生产品时请替换这些资源或另行取得授权，不要暗示官方背书。
 
 [本机中文编码器](backend/models/bge-small-zh-v1.5/README.md)及其运行时保留对应目录内的许可。第三方依赖、模型、CLI 和服务商标各自遵循其许可与服务条款。安装包没有附送第三方账号、订阅或 API 额度。
+
+[第三方组件声明](docs/OSS-NOTICES.txt)列出了前端运行依赖及其许可。

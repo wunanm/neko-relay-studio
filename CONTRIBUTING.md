@@ -1,8 +1,55 @@
-# 参与开发
+# 参与 Neko 开发
 
-按 [README](README.md) 配置隔离资料目录。在 Issue 中说明系统、版本、最小复现与期望结果。提交 PR 时附上实际运行的测试、尚未验证的部分；界面改动请附脱敏后的窄窗和桌面截图。
+欢迎提报问题、补充使用说明和提交代码。即使暂时没有模型账号，也可以用合成数据参与会话、驱动和审批测试。参与前请阅读[行为准则](CODE_OF_CONDUCT.md)。
 
-- 驱动与成员能力从 backend/src/orchestration/drivers/ 开始查找。区分安装、登录、可用和可派单状态。
-- 验收调整需覆盖通过、失败、重启和回执未知，不自动重放结果未知的外部调用。
-- 示例和测试请用合成数据。不要提交用户目录、真实账本、令牌、签名材料或未获授权的美术原稿。
-- 贡献的原创代码采用项目的 MIT 许可。安全问题按 [安全政策](SECURITY.md) 私下提交。
+## 报告问题
+
+在 [Issues](https://github.com/wunanm/neko-relay-studio/issues) 中先搜索相似问题。新建 Issue 时，请写明以下信息。
+
+- **环境**　Windows 版本、应用内构建号、安装版或源码版。手机问题请补充浏览器和系统版本。
+- **复现**　用几行合成文本说明操作顺序、预期结果和实际结果。接力问题请注明接入方式、工友顺序、失败发生在哪一棒，以及回执是否已确认。
+- **影响**　是否丢失草稿、重复调用、误写文件，或需要重启才恢复。若外部请求结果未知，请先核对调用记录，避免因重复提交产生费用。
+
+分享截图前请遮住私人会话、文件路径、配对二维码、设备地址和账号资料。安全漏洞请按[安全政策](SECURITY.md)私下报告。
+
+## 找到要改的地方
+
+从 `main` 建一个主题分支，按 [README 的源码运行步骤](README.md#从源码运行) 安装依赖并使用独立开发资料目录。请勿在日用数据库或真实客户项目上跑测试。
+
+| 改动 | 源码入口 | 建议覆盖的情形 |
+| --- | --- | --- |
+| 桌面和手机会话 | [群聊](frontend/src/channels) · [共享组件](frontend/src/shared) · [手机](frontend/src/phone) | 长消息、窄屏、键盘、触屏、断线补收、撤权后禁止访问 |
+| 工友接入 | [驱动目录](backend/src/orchestration/drivers) · [成员清单](backend/src/orchestration/drivers/catalog.mts) | 未安装、未登录、可派单、提交前失败、提交后结果未知 |
+| 圆桌与接力 | [编排层](backend/src/orchestration) · [共享协议](packages/protocol) | 正常交付、返工、停止、超限、重启恢复、用量缺失 |
+| 桌面与升级 | [主进程](desktop/main.mts) · [安装与维护脚本](desktop/scripts) | 初装、原位升级、回退、文件占用、用户资料保留 |
+
+新增厂商时，把清单和调用逻辑放在对应驱动目录。测试应能区分外部请求是否已提交，避免自动重放结果未知的调用。手机访问范围须在服务端校验。
+
+## 构建与测试
+
+在仓库根目录的 PowerShell 中执行。Node 端修改 `.mts` 或 `.cts` 源文件，运行构建命令生成脚本。直接调用测试文件前请先更新生成物。
+
+```powershell
+npm run build:node
+node --test frontend/tests/drivers.test.mjs backend/src/orchestration/driverRuntime.test.mjs
+```
+
+上面用驱动测试举例。若改动涉及共享协议，更新 [index.mts](packages/protocol/index.mts) 后运行 `npm run build --workspace=@neko/protocol`，一并提交生成的 `packages/protocol/runtime.mjs`。其余自动生成的工作进程和脚本无需提交。
+
+提交前运行以下检查，必要时补充受影响的场景。
+
+```powershell
+npm run verify
+npm test
+node --test desktop/scripts/*.test.mjs frontend/tests/*.test.mjs scripts/*.test.mjs
+```
+
+- `npm run verify` 检查共享协议、Biome、前后端 TypeScript、构建产物和体积。Biome 从 Git 工作区枚举文件，请使用 Git 克隆的副本。
+- `npm test` 运行后端核心和集成测试。最后一条命令单独覆盖桌面、前端和维护脚本。部分平台测试需要 PowerShell 7 或额外工具链。
+- 界面改动请检查桌面与手机宽度下的布局、焦点、滚动和关键操作。记录测试使用的设备或模拟视口。真实账号测试会消耗额度，请与离线回归分开记录。
+
+## 提交 Pull Request
+
+一次 PR 聚焦一个问题。写明用户能观察到的变化、如何复现和验证、仍未覆盖的环境。涉及数据格式或安装升级时，说明旧资料如何迁移及失败后如何恢复。界面改动可附脱敏前后对照图。
+
+请勿提交真实账本、访问令牌、配对资料、签名密钥、私人路径、安装包或美术原稿。原创代码和文档贡献沿用 [MIT 许可](LICENSE)。新增第三方依赖或素材请标明来源和授权范围，遵循[资源使用说明](ASSETS.md)。

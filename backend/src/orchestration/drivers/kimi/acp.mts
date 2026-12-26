@@ -1,0 +1,121 @@
+import { acpHelp } from '../shared/acpDiscovery.mjs'
+import { acpTransport, type Transcript } from '../shared/acpTransport.mjs'
+import { hash } from '../shared/cliResult.mjs'
+import { configuredKimi, isolatedConfig, kimiEnvironment, loginVersion, prepareKimi } from './profile.mjs'
+
+type Request = {
+  prompt: string
+  signal: AbortSignal
+  conversationScope?: string
+  conversationChain?: Transcript
+  bindAccount: (binding: { accountKey: string }) => boolean
+  onDelta?: (delta: object) => void
+  kind?: string
+  images?: unknown[]
+  tools?: unknown[]
+  effectivePermissions?: { toolClasses?: string[] }
+}
+const notStarted = (reason: string) => ({ status: 'not_started', reason })
+const connectionId = 'kimi-code-acp'
+export function kimiCliAgents(
+  env: NodeJS.ProcessEnv,
+  check: typeof acpHelp = acpHelp,
+  launch: typeof prepareKimi = prepareKimi
+) {
+  const installation = configuredKimi(env)
+  if (!installation) return []
+  const { model, file } = installation
+  const accountKey = loginVersion(installation)
+  // No API key, automatic login, fallthrough to another provider or silent
+  // account substitution. A changed login needs a fresh host binding.
+  const current = () => !!accountKey && loginVersion(installation) === accountKey
+  const acp = acpTransport({
+    source: 'native',
+    discover: async () => {
+      if (!current()) return
+      const help = await check(file, (cwd) => kimiEnvironment(env, cwd))
+      if (!/\bkimi(?:\.exe)?\s+acp\b/i.test(help)) return
+      const config = await isolatedConfig(installation)
+      return { prepare: (cwd: string) => launch(installation, env, cwd, config) }
+    },
+  })
+  const health: { status: string; reason?: string; checkedAt?: string } = { status: 'checking' }
+  const refresh = async () => {
+    const loggedIn = current()
+    const available = loggedIn && !!(await acp.probe())
+    health.status = available ? 'available' : 'unavailable'
+    health.checkedAt = new Date().toISOString()
+    health.reason = available ? undefined : loggedIn ? 'CLI_FEATURE_MISSING' : 'CLI_LOGIN_REQUIRED'
+    return health
+  }
+  async function run(request: Request) {
+    const {
+      kind,
+      conversationScope,
+      conversationChain,
+      images,
+      tools,
+      effectivePermissions,
+      signal,
+      prompt,
+      onDelta,
+      bindAccount,
+    } = request
+    if (
+      kind !== 'consultation' ||
+      !conversationScope ||
+      !signal ||
+      images?.length ||
+      tools?.length ||
+      effectivePermissions?.toolClasses?.length
+    )
+      return notStarted('KIMI_ACP_TEXT_ONLY')
+    if (!current()) return notStarted('CONNECTION_CHANGED')
+    const answer = await acp.run({
+      model,
+      scope: conversationScope,
+      account: accountKey,
+      chain: conversationChain,
+      signal,
+      prompt,
+      onDelta,
+      canSubmit: () => current() && !!accountKey && bindAccount({ accountKey }),
+    })
+    if (answer) return answer
+    const reason =
+      acp.status.rpcCode === -32000 ? 'CLI_LOGIN_REQUIRED' : (acp.status.reason ?? 'ACP_UNAVAILABLE')
+    return notStarted(reason)
+  }
+  return [
+    {
+      agentId: 'kimi-code',
+      displayName: 'Kimi Code',
+      providerId: 'kimi-code',
+      modelId: model,
+      connectionId,
+      accessMode: 'cli_session',
+      explicit: true,
+      metered: true,
+      connection: {
+        connectionId,
+        accountKey,
+        configVersion: hash(JSON.stringify([file, model, accountKey])),
+      },
+      capabilities: {
+        acp: acp.status,
+        tags: ['text'],
+        inputTypes: ['text'],
+        tools: [],
+        skills: [],
+        cancelMode: 'best_effort',
+      },
+      health,
+      prepare: refresh,
+      preparePlanning: refresh,
+      current,
+      run,
+      closeTransport: acp.close,
+      invalidateTransport: acp.invalidate,
+    },
+  ]
+}

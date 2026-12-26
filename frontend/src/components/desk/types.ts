@@ -1,0 +1,40 @@
+import type { Jump } from '../../services/observe'
+import type { Summary, Entry, Task } from '../../services/core'
+
+export type CoreView = {
+  refreshLedger?: () => void
+  focusNode: (node: string) => void
+  observation: 'live' | 'retry' | 'sync' | 'stale'
+  position: {
+    log?: number
+    step?: string
+    chat?: number
+    terminal?: 'watch' | 'log' | 'shell' | 'history'
+    historyCall?: string
+    focus?: string
+    splitShell?: boolean
+    shellTabs?: number[]
+    activeShell?: number
+    request?: number
+  }
+  amend: (note: string, maxCalls: number) => Promise<void>
+  task: Task
+  ledger: Entry[]
+  member: string
+  selectMember: (name: string) => void
+  progress: (jump: Jump) => React.ReactElement
+}
+export type DeskProps = {
+  onPreview: () => void
+  render: (view: CoreView) => React.ReactElement
+  id: string
+  online: boolean
+  stream: { ready: boolean; epoch: number }
+  updatedAt: string
+  onSync: (
+    id: string,
+    status: string,
+    updatedAt: string,
+    members?: Pick<Summary, 'author' | 'reviewer' | 'teamIds'>
+  ) => void
+}
