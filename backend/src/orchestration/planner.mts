@@ -220,6 +220,9 @@ function validateShape(value: unknown, schema: Schema, batches: boolean, key?: s
 function decode(text: string, task: JobRecord) {
   const state = task.orchestration
   const { files, references, test, proposeFiles } = state.planning
+  // A desktop first plan can retain the proposed work for review when it
+  // exceeds the displayed ceiling. This never increases its reservation.
+  const reviewBudget = state.launch?.autoStart && !state.launch.startedAt && state.planVersion === 0
   const draft = JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'))
   validateShape(draft, schemaFor(state), !!state.planning.batchReview)
   const { strategy, deliverable, steps, taskType, difficulty, why, acceptance } = draft
@@ -240,7 +243,7 @@ function decode(text: string, task: JobRecord) {
           acceptanceCriteria: JobState['plan']['acceptanceCriteria']
         }
   if (state.planning.team) {
-    if (countedCalls(state.invocations) + steps.length > state.policy.budgets.maxCalls)
+    if (!reviewBudget && countedCalls(state.invocations) + steps.length > state.policy.budgets.maxCalls)
       ensure(false, 'BUDGET_EXCEEDED')
     ;({ plan, project } = teamPlan(task, draft, state.planning.memberCount))
   } else {
@@ -248,7 +251,8 @@ function decode(text: string, task: JobRecord) {
     const offset = strategy === 'hybrid' ? 1 : 0
     ensure(steps.length === (strategy === 'single' ? 1 : 2 + offset), 'INVALID_STEP_COUNT')
     const needed = strategy === 'review_loop' ? 4 : steps.length
-    ensure(countedCalls(state.invocations) + needed <= state.policy.budgets.maxCalls, 'BUDGET_EXCEEDED')
+    if (!reviewBudget)
+      ensure(countedCalls(state.invocations) + needed <= state.policy.budgets.maxCalls, 'BUDGET_EXCEEDED')
     if (deliverable === 'project') {
       ensure(files.length || proposeFiles, 'WRITE_OUT_OF_SCOPE')
       ;({ project, plan } = projectPlan(
@@ -325,7 +329,8 @@ function decode(text: string, task: JobRecord) {
     )
     ensure(!plan.nodes.some((n: { id: string }) => n.id === 'visual-check'), 'INVALID_PLAN')
     ensure(
-      countedCalls(state.invocations) + plan.nodes.length + 1 <= state.policy.budgets.maxCalls,
+      reviewBudget === true ||
+        countedCalls(state.invocations) + plan.nodes.length + 1 <= state.policy.budgets.maxCalls,
       'BUDGET_EXCEEDED'
     )
     plan.assumptions.push('首个页面场景通过后对比首图与桌面、手机截图，每轮另计一次调用。')

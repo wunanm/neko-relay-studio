@@ -7,12 +7,18 @@ import './styles.css'
 
 import { restoreTerminalPosition } from './services/terminalPosition'
 
-import { connectHistory } from './services/localHistory'
+import { connectHistory, scheduleHistoryMigration } from './services/localHistory'
 import { uiPreferences } from './services/uiPreferences'
 import { fetchJson } from './services/api'
 const base = import.meta.env.VITE_API_BASE
 const local = !base || new URL(base, window.location.href).origin === window.location.origin
 if (local) connectHistory(fetchJson)
+function AppRoot() {
+  React.useEffect(() => {
+    if (local) return scheduleHistoryMigration(uiPreferences.historyMigrated())
+  }, [])
+  return <App />
+}
 void (local ? uiPreferences.preload(fetchJson) : Promise.resolve())
   .then(restoreTerminalPosition)
   .catch(() => undefined)
@@ -20,7 +26,7 @@ void (local ? uiPreferences.preload(fetchJson) : Promise.resolve())
     ReactDOM.createRoot(ensureValue(document.getElementById('root'), 'document.getElementById(')).render(
       <React.StrictMode>
         <ErrorBoundary root>
-          <App />
+          <AppRoot />
         </ErrorBoundary>
       </React.StrictMode>
     )

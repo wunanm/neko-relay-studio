@@ -16,6 +16,20 @@ import { useKeyboardShortcuts } from './useKeyboardShortcuts'
 export type PaneTab = 'chat' | 'relay' | 'diff' | 'terminal' | 'files' | 'preview'
 export type Workspace = ReturnType<typeof useWorkspace>
 export function useWorkspace() {
+  const [inbox, setInbox] = useState(
+    () => !!window.desktopAPI?.isDesktop || new URLSearchParams(location.search).has('channels')
+  )
+  const [lastTerminal] = useState(() => uiPreferences.getItem('neko:last-terminal') || '')
+  const [selectedId, setSelectedId] = useState<string>(
+    () => lastTerminal || uiPreferences.getItem('neko:last-task') || ''
+  )
+  const [archiveOpened, setArchiveOpened] = useState(
+    () => !inbox || (!!selectedId && !selectedId.startsWith('core-'))
+  )
+  useEffect(() => {
+    if (!inbox) setArchiveOpened(true)
+  }, [inbox])
+
   const {
     worker,
     health,
@@ -33,16 +47,9 @@ export function useWorkspace() {
     syncTextTask,
     refreshAll,
     registerCreatedTask,
-  } = useTaskSync()
+  } = useTaskSync(archiveOpened)
   const [linkedTask, linkConversation] = useState<string>()
   const [phoneScope, setPhoneScope] = useState<PhoneScope>()
-  const [inbox, setInbox] = useState(
-    () => !!window.desktopAPI?.isDesktop || new URLSearchParams(location.search).has('channels')
-  )
-  const [lastTerminal] = useState(() => uiPreferences.getItem('neko:last-terminal') || '')
-  const [selectedId, setSelectedId] = useState<string>(
-    () => lastTerminal || uiPreferences.getItem('neko:last-task') || ''
-  )
   // Mount on first use and keep the draft when the dialog closes.
   const [modalOpen, setModalOpen] = useState<boolean>()
   const [startGroup, groupFirst] = useState(false)

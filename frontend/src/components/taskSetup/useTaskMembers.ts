@@ -174,8 +174,19 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
     textOnly
   )
   const candidates = eligible.filter((a) => team.pool.includes(a.agentId))
-  const resolveExternal = () => (smart ? candidates : [primary, ...(dual ? [secondary] : [])])
-  const external = resolveExternal().filter((a): a is Agent => !!a?.explicit)
+  const pool = smart ? candidates : [primary, ...(dual ? [secondary] : [])].filter((a): a is Agent => !!a)
+  const external = pool.filter((a) => a.explicit)
+  const priced = pool.filter((a) => a.priced)
+  const hasPriced = priced.length > 0
+  const unpriced = pool.some((a) => a.metered && !a.priced)
+  const costLabel =
+    priced.length === 1
+      ? priced[0].agentId === 'dsh'
+        ? '百炼'
+        : priced[0].displayName || nameOf(priced[0].agentId)
+      : priced.length
+        ? '已定价成员合计'
+        : ''
   const [permitted, confirm] = useState('')
   useOnChange(
     [workspace],
@@ -202,12 +213,8 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
       request.current = undefined
     }, [setNative, selectTarget, setAutoWrite, setAcceptance, discover])
   )
-  const binding = JSON.stringify([type, workspace, external.map((a) => a.agentId), memory.selection])
-  const resolveHasFish = () =>
-    smart
-      ? candidates.some((a) => a.agentId === 'dsh')
-      : primary?.agentId === 'dsh' || (dual && secondary?.agentId === 'dsh')
-  const hasFish = resolveHasFish()
+  const binding = JSON.stringify([type, workspace, external.map((a) => a.agentId), memory.selection, cost])
+  const hasFish = pool.some((a) => a.agentId === 'dsh')
   const mcp = useTaskMcp(native && hasFish, workspace)
   const resolvePeerChoices = () =>
     smart &&
@@ -282,11 +289,10 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
     window.desktopAPI.project &&
     !remoteWorker &&
     !firstPage &&
-    !external.length &&
-    !memory.selection &&
-    !native &&
-    !exploring &&
-    !projectPlan.hasTest &&
+    !unpriced &&
+    external.every((a) => a.priced) &&
+    (!mcp.value || !!mcp.value.queries?.length) &&
+    !mcp.problem &&
     !projectPlan.pytest &&
     !projectPlan.projectTests &&
     !runtime.live &&
@@ -300,14 +306,11 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
     !remoteWorker &&
     type === 'single' &&
     !!primary &&
-    !hasFish &&
+    !hasPriced &&
+    !unpriced &&
     !external.length &&
     !memory.selection
-  const resolveChosen = () =>
-    smart
-      ? candidates.filter((a) => !team.settings.alternates.includes(a.agentId))
-      : [primary, ...(dual ? [secondary] : [])].filter((a): a is Agent => !!a)
-  const chosen = resolveChosen()
+  const chosen = smart ? pool.filter((a) => !team.settings.alternates.includes(a.agentId)) : pool
   return {
     agents,
     coreOnly,
@@ -342,6 +345,9 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
     confirm,
     binding,
     hasFish,
+    hasPriced,
+    costLabel,
+    unpriced,
     mcp,
     peerChoices,
     draftsAvailable,

@@ -1,9 +1,9 @@
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { readTaskArchive } from './archiveReader.mjs'
+import { existsSync } from 'node:fs'
 import { getBridgeHealth } from './bridges.mjs'
-import { createEcosystem } from './ecosystem.mjs'
+import type { createEcosystem } from './ecosystem.mjs'
 import { createExtensions } from './extensions.mjs'
 import {
   BACKEND_REVISION,
@@ -14,7 +14,7 @@ import {
   validateLocalRequest,
 } from './httpTransport.mjs'
 import { localRoutes } from './localRoutes.mjs'
-import { createMcpManager } from './mcpManager.mjs'
+import type { createMcpManager } from './mcpManager.mjs'
 import { createOrchestrationApi } from './orchestration/api.mjs'
 import { subscribeChannel } from './orchestration/channelStream.mjs'
 import { bailianResources } from './orchestration/ledger.mjs'
@@ -27,6 +27,58 @@ import { DEFAULT_DATA_FILE, httpError, PROJECT_ROOT } from './store.mjs'
 import { tcpPort } from './tcpPort.mjs'
 
 export { BACKEND_REVISION }
+
+function lazyArchive(dataFile: string) {
+  type Archive = Awaited<ReturnType<typeof import('./archiveReader.mjs').readTaskArchive>>
+  let pending: Promise<Archive> | undefined
+  const file = path.resolve(dataFile)
+  const load = () => (pending ??= import('./archiveReader.mjs').then((m) => m.readTaskArchive(file)))
+  return {
+    dataFile: file,
+    load,
+    get: async (id: string) => (await load()).get(id),
+    list: async () => (await load()).list(),
+    stageCounts: async () => (await load()).stageCounts(),
+  }
+}
+
+function lazyMcp(dataFile: string, env: NodeJS.ProcessEnv): ReturnType<typeof createMcpManager> {
+  let pending: Promise<ReturnType<typeof createMcpManager>> | undefined
+  const readTools = (env.NEKO_MCP_READ_TOOLS ?? '').split(',').filter(Boolean)
+  const load = () =>
+    (pending ??= import('./mcpManager.mjs').then((m) => m.createMcpManager(dataFile, { readTools })))
+  return {
+    file: `${dataFile}.mcp.json`,
+    manage: async (input) => (await load()).manage(input),
+    bindTask: async (input) => (await load()).bindTask(input),
+    verifyTask: async (binding) => (await load()).verifyTask(binding),
+    callTask: async (...args) => (await load()).callTask(...args),
+    close: async () => (await pending)?.close(),
+  }
+}
+
+// Configured ACP extensions must register before interrupted jobs are recovered.
+function lazyEcosystem(options: Parameters<typeof createEcosystem>[0]) {
+  type Host = ReturnType<typeof createEcosystem>
+  let pending: Promise<Host> | undefined
+  const load = () =>
+    (pending ??= import('./ecosystem.mjs').then(async (m) => {
+      const host = m.createEcosystem(options)
+      await host.start()
+      return host
+    }))
+  return {
+    async start() {
+      if (
+        existsSync(`${options.dataFile}.ecosystem.json`) ||
+        existsSync(path.join(path.dirname(options.dataFile), 'local-settings.sqlite'))
+      )
+        await load()
+    },
+    desktop: async (input: Parameters<Host['desktop']>[0]) => (await load()).desktop(input),
+    close: async () => (await pending)?.close(),
+  }
+}
 
 export type OrchestrationOptions = Partial<Parameters<typeof createOrchestrationApi>[0]> & {
   pickAcp?: () => Promise<string | undefined>
@@ -70,6 +122,8 @@ export async function createRelayServer({
   }
 
   const clients = new Set<import('node:http').ServerResponse>()
+  const responses = new Set<import('node:http').ServerResponse>()
+  let stopping = false
   const resources =
     orchestration.resources ?? (env.NEKO_BAILIAN_ENABLED === '1' ? await bailianResources(env) : undefined)
   const quotaReads = new Map()
@@ -113,14 +167,14 @@ export async function createRelayServer({
     }
   }
 
-  const store = await readTaskArchive(dataFile)
+  const store = lazyArchive(dataFile)
 
   const projectBook = projects(store)
   // The extension gets counts only, after the existing permission check.
   const extensions = createExtensions(store, async () => {
     const tasks = await taskSummaries()
 
-    const counts: Record<string, number> = { ...store.stageCounts(), coreFinished: 0 }
+    const counts: Record<string, number> = { ...(await store.stageCounts()), coreFinished: 0 }
     for (const { status } of tasks) {
       if (status === 'failed') counts.FAILED++
       else if (
@@ -134,19 +188,17 @@ export async function createRelayServer({
     }
     return counts
   })
-  const mcp = createMcpManager(store.dataFile, {
-    readTools: (env.NEKO_MCP_READ_TOOLS ?? '').split(',').filter(Boolean),
-  })
+  const mcp = lazyMcp(store.dataFile, env)
   const skills = createSkills(store, (id) => workspaceTask(id))
   const ecosystem =
     orchestration.pickAcp &&
-    createEcosystem({
+    lazyEcosystem({
       dataFile: store.dataFile,
       pickProgram: orchestration.pickAcp,
       onAgents: (entries: import('./orchestration/drivers/runtime.mjs').Driver[]) => core.setAcp(entries),
       async counts() {
         const tasks = await taskSummaries()
-        const totals = store.stageCounts()
+        const totals = await store.stageCounts()
         const sum = (names: string[]) => names.reduce((n, name) => n + (totals[name] ?? 0), 0)
         return {
           total: Object.values(totals).reduce((a, b) => a + b, 0) + tasks.length,
@@ -179,7 +231,7 @@ export async function createRelayServer({
   }
   const core = createOrchestrationApi({
     ...orchestration,
-    legacyTask: (id: string) => store.get(id),
+    legacyTask: async () => (await store.load()).get,
     cardsAllowed: () => extensions.cardsAllowed(),
     mcp,
     skills,
@@ -305,6 +357,7 @@ export async function createRelayServer({
       if (privateStreams.size >= 32) throw httpError(429, '会话实时连接已达上限。')
       const source = await core.channelFeed(required(feed, 'feed')[1])
       if (response.destroyed) return
+      if (stopping) return sendJson(response, 503, { code: 'CLOSING', error: '服务正在关闭。' })
       privateStreams.add(response)
       response.once('close', () => privateStreams.delete(response))
       subscribeChannel(response, source, request.headers['last-event-id'])
@@ -339,6 +392,12 @@ export async function createRelayServer({
   }
 
   const server = (worker?.listen ?? http.createServer)((request, response) => {
+    if (stopping) {
+      response.shouldKeepAlive = false
+      return sendJson(response, 503, { code: 'CLOSING', error: '服务正在关闭。' })
+    }
+    responses.add(response)
+    response.once('close', () => responses.delete(response))
     handleRequest(request, response).catch((error) => {
       sendError(response, error)
     })
@@ -364,9 +423,13 @@ export async function createRelayServer({
   })
 
   function releaseResources() {
-    ecosystem?.close()
-    core.closePhone?.()
-    void mcp.close()
+    if (stopping) return
+    stopping = true
+    for (const response of responses) response.shouldKeepAlive = false
+    // A room request can be waiting for a provider until its signal is aborted.
+    // Start cancellation before waiting for HTTP to drain. core.close() keeps
+    // SQLite open through settlement of all accepted routes, including unknowns.
+    void Promise.allSettled([core.close(), ecosystem?.close(), mcp.close()])
 
     clearInterval(heartbeat)
 
@@ -380,7 +443,6 @@ export async function createRelayServer({
   }
 
   server.once('close', releaseResources)
-  server.once('close', () => core.close())
 
   const nativeClose = server.close.bind(server)
 
@@ -389,7 +451,12 @@ export async function createRelayServer({
     return nativeClose(callback)
   }
 
-  async function shutdown() {
+  let closing: Promise<void> | undefined
+  function shutdown() {
+    closing ??= drain()
+    return closing
+  }
+  async function drain() {
     releaseResources()
 
     if (server.listening) {

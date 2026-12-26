@@ -1,11 +1,11 @@
+import { Send, X } from 'lucide-react'
+import { useCallback, useEffect, useRef } from 'react'
+import { SpeakerAvatar } from '../components/NekoIcons'
 import { MessageEntry, QuoteStrip } from '../shared/ConversationView'
+import { avatar, channels, detail, option } from './api'
 import { ComposerTools } from './ComposerTools'
 import { insertMention, mentionTrigger } from './composer'
-import { useEffect, useRef } from 'react'
-import { Send, X } from 'lucide-react'
-import { SpeakerAvatar } from '../components/NekoIcons'
-import { channels, avatar, option, detail } from './api'
-import { status, spend, sendLabel } from './composerStatus'
+import { sendLabel, spend, status } from './composerStatus'
 import type { Chat } from './useChat'
 export function Composer({ chat }: { chat: Chat }) {
   const {
@@ -43,27 +43,40 @@ export function Composer({ chat }: { chat: Chat }) {
     memo,
     fallback,
   } = chat
-  const nextPreparation = useRef(0)
+  const { id, revision } = chat.channel
+  const nextPreparation = useRef(new Map<string, number>())
+  const standbyKey =
+    chat.online &&
+    !active &&
+    room &&
+    !stale &&
+    !attachment &&
+    !chat.multiple &&
+    !chat.addressError &&
+    !chat.exploration &&
+    !draft.taskId &&
+    !draft.handoff &&
+    !draft.resolveRound &&
+    target &&
+    routeChoice?.ready &&
+    routeChoice.standby &&
+    chat.channel.members.some((seat) => seat.id === target && seat.key === routeChoice.key)
+      ? routeChoice.key
+      : undefined
+  const prepareRecipient = useCallback(() => {
+    if (!standbyKey) return
+    const key = JSON.stringify([id, revision, standbyKey])
+    const now = Date.now()
+    const cooldown = nextPreparation.current
+    if (now < (cooldown.get(key) ?? 0)) return
+    for (const [seat, until] of cooldown) if (now >= until) cooldown.delete(seat)
+    cooldown.set(key, now + 30000)
+    // Only the selected seat and channel revision leave the composer.
+    void channels.standby(id, revision, standbyKey).catch(() => {})
+  }, [id, revision, standbyKey])
   useEffect(() => {
-    if (active) nextPreparation.current = 0
-  }, [active])
-  function prepareDirect() {
-    if (
-      !direct ||
-      !chat.online ||
-      active ||
-      !room ||
-      stale ||
-      attachment ||
-      !routeChoice?.ready ||
-      !routeChoice.standby ||
-      Date.now() < nextPreparation.current
-    )
-      return
-    nextPreparation.current = Date.now() + 25000
-    // Only the configured seat and revision are sent. Draft text never leaves the composer here.
-    void channels.standby(chat.channel.id, chat.channel.revision, routeChoice.key).catch(() => {})
-  }
+    if (!direct) prepareRecipient()
+  }, [direct, prepareRecipient])
   function choose(id: string) {
     const field = input.current
     if (!field || memo || draft.resolveRound || draft.handoff || !draft.text || draft.text === '@')
@@ -215,9 +228,10 @@ export function Composer({ chat }: { chat: Chat }) {
         send={send}
         icon={<Send size={14} />}
         input={{
-          onPointerDown: prepareDirect,
-          onInput: prepareDirect,
-          onCompositionStart: prepareDirect,
+          onFocus: prepareRecipient,
+          onPointerDown: prepareRecipient,
+          onInput: prepareRecipient,
+          onCompositionStart: prepareRecipient,
           onPaste: (event) => {
             if (event.clipboardData.files.length) {
               event.preventDefault()

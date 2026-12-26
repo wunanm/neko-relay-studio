@@ -14,12 +14,21 @@ async function setup(t: import('node:test').TestContext, mode = 'ok') {
   const dir = await mkdtemp(path.join(tmpdir(), 'neko-test-native-acp-'))
   const journal = path.join(dir, 'calls')
   const file = path.join(dir, 'sim.cjs')
+  const sessions: string[] = []
   await writeFile(journal, '')
   await writeFile(file, fixtureSource)
   const acp = acpTransport({
     source: 'native',
     timeoutMs: 3000,
     discover: async () => ({
+      shared: {
+        binary: file,
+        prepareSession: async (base: string) => {
+          const cwd = await mkdtemp(path.join(base, 'chat-'))
+          sessions.push(cwd)
+          return cwd
+        },
+      },
       prepare: async () => ({ file: process.execPath, args: [file, journal, mode, model], env: {} }),
     }),
   })
@@ -69,8 +78,94 @@ async function setup(t: import('node:test').TestContext, mode = 'ok') {
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line))
-  return { dir, ask, acp, team, calls, fallbacks: () => fallbacks }
+  return { dir, ask, acp, team, calls, sessions, fallbacks: () => fallbacks }
 }
+test('warm ACP sends no prompt, shares one process by account, isolates transcripts and fresh directories', async (t) => {
+  const { acp, calls, sessions, team } = await setup(t)
+  const run = async (scope: string, account: string) => {
+    const answer = await acp.run({
+      scope,
+      account,
+      model,
+      prompt: '{"full":true}',
+      chain: { before: 'same', after: () => 'same', prompt: '{"full":false}' },
+      signal: AbortSignal.timeout(10000),
+      canSubmit: () => true,
+    })
+    assert.equal(answer?.status, 'succeeded')
+  }
+  assert.equal(await acp.warm('seat', model, 'A'), true)
+  assert.equal(await acp.warm('seat', model, 'A'), false)
+  assert.equal(sessions.length, 1)
+  assert.deepEqual(await calls(), [])
+  await run('room1', 'A')
+  assert.equal(sessions.length, 1)
+  await run('room1', 'A')
+  await run('room2', 'A')
+  await run('room2', 'B')
+  acp.invalidate()
+  await run('room2', 'B')
+  const [one, two, other, account, changed] = await calls()
+  assert.equal(one.pid, two.pid)
+  assert.equal(two.pid, other.pid)
+  assert.equal(one.session, two.session)
+  assert.notEqual(two.session, other.session)
+  assert.equal(two.body.full, false)
+  assert.equal(other.body.full, true)
+  assert.notEqual(other.pid, account.pid)
+  assert.notEqual(changed.pid, account.pid)
+  assert.equal(new Set(sessions).size, 4)
+  await team.close()
+  for (const session of sessions) await assert.rejects(stat(session), { code: 'ENOENT' })
+})
+test('first prompt joins a pending warmup, a cancelled waiter never submits or falls through', async (t) => {
+  const { acp, calls, sessions } = await setup(t)
+  const key = 'seat'
+  const warm = acp.warm(key, model)
+  const controller = new AbortController()
+  const cancelled = acp.run({
+    scope: 'chat',
+    seat: key,
+    model,
+    prompt: '{"cancelled":true}',
+    signal: controller.signal,
+    canSubmit: () => assert.fail('cancelled submission'),
+  })
+  const first = acp.run({
+    scope: 'thread',
+    seat: key,
+    model,
+    prompt: '{"ok":true}',
+    signal: AbortSignal.timeout(10000),
+    canSubmit: () => true,
+  })
+  controller.abort()
+  assert.equal((await cancelled)?.status, 'not_started')
+  assert.equal(await warm, true)
+  assert.equal((await first)?.status, 'succeeded')
+  assert.equal(sessions.length, 1)
+  assert.deepEqual(
+    (await calls()).map((call) => call.body),
+    [{ ok: true }]
+  )
+})
+test('a claimed warm session without a receipt never repeats a submitted prompt', async (t) => {
+  const { acp, team, calls, fallbacks } = await setup(t, 'lost')
+  assert.equal(team.members[0].prepareAcp?.('group'), true)
+  assert.equal(team.members[0].prepareAcp?.('group'), false)
+  const result = await team.members[0].run({
+    kind: 'consultation',
+    seatScope: 'group',
+    conversationScope: 'context',
+    prompt: '{"once":true}',
+    signal: AbortSignal.timeout(10000),
+    bindAccount: () => true,
+  })
+  assert.equal(result.status, 'unknown')
+  assert.equal(acp.status.state, 'uncertain')
+  assert.equal((await calls()).length, 1)
+  assert.equal(fallbacks(), 0)
+})
 test('native model binds exactly and resumes only an unmodified host transcript', async (t) => {
   const { ask, calls, team, acp, fallbacks } = await setup(t)
   const history = [

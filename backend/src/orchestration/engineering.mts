@@ -1,7 +1,6 @@
 import { required } from '../required.mjs'
 import type { StepSpec, JobState, TurnResult } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mjs'
-import { isolatedTests } from './isolatedJs.mjs'
 import { buildModules } from './moduleBuild.mjs'
 import { countedCalls } from './recovery.mjs'
 
@@ -308,7 +307,7 @@ export async function toolStep(
     event.matches = matches.length
     reply = { matches }
   } else if (tool === 'test') {
-    const { status, tests, cases, detail, engine } = await isolatedTests(
+    const { status, tests, cases, detail, engine } = await (await import('./isolatedJs.mjs')).isolatedTests(
       files,
       state.project.suite,
       signal,

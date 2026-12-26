@@ -66,3 +66,13 @@ test('a newer window wins an import race and failed inserts keep the old value',
   assert.equal(storage.get('neko:split'), '60')
   assert.equal(storage.has('neko:last-task'), false)
 })
+test('only a SQLite confirmation can skip the deferred history scan', async () => {
+  const persisted: Record<string, string> = {}
+  const { prefs, request, calls } = mock(persisted, { history_migrated_v63: '1' })
+  await prefs.preload(request)
+  assert.equal(prefs.historyMigrated(), false)
+  persisted.history_migrated_v63 = '1'
+  await prefs.preload(request)
+  assert.equal(prefs.historyMigrated(), true)
+  assert.deepEqual(calls, [])
+})

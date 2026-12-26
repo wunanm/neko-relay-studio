@@ -16,6 +16,8 @@ export type Agent = {
   dispatchable?: boolean
   agentId: string
   explicit?: boolean
+  metered?: boolean
+  priced?: boolean
   canPlan?: boolean
   displayName?: string
   modelId: string

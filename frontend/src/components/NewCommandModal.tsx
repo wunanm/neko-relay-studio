@@ -1,4 +1,5 @@
 import { uiPreferences } from '../services/uiPreferences'
+import { taskReferences, type TaskCandidate, type TaskRelated } from '../channels/taskReferences'
 import { useCallback } from 'react'
 import { useOnChange } from '../useOnChange'
 import { keyedRows } from '../viewValues'
@@ -22,19 +23,6 @@ const taskTypes = [
 ] as const
 type TaskType = (typeof taskTypes)[number][0]
 
-export type TaskCandidate = string | { text: string; kind: 'project' | 'roundtable' }
-
-function referenceLabel(candidate: TaskCandidate | undefined, index: number, part: string) {
-  if (candidate && index === 0) {
-    if (typeof candidate === 'string') return '工友原稿'
-    return candidate.kind === 'roundtable' ? '圆桌纪要' : '项目讨论结论'
-  }
-  if (typeof candidate === 'object' && candidate.kind === 'project' && part.startsWith('定位文件\n'))
-    return '定位文件清单'
-  if (part.startsWith('核对意见 · ')) return '独立核对意见'
-  return '引用或话题内容'
-}
-
 interface NewCommandModalProps {
   open: boolean
   pluginDraft?: string
@@ -42,7 +30,7 @@ interface NewCommandModalProps {
   channelAgents?: string[]
   channelRevision?: number
   channelRoster?: string
-  related?: string[]
+  related?: TaskRelated[]
   candidate?: TaskCandidate
   channelLabels?: Record<string, string>
   firstMember?: string
@@ -115,10 +103,11 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
         ? '请为「在任务列表显示完成进度」写三条可验证的验收标准，覆盖正常进度、空列表和全部完成。'
         : ''
   )
-  const [attach, setAttach] = useState<number[]>(() => (candidate ? [0] : []))
-  const excerpt = typeof candidate === 'object' ? candidate.text : candidate
-  const references = [...(excerpt ? [excerpt] : []), ...(related ?? [])]
-  const chosen = references.filter((_, i) => attach.includes(i))
+  const references = taskReferences(candidate, related)
+  const [attach, setAttach] = useState<number[]>(() =>
+    references.flatMap((item, i) => (item.selected ? [i] : []))
+  )
+  const chosen = references.filter((_, i) => attach.includes(i)).map((item) => item.text)
   const taskCommand =
     command.trim() +
     chosen
@@ -357,16 +346,17 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
   function launchHint() {
     if (setup.launch) {
       const summary = code
-        ? '已选文件内自动执行 · 写回前审查 Diff'
+        ? `${setup.launchScope} · 自动执行首轮计划 · 写回前审查 Diff`
         : taskType === 'single'
           ? `${setup.recipient} · 直接交付文本`
           : '自动执行首轮计划 · 直接交付文本'
-      return `${summary} · 最多 ${setup.maxCalls} 次${setup.price}`
+      const memory = setup.memoryCount ? ` · 附 ${setup.memoryCount} 条项目记忆` : ''
+      return `${summary}${memory} · ${setup.launchBudget}`
     }
     if (setup.direct) return `${setup.recipient} · Enter 直接执行 1 次，计入成员额度 · Shift+Enter 换行`
-    if (taskType === 'smartText') return '仅交付文本 · 规划计入调用预算'
-    if (smart) return `规划计入预算 · 确认后执行 · ${setup.delivery}`
-    if (project) return '确认计划后读取指定文件 · 确认交付后写入'
+    if (taskType === 'smartText') return `仅交付文本 · 规划计入调用预算${setup.price}`
+    if (smart) return `规划计入预算 · 确认后执行 · ${setup.delivery}${setup.price}`
+    if (project) return `确认计划后执行 · ${setup.delivery}${setup.price}`
     return `${setup.recipient} · ${setup.confirmReason} · Enter 换行，确认计划后才调用模型`
   }
   const renderLaunchSummary = () => (
@@ -469,7 +459,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
                 参考资料 · 已选 {chosen.length} / {references.length}
               </strong>
               <small> 只发送勾选的内容。请在需求中说明希望工友怎么处理。</small>
-              {keyedRows(references).map(({ item: part, rowKey }, i) => (
+              {keyedRows(references).map(({ item: { text: part, label }, rowKey }, i) => (
                 <div key={rowKey}>
                   <label>
                     <input
@@ -479,7 +469,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
                         setAttach(e.target.checked ? [...attach, i] : attach.filter((n) => n !== i))
                       }
                     />
-                    附带{referenceLabel(candidate, i, part)} · {Array.from(part).length} 字符
+                    附带{label} · {Array.from(part).length} 字符
                   </label>
                   <details open={typeof candidate === 'object'}>
                     <summary>

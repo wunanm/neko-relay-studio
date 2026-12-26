@@ -1,4 +1,4 @@
-import type { TaskCandidate } from '../components/NewCommandModal'
+import { textAttachments, type TaskCandidate, type TaskRelated } from './taskReferences'
 import { useEffect, useRef, useState, useMemo } from 'react'
 import type { Channel, Person, Message, Running, Hit, DrawerTab, Panel } from './api'
 import { selectRoute } from './selectRoute'
@@ -38,7 +38,7 @@ export type Props = {
   task: (
     text: string,
     source?: string,
-    related?: string[],
+    related?: TaskRelated[],
     path?: string,
     candidate?: TaskCandidate,
     consume?: () => void,
@@ -192,7 +192,7 @@ function useChatState(props: Props) {
         : undefined
     const conclusion = usable?.kind === 'reply' ? usable : undefined
     const original = conclusion?.quote ? findGoal(byId.get(conclusion.quote)) : usable
-    const related = attachments.files.flatMap((file) => (file.text ? [`${file.name}\n${file.text}`] : []))
+    const related = textAttachments(attachments.files)
     const text = first ? typed.rest : draft.text
     if (text && original?.kind === 'ask') related.unshift(original.text)
     task(
@@ -238,7 +238,7 @@ function useChatState(props: Props) {
     const refs = [entry.quote, parent?.quote, entry.thread]
       .filter((id) => own || id !== goal?.id)
       .map((id) => (id ? byId.get(id) : undefined))
-    const related = [...new Set(refs)]
+    const related: TaskRelated[] = [...new Set(refs)]
       .filter(
         (item): item is Message =>
           !!item && !item.collapsed && !['notice', 'withdrawn', 'delivery'].includes(item.kind)
@@ -253,7 +253,7 @@ function useChatState(props: Props) {
       if (files.length) related.unshift(['定位文件', ...files].join('\n'))
     }
     const batch = attachments.sentFiles.current.get(own ? entry.id : (goal?.id ?? ''))
-    for (const file of batch ?? []) if (file.text) related.unshift(`${file.name}\n${file.text}`)
+    if (batch) related.unshift(...textAttachments(batch))
     const outcome = results.get(entry.id)
     const opinion = outcome?.feedback && byId.get(outcome.feedback)
     if (opinion) related.unshift(`核对意见 · ${name(opinion.sender)}\n${opinion.text}`)

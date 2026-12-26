@@ -5,7 +5,7 @@ type LocalServices = {
   workspace: {
     workspaceTask: (id: string) => Promise<ArchiveTask> | ArchiveTask
     projectBook: ReturnType<typeof import('./projects.mjs').projects>
-    store: Awaited<ReturnType<typeof import('./archiveReader.mjs').readTaskArchive>>
+    store: { list: () => Promise<ArchiveTask[]> }
     projectRoot: string
     fileOptions: { protectedPaths?: string[] }
   }
@@ -124,7 +124,7 @@ export function localRoutes({ workspace, tools, host }: LocalServices) {
           money: async () => ({ money: await billing(body.force === true) }),
           history: async () => ({
             retroUsage: await projectBook.usage(task).catch(() => []),
-            performance: collectHistory(store.list()),
+            performance: collectHistory(await store.list()),
           }),
         }
         const key = body.section
@@ -224,7 +224,7 @@ export function localRoutes({ workspace, tools, host }: LocalServices) {
           assign(
             { command, files, pool, difficulty },
             await readings(proxyPort(port), fishAvailable),
-            store.list()
+            await store.list()
           )
         )
         return
@@ -254,7 +254,7 @@ export function localRoutes({ workspace, tools, host }: LocalServices) {
 
       if (method === 'GET' && pathname === '/api/tasks') {
         sendJson(response, 200, {
-          tasks: store.list().map((task) => ({ ...task, legacyArchive: true })),
+          tasks: (await store.list()).map((task) => ({ ...task, legacyArchive: true })),
         })
 
         return

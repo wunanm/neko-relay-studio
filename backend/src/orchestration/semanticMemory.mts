@@ -1,7 +1,5 @@
 import { required } from '../required.mjs'
 import type { SqlStore } from '../contracts.mjs'
-import { existsSync } from 'node:fs'
-import { Worker } from 'node:worker_threads'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 
@@ -12,86 +10,25 @@ const project = (root: string) =>
   digest(process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root))
 const fingerprint = (n: Note) => digest(['bge-zh-75c43b0', n.id, n.at, n.text])
 
-// One isolated CPU worker per active desktop. Reuse its session during editing,
-// release it when idle, and serialize jobs so they never race ONNX inference.
-function encoder() {
-  let worker: Worker | undefined,
-    idle: NodeJS.Timeout,
-    active: ((result: Vectors) => void) | undefined,
-    closed = false
-  let stopping = Promise.resolve()
-  function stop() {
-    clearTimeout(idle)
-    const old = worker
-    worker = undefined
-    if (old)
-      stopping = old.terminate().then(
-        () => {},
-        () => {}
-      )
-    active?.(null)
-  }
-  async function run(texts: string[]) {
-    await stopping
-    if (closed) return Promise.resolve(null)
-    clearTimeout(idle)
-    if (!worker) {
-      const folder = process.env.NEKO_EMBEDDING_DIR
-      if (folder && !existsSync(path.join(folder, 'model_quantized.onnx'))) return null
-      worker = new Worker(new URL('./semanticWorker.mjs', import.meta.url), {
-        workerData: { folder },
-        env: {},
-        execArgv: [],
-      })
-      const current = worker
-      current.on('error', () => {
-        if (current === worker) stop()
-      })
-      current.on('exit', () => {
-        if (current === worker) stop()
-      })
-      current.on('message', (vectors) => {
-        if (current === worker) active?.(vectors)
-      })
-    }
-    const current = worker
-    return new Promise<Vectors>((resolve) => {
-      const timer = setTimeout(stop, 30000)
-      active = (result) => {
-        clearTimeout(timer)
-        active = undefined
-        if (worker) idle = setTimeout(stop, 90000).unref()
-        resolve(result)
-      }
-      current.postMessage(texts)
-    })
-  }
-  let queue = Promise.resolve(),
-    pending = 0
+function lazyEncoder() {
+  type Encoder = ReturnType<typeof import('./semanticEncoder.mjs').encoder>
+  let pending: Promise<Encoder> | undefined
+  let closed = false
   return {
-    encode(texts: string[]) {
-      if (pending >= 4) return Promise.resolve(null)
-      pending++
-      const job = queue
-        .then(() => run(texts))
-        .catch(() => {
-          stop()
-          return null
-        })
-      queue = job.then(() => {
-        pending--
-      })
-      return job
+    async encode(texts: string[]): Promise<Vectors> {
+      if (closed) return null
+      pending ??= import('./semanticEncoder.mjs').then((m) => m.encoder())
+      const model = await pending
+      return closed ? null : model.encode(texts)
     },
-    close() {
+    async close() {
       closed = true
-      stop()
-      return stopping
+      await (await pending)?.close()
     },
   }
 }
 
-export function installSemanticMemory(db: SqlStore, model = encoder()) {
+export function installSemanticMemory(db: SqlStore, model = lazyEncoder()) {
   db.exec(`CREATE TABLE IF NOT EXISTS core_vectors(
     project TEXT NOT NULL, note TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(project,note))`)
   const list = db.prepare('SELECT note,vector FROM core_vectors WHERE project=?')

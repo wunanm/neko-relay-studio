@@ -1,5 +1,6 @@
 import type { RuntimeMember } from '../../contracts.mjs'
 import { registration } from './catalog.mjs'
+import { validRates } from './shared/billingRates.mjs'
 // Advertise only observed capabilities. A configured CLI may still need login.
 export function memberRecord({
   agentId,
@@ -11,6 +12,7 @@ export function memberRecord({
   capabilities,
   metered,
   priced,
+  billingRates,
   explicit,
 }: RuntimeMember) {
   const status = health?.status
@@ -24,6 +26,8 @@ export function memberRecord({
     explicit,
     connectionId,
     capabilities,
+    metered: !!(metered || priced),
+    priced: !!priced && validRates(billingRates),
     canPlan: !metered && !priced && capabilities?.tags?.includes('text') !== false,
     chatDriver: driver,
     dispatchable: (!status || status === 'available') && health?.remaining !== 0,

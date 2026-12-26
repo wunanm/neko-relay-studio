@@ -13,10 +13,12 @@ const keys = [
 export type UIKey = (typeof keys)[number] | `neko:history:${string}`
 type Request = <T>(path: string, init?: RequestInit, timeout?: number) => Promise<T>
 const url = '/api/orchestration/preferences'
+export const historyMarker = 'history_migrated_v63'
 
 export function createPreferences(storage: () => Storage) {
   const memory = new Map<UIKey, string | null>()
   const queues = new Map<UIKey, Promise<void>>()
+  let historyMigrated = false
   let request: Request | undefined
   function legacy(key: UIKey) {
     try {
@@ -90,6 +92,8 @@ export function createPreferences(storage: () => Storage) {
     async preload(api: Request) {
       try {
         const { values } = await api<{ values: Record<string, string> }>(url, {}, 1600)
+        // Never import this marker from browser storage.
+        historyMigrated = values[historyMarker] === '1'
         for (const [name, value] of Object.entries(values)) {
           if (
             typeof value !== 'string' ||
@@ -108,6 +112,7 @@ export function createPreferences(storage: () => Storage) {
         /* A standalone preview can use its own local settings. */
       }
     },
+    historyMigrated: () => historyMigrated,
     getItem,
     setItem,
     removeItem: (key: UIKey) => setItem(key, null),

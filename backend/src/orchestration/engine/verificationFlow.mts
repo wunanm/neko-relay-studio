@@ -97,13 +97,19 @@ export function createVerificationFlow({
     controller: AbortController,
     state: JobState,
     workspacePath: string,
-    checked: boolean
+    checked: boolean,
+    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
   ) {
     let checkedRevision: string | undefined
-    if (isPlanning(state)) {
-      if (!waitOffline(id, state)) return plan(id, controller, state)
-      return
+    async function finishPlanning() {
+      if (waitOffline(id, state)) return false
+      await plan(id, controller, state, firstPlan)
+      if (!firstPlan || lifecycle.closed || controller.signal.aborted) return false
+      state = read(id).orchestration
+      checked = state.status === 'queued' && !!state.launch?.startedAt
+      return checked
     }
+    if (isPlanning(state) && !(await finishPlanning())) return
     async function refreshEnvironment() {
       const probe = environment(workspacePath, state.project, state.planning?.native, controller.signal)
       projectRuns.add(probe)

@@ -10,10 +10,8 @@ function key(p: string) {
   const absolute = path.resolve(p)
   return process.platform === 'win32' ? absolute.toLowerCase() : absolute
 }
-export function projects(store: {
-  dataFile: string
-  list: () => { workspacePath: string; stage?: string; team?: unknown; reviewNote?: string }[]
-}) {
+type ProjectHistory = { workspacePath: string; stage?: string; team?: unknown; reviewNote?: string }[]
+export function projects(store: { dataFile: string; list: () => ProjectHistory | Promise<ProjectHistory> }) {
   const file =
     key(store.dataFile) === key(DEFAULT_DATA_FILE)
       ? path.join(process.env.LOCALAPPDATA || os.homedir(), 'NekoRelayStudio', 'projects.json')
@@ -21,11 +19,11 @@ export function projects(store: {
   let queue = Promise.resolve()
   let memoryChanged: (root: string, notes: { id: string; text: string }[]) => void
   const records = projectMemory(store.dataFile, file)
-  const related = (root: string) =>
-    store.list().filter((t: { workspacePath: string }) => key(t.workspacePath) === key(root))
+  const related = async (root: string) =>
+    (await store.list()).filter((t: { workspacePath: string }) => key(t.workspacePath) === key(root))
   async function lessons(root: string) {
     const saved = records.load(key(root))?.notes || []
-    const recent = related(root)
+    const recent = (await related(root))
       .filter((t) => t.stage === 'APPROVED' && t.team && t.reviewNote?.trim() && !sensitive(t.reviewNote))
       .slice(0, 3)
       .map((t) => t.reviewNote?.slice(0, 400))

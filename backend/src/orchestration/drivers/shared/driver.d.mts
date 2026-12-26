@@ -38,11 +38,13 @@ export type Driver = {
   reasoningEffort?: string
   structuredConversation?: boolean
   prepareDirect?: (key: string) => boolean
+  prepareAcp?: (key: string) => boolean | undefined
   capabilities?: object
   explicit?: boolean
   accessMode?: string
   metered?: boolean
   priced?: boolean
+  billingRates?: { input: number; output: number; currency: string; source: string }
   health?: { status?: string; remaining?: number | null }
 }
 export type Pool = {

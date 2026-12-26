@@ -15,7 +15,11 @@ const PhoneLink = React.lazy(() => import('./components/PhoneLink').then((m) => 
 const NewCommandModal = React.lazy(() =>
   import('./components/NewCommandModal').then((m) => ({ default: m.NewCommandModal }))
 )
-const AppShell = React.lazy(() => import('./channels/AppShell'))
+// Fetch the inbox while the desktop reads preferences, without mounting it
+// early or preloading it for the standalone project view.
+const loadInbox = () => import('./channels/AppShell')
+if (window.desktopAPI?.isDesktop) void loadInbox().catch(() => {})
+const AppShell = React.lazy(loadInbox)
 export const App: React.FC = () => {
   const workspace = useWorkspace()
   const {

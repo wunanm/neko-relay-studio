@@ -6,7 +6,6 @@ import { projectAdapter } from './adapterCatalog.mjs'
 import { required } from '../required.mjs'
 import { runSession } from './adapterLifecycle.mjs'
 import { discoveryAccess } from './exploration.mjs'
-import { isolatedTests } from './isolatedJs.mjs'
 import { buildModules, integrationBuild } from './moduleBuild.mjs'
 import { testCandidate } from './project.mjs'
 import { createLiveSession, type LiveBrowser } from './runProject.mjs'
@@ -30,7 +29,14 @@ function snapshot({
     return {
       build: () => buildModules(files, state.project.files, signal, { access }),
       ...(state.project.suite && {
-        test: async () => ({ result: await isolatedTests(files, state.project.suite, signal, access) }),
+        test: async () => ({
+          result: await (await import('./isolatedJs.mjs')).isolatedTests(
+            files,
+            state.project.suite,
+            signal,
+            access
+          ),
+        }),
       }),
     }
   }

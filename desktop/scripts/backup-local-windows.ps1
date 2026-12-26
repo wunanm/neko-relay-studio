@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Base,
     [Parameter(Mandatory = $true)][string]$Backup,
     [ValidateRange(1, 999)][int]$MaxBackups = 5,
+    [ValidateRange(0.000001, 1048576)][double]$MaxArchiveGiB = 12,
     [switch]$VerifyOnly
 )
 Set-StrictMode -Version Latest
@@ -66,7 +67,7 @@ Invoke-NekoBackupStep 'backup-check.mjs' 'snapshot'
 Assert-NekoBackupIdle
 Write-Output "Verified backup $Backup"
 try {
-    & (Join-Path $PSScriptRoot 'backup-rotation.ps1') -Base $Base -Latest $Backup -MaxBackups $MaxBackups
+    & (Join-Path $PSScriptRoot 'backup-rotation.ps1') -Base $Base -Latest $Backup -MaxBackups $MaxBackups -MaxArchiveGiB $MaxArchiveGiB
 } catch {
     Write-Warning "Backup verified. Automatic archival deferred: $_"
 }

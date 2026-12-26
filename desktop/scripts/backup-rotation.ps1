@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Base,
     [Parameter(Mandatory, ParameterSetName='Rotate')][string]$Latest,
     [Parameter(ParameterSetName='Rotate')][ValidateRange(1,999)][int]$MaxBackups = 5,
+    [Parameter(ParameterSetName='Rotate')][ValidateRange(0.000001,1048576)][double]$MaxArchiveGiB = 12,
     [Parameter(Mandatory, ParameterSetName='Restore')][string]$Restore
 )
 Set-StrictMode -Version Latest
@@ -225,7 +226,7 @@ $candidates = @(
         [pscustomobject]@{Name=$item.Name; Stamp=$time; Path=$item.FullName}
     }
 )
-if ($candidates.Count -lt $MaxBackups) { return }
+if ($candidates.Count -lt $MaxBackups -and ($candidates.Count -lt 4 -or !(Test-Path -LiteralPath $archives))) { return }
 Assert-Snapshot $Latest
 [void][IO.Directory]::CreateDirectory($archives)
 Assert-Directory $archives
@@ -238,4 +239,53 @@ foreach ($candidate in ($candidates | Sort-Object Stamp,Name -Descending)) {
     } catch {
         Write-Warning "Skipped $($candidate.Name): $_"
     }
+}
+
+# Never reclaim archives unless at least five complete, verified snapshots
+# remain available. Ignore nonstandard, damaged or manually augmented trees.
+if ($kept -lt 5) { return }
+function Get-VerifiedArchive([IO.DirectoryInfo]$Folder) {
+    $stamp = Get-SnapshotTime $Folder.Name
+    if (!$stamp) { return }
+    $dir = Get-SafePath $archives $Folder.Name
+    if ($dir -cne $Folder.FullName) { throw 'Unexpected archive directory' }
+    $bytes = 0L
+    foreach ($entry in Get-Tree $dir) {
+        $key = [IO.Path]::GetRelativePath($dir, $entry.FullName)
+        if ($entry -is [IO.DirectoryInfo]) {
+            if ($key -cnotmatch '^UserData(\\maintenance(\\packages(\\[a-f0-9]{64})?)?)?$') { throw 'Unrecognized directory' }
+            continue
+        }
+        if ($key -cnotin @('snapshot.zip','archive.json','UserData-sha256.json') -and
+            $key -cnotmatch '^UserData\\maintenance\\packages\\[a-f0-9]{64}\\Neko-Relay-Studio-\d+\.\d+\.\d+-win-x64\.exe(\.sha256|\.update\.json)?$') {
+            throw 'Unrecognized archive file'
+        }
+        $bytes += $entry.Length
+    }
+    $receipt = [IO.File]::ReadAllText("$dir\archive.json") | ConvertFrom-Json
+    if ($receipt.format -ne 1 -or $receipt.name -cne $Folder.Name -or
+        $receipt.data -ne (Get-Digest "$dir\UserData-sha256.json") -or
+        $receipt.zip -ne (Get-Digest "$dir\snapshot.zip")) { throw 'Archive checksum mismatch' }
+    [pscustomobject]@{Path=$dir; Stamp=$stamp; Bytes=$bytes; Digest=$receipt.zip}
+}
+Assert-Directory $archives
+$records = @(
+    foreach ($dir in [IO.DirectoryInfo]::new($archives).GetDirectories()) {
+        try { Get-VerifiedArchive $dir } catch { Write-Warning "Retained $($dir.Name): $_" }
+    }
+)
+if ($records.Count -lt 2) { return }
+$usage = ($records | Measure-Object -Property Bytes -Sum).Sum
+$ordered = @($records | Sort-Object Stamp,Path)
+# Always keep the newest verified archive, even when it alone exceeds the limit.
+foreach ($record in $ordered[0..($ordered.Count-2)]) {
+    if ($usage -le $MaxArchiveGiB * 1GB) { break }
+    Assert-Directory $root
+    Assert-Directory $archives
+    $current = Get-VerifiedArchive ([IO.DirectoryInfo]::new($record.Path))
+    if (!$current -or $current.Digest -ne $record.Digest -or $current.Bytes -ne $record.Bytes -or
+        [IO.Path]::GetDirectoryName($record.Path) -cne $archives) { throw 'Archive changed during rotation' }
+    Remove-Item -LiteralPath $record.Path -Recurse -Force
+    $usage -= $record.Bytes
+    Write-Output "Reclaimed verified archive $($record.Path)"
 }

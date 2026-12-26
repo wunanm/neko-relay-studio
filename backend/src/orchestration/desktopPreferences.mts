@@ -10,6 +10,7 @@ const allowed = new Set([
   'neko.scene.character',
   'neko:drawer-width',
   'neko:last-terminal',
+  'history_migrated_v63',
 ])
 export function preferenceKey(key: unknown): key is string {
   return typeof key === 'string' && (allowed.has(key) || /^neko:history:(core-)?[\da-f-]{36}$/i.test(key))
@@ -30,6 +31,7 @@ export function uiPreferences(db: SqlStore, input: unknown) {
   const { key, value, ifMissing } = input as Record<string, unknown>
   if (
     !preferenceKey(key) ||
+    (key === 'history_migrated_v63' && value !== '1') ||
     (value !== null && (typeof value !== 'string' || Buffer.byteLength(value) > 65536)) ||
     (ifMissing !== undefined && typeof ifMissing !== 'boolean')
   )

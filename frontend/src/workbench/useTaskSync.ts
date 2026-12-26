@@ -5,7 +5,7 @@ import { relayApi } from '../services/api'
 
 import React from 'react'
 
-export function useTaskSync() {
+export function useTaskSync(includeArchive = true) {
   const [worker, setWorker] = useState(false)
   const [health, setHealth] = useState<BackendHealth | null>(null)
   const [catalog, setCatalog] = useState<ModelCatalog>(DEFAULT_MODEL_CATALOG)
@@ -18,7 +18,7 @@ export function useTaskSync() {
   const bridge = health?.bridges.neko
   const configured = Boolean(bridge?.configured ?? bridge?.connected)
   const isDesktopApp = Boolean(typeof window !== 'undefined' && window.desktopAPI?.isDesktop)
-  const refreshing = React.useRef(false)
+  const refreshing = React.useRef(0)
 
   const historyVersion = React.useRef(0)
   const knownTextTasks = React.useRef(new Set<string>())
@@ -61,11 +61,11 @@ export function useTaskSync() {
   )
 
   const refreshAll = useCallback(async () => {
-    if (refreshing.current) return
-    refreshing.current = true
+    const generation = ++refreshing.current
     setChecking(true)
     try {
       const h = await relayApi.checkHealth()
+      if (generation !== refreshing.current) return
       const online = Boolean(h?.ok)
       if (online) {
         seenBackend.current = true
@@ -77,20 +77,20 @@ export function useTaskSync() {
         return
       }
       const [list, models] = await Promise.all([
-        relayApi.listTasks(online),
+        includeArchive || !online || h?.worker ? relayApi.listTasks(online) : undefined,
         relayApi.getModelCatalog(online),
         online && refreshTextTasks(),
       ])
+      if (generation !== refreshing.current) return
       setHealth(h)
       setCatalog(models)
-      setTasks(list)
+      if (list) setTasks(list)
     } catch {
-      setHealth(null)
+      if (generation === refreshing.current) setHealth(null)
     } finally {
-      refreshing.current = false
-      setChecking(false)
+      if (generation === refreshing.current) setChecking(false)
     }
-  }, [isDesktopApp, refreshTextTasks])
+  }, [isDesktopApp, refreshTextTasks, includeArchive])
 
   useEffect(() => {
     void refreshAll()

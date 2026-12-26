@@ -1,7 +1,7 @@
 import type { TaskPlan } from './useTaskPlan'
 export function TaskOptions({ plan }: { plan: TaskPlan }) {
   const { project, strategy, first, setFirst, dual } = plan.projectPlan
-  const { rework, setRework, cost, setCost, hasFish } = plan.membership
+  const { rework, setRework, cost, setCost, costLabel } = plan.membership
   return (
     <div className="core-options">
       {project && strategy === 'race' && (
@@ -16,11 +16,11 @@ export function TaskOptions({ plan }: { plan: TaskPlan }) {
           审查未通过时，允许修改并复审一次
         </label>
       )}
-      {hasFish && (
+      {costLabel && (
         <label className="core-option">
-          百炼任务预算（元）
+          {costLabel}任务预算（元）
           <input
-            aria-label="百炼任务预算"
+            aria-label={`${costLabel}任务预算`}
             type="number"
             required
             min="0.000001"

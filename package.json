@@ -5,6 +5,7 @@
     "packages/*"
   ],
   "scripts": {
+    "clean": "node scripts/clean-workspace.mts",
     "build:node": "node scripts/build-node.mts",
     "verify": "npm run check --workspace=@neko/protocol && npm --prefix frontend run verify",
     "test": "npm --prefix backend test"

@@ -28,7 +28,7 @@ export function useTaskPlan(input: TaskInputs) {
       !integrationLimit ||
       (Number.isSafeInteger(Number(integrationLimit)) && Number(integrationLimit) > 0)) &&
     !warning &&
-    (!membership.hasFish || (Number.isFinite(Number(membership.cost)) && Number(membership.cost) > 0)) &&
+    (!membership.hasPriced || (Number.isFinite(Number(membership.cost)) && Number(membership.cost) > 0)) &&
     (!external.length || permitted === binding) &&
     (!smart || (!team.problem && !context.busy && runtime.ready)) &&
     (!project || (!!paths(files).length && (!split || !!paths(second).length))) &&

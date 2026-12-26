@@ -31,6 +31,8 @@ export type AcpProgram = {
 }
 export type AcpProfile = {
   model: string
+  scope?: string
+  prepareSession?: (cwd: string) => Promise<string>
   chain?: { before: string; prompt: string; after: (text: string) => string }
   configure: (
     rpc: (method: string, params: object) => Promise<AcpReply>,
@@ -46,6 +48,7 @@ export type AcpRequest = {
   onDelta?: (event: { type: string; textDelta: string }) => void
   handoffPrompt?: string
   probe?: boolean
+  prewarm?: boolean
   profile?: AcpProfile
 }
 type Update = {
@@ -124,7 +127,9 @@ export function acpConnection(
         },
     buffer = ''
   const sessions = new Set<string>()
-  let continuation: undefined | { id: string; model: string; cwd: string; after: string },
+  let previous:
+      | undefined
+      | { id: string; model: string; cwd: string; scope?: string; after?: string; empty: boolean },
     turns = 0,
     canClose = false
   const exited = new Promise((resolve) => child.once('close', () => resolve(undefined)))
@@ -157,6 +162,17 @@ export function acpConnection(
     })
   }
   function update(params?: Update) {
+    // A prepared session has never received a prompt. Discard unsolicited output.
+    if (
+      previous?.empty &&
+      previous.id === params?.sessionId &&
+      ['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update'].includes(
+        params.update?.sessionUpdate ?? ''
+      )
+    ) {
+      stop(failure('ACP_PROTOCOL_ERROR', 'ACP 预热会话意外返回消息。'))
+      return
+    }
     if (!active?.session || active.session !== params?.sessionId || pending?.method !== 'session/prompt')
       return
     const item = params.update
@@ -221,25 +237,24 @@ export function acpConnection(
   }
   async function sessionFor(workspacePath: string, profile?: AcpProfile) {
     const chain = profile?.chain
-    if (
-      continuation &&
-      profile &&
-      chain &&
-      continuation.after === chain.before &&
-      continuation.model === profile.model &&
-      continuation.cwd === workspacePath
-    ) {
-      return { id: continuation.id, prompt: chain.prompt }
+    if (previous && profile && previous.model === profile.model && previous.cwd === workspacePath) {
+      if (previous.empty) return { id: previous.id, prompt: undefined }
+      if (chain && previous.scope === profile.scope && previous.after === chain.before)
+        return { id: previous.id, prompt: chain.prompt }
     }
-    if (continuation && canClose) await rpc('session/close', { sessionId: continuation.id })
-    continuation = undefined
-    const session = await rpc('session/new', { cwd: workspacePath, mcpServers: [] })
+    if (previous && canClose) await rpc('session/close', { sessionId: previous.id })
+    previous = undefined
+    const directory = profile?.prepareSession ? await profile.prepareSession(workspacePath) : workspacePath
+    const session = await rpc('session/new', { cwd: directory, mcpServers: [] })
     const id = session?.sessionId
     if (typeof id !== 'string' || !id || id.length > 1024)
       throw failure('ACP_PROTOCOL_ERROR', '未创建 ACP 会话。')
     if (sessions.has(id)) throw failure('ACP_RECYCLED_SESSION', 'ACP 未分配独立会话。')
     sessions.add(id)
-    if (profile) await profile.configure(rpc, session, profile.model)
+    if (profile) {
+      previous = { id, model: profile.model, cwd: workspacePath, empty: true }
+      await profile.configure(rpc, session, profile.model)
+    }
     return { id, prompt: undefined }
   }
   function handshake(profile?: AcpProfile) {
@@ -262,7 +277,7 @@ export function acpConnection(
       },
       ready() {
         clearTimeout(preflight)
-        if (initializeMs !== undefined && performance.now() >= deadline) throw timeout()
+        if (profile && performance.now() >= deadline) throw timeout()
       },
       clear() {
         clearTimeout(preflight)
@@ -275,6 +290,7 @@ export function acpConnection(
     onDelta,
     handoffPrompt,
     probe = false,
+    prewarm = false,
     profile = undefined,
   }: AcpRequest & { workspacePath: string }): Promise<TurnReply> {
     if (active) throw failure('ACP_BUSY', 'ACP 正在处理另一轮。')
@@ -298,12 +314,15 @@ export function acpConnection(
       const { id: session, prompt } = await sessionFor(workspacePath, profile)
       signal.throwIfAborted()
       budget.ready()
+      if (failed) throw failed
+      if (prewarm) return hello
       active.session = session
       if (profile?.canSubmit && !profile.canSubmit()) throw failure('ACP_REVOKED', '连接已更改。')
       signal.throwIfAborted()
       if (failed) throw failed
       if (typeof (prompt ?? handoffPrompt) !== 'string')
         throw failure('ACP_PROMPT_REQUIRED', '缺少咨询内容。')
+      if (previous) previous.empty = false
       submitted = true
       turns++
       const result = await rpc('session/prompt', {
@@ -312,14 +331,11 @@ export function acpConnection(
       })
       if (result?.stopReason !== 'end_turn' || !active.text.trim())
         throw failure('ACP_INCOMPLETE', 'ACP 未正常完成本轮。')
-      if (profile?.chain && active.text.length <= 32000)
-        continuation = {
-          id: session,
-          model: profile.model,
-          cwd: workspacePath,
-          after: profile.chain.after(active.text),
-        }
-      else continuation = undefined
+      if (previous && profile) {
+        previous.scope = profile.scope
+        previous.after =
+          profile.chain && active.text.length <= 32000 ? profile.chain.after(active.text) : undefined
+      }
       return { rawResponse: active.text, usage: acpUsage(result.usage) }
     } catch (caught) {
       const { error } = acpFailure(caught)

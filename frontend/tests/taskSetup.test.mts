@@ -102,7 +102,7 @@ test('no task on external consent mismatch, invalid review or manual attachment 
 test('smart text omits material and test proposals, keeps selection and explicit cost limits', async () => {
   const { submit, posted, membership, projectPlan } = setup()
   Object.assign(projectPlan, { smart: true, textOnly: true, project: false })
-  Object.assign(membership, { hasFish: true, cost: '0.50' })
+  Object.assign(membership, { hasPriced: true, cost: '0.50' })
   await submit()
   const { body } = posted[0]
   assert.equal(body.context, undefined)

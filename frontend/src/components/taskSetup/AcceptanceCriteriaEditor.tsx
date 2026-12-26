@@ -22,7 +22,7 @@ export function AcceptanceCriteriaEditor({ plan }: { plan: TaskPlan }) {
       <small>
         {automation ? (
           <>
-            确认计划后，在临时目录运行所选测试与候选代码。失败摘要会发给修复成员，通用返工最多{' '}
+            执行时在临时目录运行所选测试与候选代码。失败摘要会发给修复成员，通用返工最多{' '}
             {automation.maxReworks} 轮。
             {automation.visualReserve && '另留两轮处理实测布局或视觉问题，仍受总预算约束。'}
             {automation.autoDeliver ? '通过后自动写入计划内文件。' : '通过后由你确认写入。'}

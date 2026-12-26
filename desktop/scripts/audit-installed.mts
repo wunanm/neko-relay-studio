@@ -20,7 +20,7 @@ export async function inventory(app: string) {
   assert.equal(config.platform ?? 'win32-x64', target.id)
   assert.ok(['test', 'release'].includes(config.mode))
   assert.ok(config.publicKey)
-  const { runtimeFiles, frontendFiles } = await import('./runtimeFiles.mjs')
+  const { runtimeFiles, frontendFiles, runtimeContent } = await import('./runtimeFiles.mjs')
   const traced = await runtimeFiles(root),
     web = await frontendFiles(root)
   const expected = new Set([...traced, ...web])
@@ -55,10 +55,7 @@ export async function inventory(app: string) {
           file.startsWith(`backend/node_modules/${target.esbuild}/`),
         file
       )
-      assert.ok(
-        data.equals(await readFile(path.join(root, file))),
-        `Source differs from installed file ${file}`
-      )
+      assert.ok(data.equals(await runtimeContent(root, file)), `Source differs from installed file ${file}`)
     }
     files.push(`${file}\0${digest(data)}`)
   }

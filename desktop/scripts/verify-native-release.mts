@@ -1,7 +1,7 @@
 // Private installed-build smoke test. Only --live may submit a paid task.
 import { tcpPort } from '../../backend/src/tcpPort.mjs'
 import { chromium } from 'playwright-core'
-import { runtimeFiles, frontendFiles } from './runtimeFiles.mjs'
+import { runtimeFiles, frontendFiles, runtimeContent } from './runtimeFiles.mjs'
 import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
 import { scenarios, contract, root } from '../../backend/scripts/stability-projects.mjs'
 import { createServer } from 'node:http'
@@ -27,7 +27,7 @@ async function fingerprint() {
   const hashes: Record<string, string> = {}
   for (const rel of [...(await runtimeFiles(root)), ...(await frontendFiles(root))]) {
     hashes[rel] = hash(await readFile(path.join(app, rel)))
-    assert.equal(hashes[rel], hash(await readFile(path.join(root, rel))), rel)
+    assert.equal(hashes[rel], hash(await runtimeContent(root, rel)), rel)
   }
   return {
     files: Object.keys(hashes).length,

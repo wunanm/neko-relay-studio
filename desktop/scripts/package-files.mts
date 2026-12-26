@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { runtimeFiles, frontendFiles } from './runtimeFiles.mjs'
+import { runtimeFiles, frontendFiles, engineEntry, runtimeContent } from './runtimeFiles.mjs'
 
 export function platformTarget(platform: string = process.platform, arch: string = process.arch) {
   if (
@@ -30,7 +30,8 @@ export async function stageApplication(root: string, app: string, version: strin
       dest = path.join(app, rel)
     if (!(await lstat(src)).isFile()) throw Error(`运行时文件缺失或为链接 ${rel}`)
     await mkdir(path.dirname(dest), { recursive: true })
-    await copyFile(src, dest)
+    if (rel === engineEntry) await writeFile(dest, await runtimeContent(root, rel), { flag: 'wx' })
+    else await copyFile(src, dest)
     copied.push(rel)
   }
   for (const file of [...(await runtimeFiles(root)), ...(await frontendFiles(root))]) await copy(file)

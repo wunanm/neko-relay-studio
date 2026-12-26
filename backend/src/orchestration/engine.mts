@@ -251,7 +251,7 @@ export function createEngine({
         })
       }
     },
-    dispatch(task: JobRecord, checked = false) {
+    dispatch(task: JobRecord, checked = false, firstPlan?: import('./desktopLaunch.mjs').FirstPlan) {
       const { id, orchestration: state } = task
       if (lifecycle.closed || (!state.plan && !state.planning)) return
       if (['cancelling', 'cancelled'].includes(state.status)) {
@@ -268,7 +268,7 @@ export function createEngine({
       jobs.set(id, controller)
       launch(() => {
         if (lifecycle.closed) return jobs.delete(id)
-        return execute(id, controller, state, task.workspacePath, checked)
+        return execute(id, controller, state, task.workspacePath, checked, firstPlan)
           .catch((error) => {
             if (lifecycle.closed || controller.signal.aborted) return
             console.error('Agent execution failed', id, error.code)

@@ -12,7 +12,7 @@ import { countedCalls } from '../recovery.mjs'
 import { planDigest, isPlanning } from '../planner.mjs'
 import { assignedTo } from '../scheduler.mjs'
 import { committedMicros } from '../settlement.mjs'
-import { quote, toolQuote } from '../ledger.mjs'
+import { quote, toolQuote, validRates } from '../ledger.mjs'
 import { randomUUID } from 'node:crypto'
 import { candidateIds } from '../planValidator.mjs'
 import { transition } from '../workflow.mjs'
@@ -217,13 +217,15 @@ export function createReservation({
     const { fish, lesson, reminder, priceInput, available } = estimateInputs()
 
     function resolvePricing() {
+      if (!validRates(agent.billingRates)) return
       return fish
         ? toolQuote(
             requireField(priceInput, 'priceInput'),
             available,
             roundsLeft,
             retryReason === 'OUTPUT_LIMIT',
-            required
+            required,
+            agent.billingRates
           )
         : quote(
             auxiliary?.prompt ?? reminder + promptFor(task, node, agent),
@@ -241,7 +243,8 @@ export function createReservation({
                   ? 4
                   : 3
                 : (state.context?.attachments?.length ?? 0),
-            ceiling
+            ceiling,
+            agent.billingRates
           )
     }
     const pricing = !agent.priced ? null : resolvePricing()
@@ -276,7 +279,7 @@ export function createReservation({
     if (checkQuoteResult) return checkQuoteResult
 
     function checkGrantLimits() {
-      const approved = agent.metered ? verifiedGrants(db, state, agent, now) : []
+      const approved = agent.metered || agent.priced ? verifiedGrants(db, state, agent, now) : []
 
       if (!approved) return { ...state, status: 'blocked', blockedReason: 'UNKNOWN_RESOURCE_BLOCKED' }
       const grants = approved

@@ -15,7 +15,7 @@ type OrchestrationConfig = {
   pythonExecutable?: string
   pythonWheels?: string
   cardsAllowed?: () => Promise<boolean>
-  legacyTask?: (id: string) => unknown
+  legacyTask?: () => Promise<(id: string) => unknown>
   projectBook?: ReturnType<typeof import('../projects.mjs').projects>
   memberHub?: RuntimeContext['memberHub']
   phone?: import('./remoteGate.mjs').PhoneOptions
@@ -39,7 +39,6 @@ import type { SqlStore } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mjs'
 import { createApiStore } from './apiStore.mjs'
 import { collaborationRecords } from './consultation.mjs'
-import { firstPlanLauncher } from './desktopLaunch.mjs'
 import { driverRuntime } from './driverPools.mjs'
 import { mobile } from './mobile.mjs'
 import { notifier } from './notifications.mjs'
@@ -125,6 +124,8 @@ export function createOrchestrationApi({
       planVersion: state.planVersion,
       payload: { status: state.status },
     })
+    if ((kind === 'create' || kind === 'result') && state.launch?.startedAt === now)
+      return record(task, 'autoApprovedPlan', 'desktop-launch', now)
     return task
   }
 
@@ -132,9 +133,7 @@ export function createOrchestrationApi({
   const outputTails = new Map()
   const notices = notifier(env, () => store.notices)
   const historyErrors = new Set<string>()
-  const launchFirstPlan = firstPlanLauncher({ route, update, isClosed: () => closed })
   function publish(task: JobRecord) {
-    launchFirstPlan(task)
     const tails = outputTails.get(task.id)
     if (tails) {
       for (const key of tails.keys())

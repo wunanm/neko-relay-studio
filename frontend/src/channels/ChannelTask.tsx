@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import type { TaskCandidate } from '../components/NewCommandModal'
+import type { TaskCandidate, TaskRelated } from './taskReferences'
 import type { Summary } from '../services/core'
 import { memberName, detail, option, type Channel, type Person } from './api'
 import { Sheet } from './Members'
@@ -12,7 +12,7 @@ export type ChannelTaskDraft = {
   id: string
   text: string
   source?: string
-  related?: string[]
+  related?: TaskRelated[]
   path?: string
   consume?: () => void
   candidate?: TaskCandidate

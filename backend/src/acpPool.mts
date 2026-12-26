@@ -4,9 +4,15 @@ import path from 'node:path'
 import { type AcpProgram, type AcpRequest, acpConnection, acpFailure, type TurnReply } from './acpSession.mjs'
 
 type Program = AcpProgram | { prepare: (cwd: string) => Promise<AcpProgram> }
-// Reuse is scoped to a still-authorized installation and a single task.
+// Generic extensions are pinned to a single task. Native drivers can supply
+// an account-bound process key and a stricter per-conversation session scope.
 // A concurrent turn never waits behind, or multiplexes with, another request.
-export function acpPool({ idleMs = 60000, capacity = 4, enabled = process.env.NEKO_ACP_REUSE !== '0' } = {}) {
+export function acpPool({
+  idleMs = 600000,
+  capacity = 4,
+  enabled = process.env.NEKO_ACP_REUSE !== '0',
+  rss = () => process.memoryUsage().rss,
+} = {}) {
   type Lease = {
     row: object
     taskId: string
@@ -19,7 +25,22 @@ export function acpPool({ idleMs = 60000, capacity = 4, enabled = process.env.NE
   const idle = new Set<Lease>(),
     live = new Set<Lease>(),
     legacy = new WeakSet()
-  let closed = false
+  let closed = false,
+    pressure: NodeJS.Timeout | undefined
+  function trim() {
+    // Set insertion order reflects idle age. Busy connections are never evicted.
+    const limit = rss() > 380 * 1024 * 1024 ? Math.min(capacity, 2) : capacity
+    while (idle.size > limit) {
+      const oldest = idle.values().next().value
+      if (!oldest) break
+      void discard(oldest)
+    }
+    if (idle.size > 2) pressure ??= setInterval(trim, 15000).unref()
+    else {
+      clearInterval(pressure)
+      pressure = undefined
+    }
+  }
   async function create(row: object, taskId: string, program: Program) {
     const base = await mkdtemp(path.join(os.tmpdir(), 'neko-acp-host-'))
     try {
@@ -59,15 +80,10 @@ export function acpPool({ idleMs = 60000, capacity = 4, enabled = process.env.NE
   }
   function release(lease: Lease) {
     if (closed || capacity <= 0 || !lease.rpc.usable() || legacy.has(lease.row)) return discard(lease)
-    // take() removes a lease until its next release. Set insertion order
-    // therefore tracks idle age, without ever displacing an active turn.
-    if (idle.size >= capacity) {
-      const oldest = idle.values().next().value
-      if (oldest) void discard(oldest)
-    }
     idle.add(lease)
     lease.timer = setTimeout(() => void discard(lease), idleMs)
     lease.timer.unref()
+    trim()
   }
   async function run(
     row: object,
@@ -118,11 +134,25 @@ export function acpPool({ idleMs = 60000, capacity = 4, enabled = process.env.NE
   }
   return {
     run,
+    async warm(
+      row: object,
+      key: string,
+      program: Program,
+      profile: NonNullable<AcpRequest['profile']>,
+      signal: AbortSignal
+    ) {
+      if (closed || !enabled || !key || capacity <= 0 || legacy.has(row)) return false
+      // Do not replace a valid transcript just to preconfigure an empty session.
+      for (const lease of live) if (lease.row === row && lease.taskId === key) return false
+      await run(row, key, program, { profile, signal, prewarm: true })
+      return true
+    },
     retain(allowed: (row: object) => boolean) {
       for (const lease of live) if (!allowed(lease.row)) void discard(lease)
     },
     close() {
       closed = true
+      clearInterval(pressure)
       return Promise.allSettled([...live].map(discard))
     },
   }

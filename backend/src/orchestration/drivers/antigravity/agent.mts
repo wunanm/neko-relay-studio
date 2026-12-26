@@ -1,20 +1,20 @@
-import type { AccountBinding } from '../shared/driver.mjs'
-import type { Transcript } from '../shared/acpTransport.mjs'
-import { createStandby } from './standby.mjs'
-import { consultWithCatalog } from './catalogFailure.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { agents } from '../discovery.mjs'
+import type { Transcript } from '../shared/acpTransport.mjs'
+import type { AccountBinding } from '../shared/driver.mjs'
+import { consultWithCatalog } from './catalogFailure.mjs'
 import {
-  providerFailure,
   type AgUsage,
   type CatalogRow,
   catModels,
   nekoQuotaDetailed,
+  providerFailure,
   runNeko,
 } from './cli.mjs'
 import { catVariants } from './models.mjs'
+import { createStandby } from './standby.mjs'
 
 type Session = NonNullable<Parameters<typeof runNeko>[0]['native']> & {
   workspacePath: string
@@ -40,6 +40,7 @@ type AgentRequest = ReviewOptions & {
   onDelta?: (chunk: object) => void
   onProviderProgress?: (stage: string) => void
   conversationScope?: string
+  seatScope?: string
   conversationChain?: Transcript
   directScope?: string
 }
@@ -106,12 +107,14 @@ function interruption(error: ReturnType<typeof providerFailure>, native: UsageSo
 
 export function createCatTeam({
   acp = undefined,
+  account = undefined,
   detect = agents,
   models = catModels,
   quota = nekoQuotaDetailed,
   invoke = runNeko,
 }: {
   acp?: ReturnType<typeof import('../shared/acpTransport.mjs').acpTransport>
+  account?: string
   detect?: () => Promise<{ neko: boolean }>
   models?: typeof catModels
   quota?: (port?: number) => Promise<{ text: string; source?: string; reason?: string }>
@@ -120,6 +123,7 @@ export function createCatTeam({
   let pending: Promise<void> | undefined,
     checked = 0,
     windows: Windows
+  const prepared = new Map<string, number>()
   const standby = createStandby(async ({ model, signal, open, onDelta, onProviderProgress }) => {
     const workspacePath = await mkdtemp(path.join(tmpdir(), 'neko-standby-'))
     try {
@@ -167,6 +171,19 @@ export function createCatTeam({
         checkedAt?: string
       },
       prepare: refresh,
+      ...(acp && {
+        prepareAcp: (seat: string) => {
+          if (['disabled', 'fallback'].includes(acp.status.state) || process.env.NEKO_ACP_REUSE === '0')
+            return
+          const now = Date.now()
+          for (const [key, until] of prepared) if (now >= until) prepared.delete(key)
+          if (!seat || prepared.has(seat) || prepared.size >= 32) return false
+          prepared.set(seat, now + 30000)
+          void Promise.resolve(refresh()).catch(() => {})
+          void acp.warm(seat, modelId, account).catch(() => {})
+          return true
+        },
+      }),
       ...(invoke === runNeko &&
         !isClaude && {
           prepareDirect: (scope: string) => {
@@ -226,6 +243,7 @@ export function createCatTeam({
         onDelta = undefined,
         onProviderProgress = undefined,
         directScope = undefined,
+        seatScope = undefined,
         conversationScope = undefined,
         conversationChain = undefined,
       }: AgentRequest) {
@@ -242,6 +260,7 @@ export function createCatTeam({
             })
           const response = await runAcp(this, {
             conversationScope,
+            seatScope,
             conversationChain,
             signal,
             kind,
@@ -301,6 +320,7 @@ export function createCatTeam({
       member: ReturnType<typeof make>,
       {
         conversationScope,
+        seatScope,
         conversationChain,
         signal,
         kind,
@@ -323,6 +343,8 @@ export function createCatTeam({
       ) {
         const answer = await acp.run({
           scope: conversationScope,
+          seat: seatScope,
+          account,
           chain: conversationChain,
           signal,
           prompt,
@@ -407,6 +429,7 @@ export function createCatTeam({
       await Promise.allSettled([standby.close(), acp?.close()])
     },
     invalidate() {
+      prepared.clear()
       standby.invalidate()
       acp?.invalidate()
     },

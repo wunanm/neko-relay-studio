@@ -1,6 +1,5 @@
 import { generateKeyPair, randomBytes, X509Certificate } from 'node:crypto'
 import { promisify } from 'node:util'
-import forge from 'node-forge'
 
 async function makeKeys() {
   return promisify(generateKeyPair)('rsa', {
@@ -12,6 +11,7 @@ async function makeKeys() {
 // Each session gets a fresh leaf key. Never install trust automatically.
 export async function phoneTls(ip: string, ca?: { key: string; cert: string }) {
   const { privateKey, publicKey } = await makeKeys()
+  const { default: forge } = await import('node-forge')
   const cert = forge.pki.createCertificate()
   cert.publicKey = forge.pki.publicKeyFromPem(publicKey)
   cert.serialNumber = `01${randomBytes(15).toString('hex')}`
@@ -37,6 +37,7 @@ import { isIPv4 } from 'node:net'
 
 async function makeRoot() {
   const pair = await makeKeys()
+  const { default: forge } = await import('node-forge')
   const cert = forge.pki.createCertificate()
   cert.publicKey = forge.pki.publicKeyFromPem(pair.publicKey)
   cert.serialNumber = `01${randomBytes(15).toString('hex')}`

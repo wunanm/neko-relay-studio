@@ -147,10 +147,13 @@ export async function invoke({
         signal,
         timeoutMs: consultationLimitMs,
         onProviderProgress: progress,
-        ...(group?.kind === 'direct' &&
+        ...(group &&
           !picture &&
           !turn.relay && {
-            directScope: JSON.stringify([channelId, group.revision, agent.consultation.key]),
+            seatScope: JSON.stringify([channelId, group.revision, agent.consultation.key]),
+            ...(group.kind === 'direct' && {
+              directScope: JSON.stringify([channelId, group.revision, agent.consultation.key]),
+            }),
           }),
         kind: 'consultation',
         effectivePermissions: { toolClasses: [] },

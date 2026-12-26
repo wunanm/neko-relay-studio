@@ -3,17 +3,22 @@ import { required as requireField } from '../required.mjs'
 
 export { bailianResources } from './drivers/bailian/account.mjs'
 
-import { rates } from './drivers/bailian/account.mjs'
+import { rates as defaultRates } from './drivers/bailian/account.mjs'
 import { estimate } from './settlement.mjs'
 
 const micro = 1_000_000
+
+import { validRates } from './drivers/shared/billingRates.mjs'
+export { validRates }
 
 export function quote(
   command: string,
   budgets: { maxCost?: { amount?: number; currency?: string }; maxTokens?: number },
   imageCount = 0,
-  ceiling = 4096
+  ceiling = 4096,
+  rates = defaultRates
 ) {
+  if (!validRates(rates)) return
   // Reserve for images before launch. Settlement uses the provider's actual prompt tokens.
   const imageAllowance = imageCount * 4096
   const inputLimit = Buffer.byteLength(command, 'utf8') + 256 + imageAllowance
@@ -29,7 +34,7 @@ export function quote(
     inputLimit,
     outputLimit,
     ...(imageCount && { imageCount, imageAllowance }),
-    reservedMicros: inputLimit * rates.input + outputLimit * rates.output,
+    reservedMicros: Math.ceil(inputLimit * rates.input + outputLimit * rates.output),
   }
 }
 
@@ -40,12 +45,13 @@ export function toolQuote(
   budgets: Parameters<typeof quote>[1],
   roundsLeft: number,
   retry = false,
-  required = 1
+  required = 1,
+  rates = defaultRates
 ) {
   const amount = budgets.maxCost?.amount
   if (!Number.isFinite(amount) || requireField(amount, 'amount') <= 0) return
   const price = (share: number, limit: number) =>
-    quote(command, { ...budgets, maxCost: { ...budgets.maxCost, amount: share } }, 0, limit)
+    quote(command, { ...budgets, maxCost: { ...budgets.maxCost, amount: share } }, 0, limit, rates)
   const normal = price(requireField(amount, 'amount') / roundsLeft, retry ? 4096 : 2048)
   if ((normal?.outputLimit ?? 0) >= 512) return normal
   // Borrow from optional future rounds only, preserving current sibling shares.

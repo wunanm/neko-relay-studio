@@ -97,7 +97,7 @@ test('expired standby is discarded; a claimed turn follows caller cancellation, 
   assert.deepEqual(sessions[1].prompts, ['authorized'])
   assert.equal(pool.take('room', request), undefined)
 })
-test('warmup endpoint only admits ready direct seats and keeps drafts, messages and usage separate', async (t) => {
+test('legacy CLI warmup only admits ready direct seats and keeps drafts, messages and usage separate', async (t) => {
   const starts: string[] = [],
     calls: unknown[] = []
   const { request } = await fixture(t, null, {
@@ -143,4 +143,45 @@ test('warmup endpoint only admits ready direct seats and keeps drafts, messages 
       assert.equal(starts.length, 1)
     }
   }
+})
+
+test('group prewarm validates the active seat and revision and sends no chat content', async (t) => {
+  const starts: string[] = []
+  const calls: string[] = []
+  const { request } = await fixture(t, null, {
+    localAgents: [
+      {
+        agentId: 'neko:gemini-4-neon-medium',
+        modelId: 'gemini-4-neon-medium',
+        prepareAcp(key: string) {
+          starts.push(key)
+          return true
+        },
+        async run({ seatScope }: { seatScope: string }) {
+          calls.push(seatScope)
+          return { status: 'succeeded', summary: 'ok', usage: { input: 1, output: 1 } }
+        },
+      },
+      { agentId: 'codex', modelId: 'gpt-5', run: async () => assert.fail('wrong seat') },
+    ],
+  })
+  const base = 'orchestration/channels'
+  const { people } = await request(base)
+  const members = ['codex', 'neko'].map((id) => ({
+    id,
+    key: people.find((person: { id: string }) => person.id === id).defaultKey,
+  }))
+  const { channel } = await request(base, { action: 'create', kind: 'group', title: 'group', members })
+  const route = `${base}/${channel.id}`
+  const config = { revision: channel.revision, optionKey: members[1].key }
+  for (const change of [{ revision: -1 }, { optionKey: members[0].key }, { optionKey: 'other' }])
+    assert.equal((await request(`${route}/standby`, { ...config, ...change })).started, false)
+  assert.equal((await request(`${route}/standby`, config)).started, true)
+  assert.deepEqual(starts, [JSON.stringify([channel.id, channel.revision, members[1].key])])
+  const room = await request(`${route}/room`)
+  assert.equal(room.messages.length, 0)
+  assert.equal(room.receipts.length, 0)
+  assert.deepEqual(calls, [])
+  await request(`${route}/room`, { ...config, target: 'neko', message: 'hello', key: randomUUID() })
+  assert.deepEqual(calls, starts)
 })

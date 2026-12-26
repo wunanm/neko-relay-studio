@@ -14,7 +14,7 @@ import type { SqlStore } from '../../contracts.mjs'
 import { isLocalCli } from '../cliContract.mjs'
 import { appendTerminal } from '../nativeConsole.mjs'
 import { sharedWriter } from '../merge.mjs'
-import { reproduceReview } from '../isolatedJs.mjs'
+import type { reproduceReview } from '../isolatedJs.mjs'
 import { visualNode, comparisonSchema, compareImages } from '../visualComparison.mjs'
 import { discoveryAccess } from '../exploration.mjs'
 import { usesTools, toolStep } from '../engineering.mjs'
@@ -101,9 +101,10 @@ export function createTurnExecutor({
     controller: AbortController,
     group?: import('./services.mjs').WorkGroup,
     planningPool?: import('../../contracts.mjs').RuntimeMember[],
-    pickup = false
+    pickup = false,
+    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
   ) {
-    const work = invokeOnce(task, call, controller, group, planningPool, pickup)
+    const work = invokeOnce(task, call, controller, group, planningPool, pickup, firstPlan)
     if (pickup || !isLocalCli(call) || call.effectivePermissions.exec === 'native') return work
     localCliCalls.set(call.id, { id: task.id, work })
     return work.finally(() => localCliCalls.delete(call.id))
@@ -115,7 +116,8 @@ export function createTurnExecutor({
     controller: AbortController,
     group: import('./services.mjs').WorkGroup | undefined,
     planningPool: import('../../contracts.mjs').RuntimeMember[] | undefined,
-    pickup: boolean
+    pickup: boolean,
+    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
   ) {
     const agents = participants(task)
     const { id } = task
@@ -527,7 +529,7 @@ export function createTurnExecutor({
     ) {
       const objection = readReview(result.summary, '', undefined, false).reason
       if (objection)
-        reviewProbe = await reproduceReview(
+        reviewProbe = await (await import('../isolatedJs.mjs')).reproduceReview(
           task.orchestration.documents,
           objection,
           task.command,
@@ -535,8 +537,24 @@ export function createTurnExecutor({
         )
       if (lifecycle.closed) return
     }
-    const current = update(id, 'result', (current: JobRecord, now: string) => {
-      const state = settle(current, now, call.id, required(result, 'result'), planningPool, reviewProbe)
+    // Keep filesystem I/O outside the write lock. If cancellation or another
+    // command wins during preparation, settle the receipt on the live state
+    // without carrying the original launch capability across the change.
+    let prepared: { version: string; state: JobState } | undefined
+    if (planning && firstPlan && result?.status === 'succeeded' && !controller.signal.aborted) {
+      const draft = read(id)
+      const next = settle(draft, new Date().toISOString(), call.id, result, planningPool)
+      if (next?.status === 'awaiting_approval') {
+        prepared = { version: draft.updatedAt, state: next }
+        await firstPlan.prepare({ ...draft, orchestration: next })
+        if (lifecycle.closed) return
+      }
+    }
+    const current = update(id, 'result', (current: JobRecord, now: string, db: SqlStore) => {
+      const state =
+        prepared && firstPlan && prepared.version === current.updatedAt && !controller.signal.aborted
+          ? firstPlan.approve({ ...current, orchestration: prepared.state }, now, db)
+          : settle(current, now, call.id, required(result, 'result'), planningPool, reviewProbe)
       const settled = state?.invocations.find((c: { id: string }) => c.id === call.id)
       if (
         state &&

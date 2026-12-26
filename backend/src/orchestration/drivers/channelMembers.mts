@@ -119,7 +119,7 @@ function memberOption({
       Number.isSafeInteger(contextWindow) &&
       contextWindow > 0 && { contextWindow }),
     key,
-    ...(!!agent.prepareDirect && { standby: true }),
+    ...((agent.prepareDirect || agent.prepareAcp) && { standby: true }),
     ...(entry.experimental && { experimental: true }),
     canRelay: entry.relay === true,
     canExplore: entry.relay === true,

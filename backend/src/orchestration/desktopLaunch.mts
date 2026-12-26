@@ -1,205 +1,254 @@
-type LaunchBilling = {
-  agentId: string
-  providerId: string
-  connection: import('../contracts.mjs').ResourceGrant['scope']['connection']
-  modelId: string
-}
-import { required } from '../required.mjs'
-import type { JobRecord, RuntimeMember } from '../contracts.mjs'
-import type { SqlStore } from '../contracts.mjs'
+import type { DraftInput, JobRecord, JobState, RuntimeMember, SqlStore } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mjs'
-import { changeGrant, fail } from './taskDefinition.mjs'
+import { usesProjectTests } from './adapterCatalog.mjs'
+import { validRates } from './ledger.mjs'
+import { planDigest } from './planner.mjs'
+import { countedCalls } from './recovery.mjs'
+import { changeGrant, fail, hash } from './taskDefinition.mjs'
+import { transition } from './workflow.mjs'
 
-// Only the main-window IPC can attach this intent. Neither the plan nor a task
-// loaded during recovery constitutes permission to start a second time.
-export function checkLaunch(
-  input: Partial<import('../contracts.mjs').DraftInput> & { launch?: string; memory?: unknown },
-  actor: string
-) {
+// This capability only travels down the original desktop dispatch. Recovery,
+// command replay, and a later dispatch cannot reconstitute it from SQLite.
+export type FirstPlan = {
+  prepare: (draft: JobRecord) => Promise<void>
+  approve: (draft: JobRecord, now: string, db: SqlStore) => JobState
+}
+
+// A private checkout alone does not sandbox project scripts and native test executables.
+// MCP queries are additionally pinned and rechecked against the host's read-only registry.
+export function checkLaunch(input: Partial<DraftInput> & { launch?: string }, actor: string) {
   if (input.launch === undefined) return
   if (actor !== 'desktop' || input.launch !== 'first-plan')
     fail(403, 'DESKTOP_LAUNCH', '请在桌面端发起任务。')
-  const planning: Record<string, unknown> | undefined = input.planning
-  const unsafe =
+  const p = input.planning
+  if (
     input.customPlan ||
-    input.memory ||
     input.automation?.autoDeliver ||
-    input.project?.test ||
     input.approvalPolicy?.plan !== 'required' ||
     input.approvalPolicy?.merge !== 'required' ||
     !input.budgets?.maxCalls ||
     !input.budgets?.maxWallMs ||
-    [
-      'native',
-      'live',
-      'pytest',
-      'test',
-      'targets',
-      'fileOps',
-      'directoryOps',
-      'subtasks',
-      'mcp',
-      'batchReview',
-      'exploration',
-    ].some((key) => planning?.[key])
-  if (unsafe) fail(403, 'REVIEW_PLAN', '该任务需要先核对计划。')
+    (p?.native && !p.engineering) ||
+    p?.live ||
+    p?.subtasks ||
+    p?.pytest ||
+    usesProjectTests(p?.adapter) ||
+    (p?.mcp && (!Array.isArray(p.mcp.queries) || !p.mcp.queries.length))
+  )
+    fail(403, 'REVIEW_PLAN', '该任务需要先核对计划。')
+}
+
+function consentHash(task: JobRecord) {
+  const { selection, policy, planning, memory, authorizedApis } = task.orchestration
+  const { files, references, test, native, fileOps, directoryOps, discovery, mcp, batchReview } =
+    planning ?? {}
+  return hash({
+    root: task.workspacePath,
+    selection,
+    budgets: policy.budgets,
+    memory,
+    authorizedApis,
+    files,
+    references,
+    test,
+    native,
+    fileOps,
+    directoryOps,
+    discovery,
+    mcp,
+    batchReview,
+  })
 }
 
 export function bindLaunch(
   task: JobRecord,
-  input: { launch?: unknown; channelRevision?: unknown },
+  input: { launch?: unknown; channelRevision?: number },
   pool: RuntimeMember[]
 ) {
   if (!input.launch) return
   const state = task.orchestration
   const ids = state.selection.candidates
-  if (
-    !ids?.length ||
-    state.authorizedApis?.length ||
-    ids.some((id) => !pool.some((a) => a.agentId === id && !a.explicit))
-  )
-    fail(403, 'REVIEW_PLAN', '请确认本次任务的执行成员。')
-  const metered = pool.filter((agent) => ids.includes(agent.agentId) && (agent.metered || agent.priced))
+  if (!ids?.length) fail(403, 'REVIEW_PLAN', '请确认本次任务的执行成员。')
   const { maxCost } = state.policy.budgets
-  let billing: LaunchBilling | undefined
-  if (metered.length || maxCost || state.policy.unknownResources.grantsAllowed) {
-    const [agent] = metered
+  const billing = ids.flatMap((id) => {
+    const agent = pool.find((a) => a.agentId === id)
+    if (!agent || (agent.explicit && (!agent.priced || !state.authorizedApis?.includes(id))))
+      fail(403, 'REVIEW_PLAN', '请确认本次任务的执行成员。')
+    if (!agent.metered && !agent.priced) return []
     if (
-      metered.length !== 1 ||
-      agent?.providerId !== 'bailian' ||
-      !agent.metered ||
       !agent.priced ||
+      !validRates(agent.billingRates) ||
+      !agent.providerId ||
+      !agent.modelId ||
       !agent.connection?.accountKey ||
+      !agent.connection.connectionId ||
+      agent.connection.configVersion == null ||
       !agent.current?.() ||
-      maxCost?.currency !== 'CNY' ||
+      maxCost?.currency !== agent.billingRates.currency ||
       !(maxCost.amount > 0) ||
       !state.policy.unknownResources.allowedKinds.includes('unknown_quota')
     )
       fail(403, 'REVIEW_PLAN', '请核对本次任务的计费成员和费用上限。')
-    const { connectionId, accountKey, configVersion } = required(agent.connection, 'connection')
-    billing = {
-      agentId: agent.agentId,
-      providerId: required(agent.providerId, 'provider'),
-      connection: { connectionId, accountKey, configVersion },
-      modelId: required(agent.modelId, 'model'),
-    }
-  }
+    const { connectionId, accountKey, configVersion } = agent.connection
+    return [
+      {
+        agentId: id,
+        providerId: agent.providerId,
+        connection: { connectionId, accountKey, configVersion },
+        modelId: agent.modelId,
+        ratesHash: hash(agent.billingRates),
+      },
+    ]
+  })
+  if (!billing.length && (maxCost || state.policy.unknownResources.grantsAllowed))
+    fail(403, 'REVIEW_PLAN', '请核对本次任务的计费成员和费用上限。')
   state.launch = {
     submittedAt: task.createdAt,
-    ...(billing && { billing }),
+    autoStart: true,
+    consentHash: consentHash(task),
+    ...(billing.length && { billing }),
     ...(task.channelId && { channelRevision: input.channelRevision }),
   }
 }
 
-// Bind a metered assignment to the same account and the same cost, time and
-// call limits shown on the creation button. A grant is never issued on replay.
-export function approveLaunch(
-  task: JobRecord,
-  ctx: Parameters<typeof changeGrant>[3],
-  db: SqlStore,
-  resources: Parameters<typeof changeGrant>[4],
-  store: { channel: (arg1: string) => { revision: number } }
-) {
-  const state = task.orchestration
-  const launch = state.launch
+export function checkLaunchBudget(state: JobState) {
+  const nodes = state.plan.nodes.length
+  const minimum = state.plan.strategy === 'review_loop' ? Math.max(nodes, 4) : nodes
   if (
-    !launch ||
-    state.status !== 'awaiting_approval' ||
-    state.planVersion !== 1 ||
-    state.replans?.length ||
-    state.grants.length ||
-    state.approvals.length ||
-    launch.startedAt ||
-    state.project?.reviewedExtras ||
-    state.project?.fileOps ||
-    state.policy.automation?.autoDeliver ||
-    state.policy.approval.merge !== 'required'
+    countedCalls(state.invocations) + minimum + Number(!!state.planning?.visual) >
+    state.policy.budgets.maxCalls
   )
-    fail(409, 'REVIEW_PLAN', '任务范围有变化，请重新确认。')
-  if (task.channelId && store.channel(task.channelId).revision !== required(launch, 'launch').channelRevision)
-    fail(409, 'CHANNEL_CHANGED', '群成员配置有变化，请重新确认。')
-  required(launch, 'launch').startedAt = ctx.now
-  const billing = required(launch, 'launch').billing as LaunchBilling | undefined
-  if (!billing) return
-  const assigned = state.plan.nodes.map(
-    (n) => state.assignments?.[n.id] ?? n.selection?.pinned ?? state.selection.candidates[0]
-  )
-  const visual = state.planning?.visualAgent === billing.agentId
-  if (!assigned.includes(billing.agentId) && !visual) return
-  const { maxCalls, maxWallMs } = state.policy.budgets
-  const calls =
-    maxCalls - state.invocations.length - assigned.filter((id: string) => id !== billing.agentId).length
-  changeGrant(
-    task,
-    'grants',
-    {
-      kind: 'unknown_quota',
-      providerId: billing.providerId,
-      connection: billing.connection,
-      resourceKeys: [billing.modelId],
-      reason: '创建任务时已确认成员和费用上限',
-      limits: { maxCalls: calls, maxWallMs },
-      expiresAt: new Date(Date.parse(ctx.now) + maxWallMs).toISOString(),
-    },
-    ctx,
-    resources,
-    db
-  )
+    fail(409, 'BUDGET_EXCEEDED', '计划需要的调用次数超出创建时确认的上限。')
 }
 
-export function firstPlanLauncher({
-  route,
-  update,
-  isClosed,
+// Prepare read-only snapshots before opening a write transaction. The actual
+// grant, approval and plan are committed together, or all left for review.
+export function firstPlanApproval({
+  prepareProject,
+  store,
+  resources,
+  members,
 }: {
-  route: (method: string, url: string, body: Record<string, unknown> | undefined, actor: string) => unknown
-  update: (id: string, kind: string, step: import('./engine/services.mjs').TransitionStep) => void
-  isClosed: () => unknown
-}) {
-  const pending = new Set()
-  async function start(task: JobRecord) {
-    if (isClosed()) return
-    const { planHash, planVersion } = task.orchestration
-    try {
-      await route(
-        'POST',
-        `/api/orchestration/tasks/${task.id}/approval`,
-        {
-          decision: 'approve',
-          gate: 'plan',
-          expectedUpdatedAt: task.updatedAt,
-          planHash,
-          planVersion,
-          note: '沿用创建时的执行授权，写回仍需确认',
-          idempotencyKey: `launch-${planHash}`,
-        },
-        'desktop-launch'
+  prepareProject: (draft: JobRecord) => Promise<(state: JobState) => void>
+  store: { channel: (id: string) => { revision: number } }
+  resources: Parameters<typeof changeGrant>[4]
+  members: (draft: JobRecord) => RuntimeMember[]
+}): FirstPlan {
+  let planHash: string | undefined
+  let reason: string | undefined
+  let apply: ((state: JobState) => void) | undefined
+  let used = false
+  return {
+    async prepare(draft) {
+      const state = draft.orchestration
+      if (state.status !== 'awaiting_approval' || state.planVersion !== 1 || state.replans?.length) return
+      try {
+        checkLaunchBudget(state)
+        planHash = planDigest(state, hash)
+        if (planHash !== state.planHash) fail(409, 'REVIEW_PLAN', '计划已变化。')
+        if (state.project) apply = await prepareProject(draft)
+      } catch (err) {
+        reason = String(errorInfo(err).code ?? 'REVIEW_PLAN')
+      }
+    },
+    approve(draft, now, db) {
+      const state = draft.orchestration
+      const launch = state.launch
+      if (
+        !launch?.autoStart ||
+        used ||
+        state.status !== 'awaiting_approval' ||
+        state.planVersion !== 1 ||
+        state.replans?.length ||
+        launch.startedAt
       )
-    } catch (error) {
-      if (isClosed()) return
-      update(task.id, 'launchNeedsReview', (current: JobRecord) => {
-        const state = current.orchestration
-        if (state.status !== 'awaiting_approval' || current.updatedAt !== task.updatedAt) return
-        required(state.launch, 'state.launch').reason = errorInfo(error).code ?? 'REVIEW_PLAN'
         return state
-      })
-    }
-  }
-  return (task: JobRecord) => {
-    const { id, orchestration: state } = task
-    const event = state.events.at(-1)
-    if (!state.launch) return
-    if (event?.kind === 'create' && event.actor === 'desktop') pending.add(id)
-    if (!pending.has(id)) return
-    if (state.status === 'planning' && state.planVersion === 0) return
-    pending.delete(id)
-    if (
-      state.status === 'awaiting_approval' &&
-      state.planVersion === 1 &&
-      ['result', 'create'].includes(event?.kind ?? '')
-    ) {
-      // Let the planner release its engine job before dispatching execution.
-      setImmediate(() => void start(task))
-    }
+      used = true
+      const review = (reason: string) => ({ ...state, launch: { ...launch, autoStart: false, reason } })
+      if (reason) return review(reason)
+      if (
+        state.grants.length ||
+        state.approvals.length ||
+        state.project?.reviewedExtras ||
+        state.policy.automation?.autoDeliver ||
+        state.policy.approval.merge !== 'required' ||
+        state.invocations.some((call) => call.status === 'unknown') ||
+        consentHash(draft) !== launch.consentHash ||
+        !planHash ||
+        state.planHash !== planHash ||
+        planDigest(state, hash) !== planHash ||
+        (state.project && !apply)
+      )
+        return review('REVIEW_PLAN')
+      const actor = 'desktop-launch'
+      db.exec('SAVEPOINT first_plan')
+      try {
+        checkLaunchBudget(state)
+        if (draft.channelId && store.channel(draft.channelId).revision !== launch.channelRevision)
+          fail(409, 'CHANNEL_CHANGED', '群成员配置有变化，请重新确认。')
+        const next = transition(
+          state,
+          {
+            type: 'approval',
+            decision: 'approve',
+            gate: 'plan',
+            planVersion: 1,
+            planHash,
+            note: '沿用创建时的执行授权，写回仍需确认',
+          },
+          { actor, now, planHash }
+        )
+        next.launch = { ...launch, startedAt: now }
+        next.grants = []
+        if (next.project) next.project = { ...next.project }
+        apply?.(next)
+        if (launch.billing?.length) {
+          const pool = members(draft)
+          const assigned = state.plan.nodes.map(
+            (n) => state.assignments?.[n.id] ?? n.selection?.pinned ?? state.selection.candidates[0]
+          )
+          if (state.planning?.visual) assigned.push(state.planning.visualAgent)
+          const { maxCalls, maxWallMs } = state.policy.budgets
+          for (const item of launch.billing) {
+            if (!assigned.includes(item.agentId)) continue
+            const current = pool.find((a) => a.agentId === item.agentId)
+            if (
+              !current?.priced ||
+              !current.current?.() ||
+              !current.connection ||
+              !current.billingRates ||
+              current.providerId !== item.providerId ||
+              current.modelId !== item.modelId ||
+              hash(current.connection) !== hash(item.connection) ||
+              hash(current.billingRates) !== item.ratesHash
+            )
+              fail(409, 'CONNECTION_CHANGED', '计费成员或费率已变化。')
+            const calls =
+              maxCalls - countedCalls(state.invocations) - assigned.filter((id) => id !== item.agentId).length
+            changeGrant(
+              { ...draft, orchestration: next },
+              'grants',
+              {
+                kind: 'unknown_quota',
+                providerId: item.providerId,
+                connection: item.connection,
+                resourceKeys: [item.modelId],
+                reason: '创建任务时已确认成员和费用上限',
+                limits: { maxCalls: calls, maxWallMs },
+                expiresAt: new Date(Date.parse(now) + maxWallMs).toISOString(),
+              },
+              { now, actor, allowedKinds: resources?.allowedKinds ?? [] },
+              resources,
+              db
+            )
+          }
+        }
+        db.exec('RELEASE first_plan')
+        return next
+      } catch (err) {
+        db.exec('ROLLBACK TO first_plan; RELEASE first_plan')
+        return review(String(errorInfo(err).code ?? 'REVIEW_PLAN'))
+      }
+    },
   }
 }

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { gzipSync } from 'node:zlib'
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { median, sampleDesktop } from './sample-desktop.mjs'
@@ -23,8 +23,8 @@ export function desktopLimits(platform: string) {
     ...webLimits,
     firstJsBytes: 505 * kib,
     firstCssBytes: 155 * kib,
-    idleKiB: 550 * kib,
-    coldStartMs: 5000,
+    idleKiB: 450 * kib,
+    coldStartMs: 1450,
     installerBytes: packageMiB * kib * kib,
   }
 }
@@ -168,7 +168,7 @@ export async function checkBudgets(options = {} as { exe?: string; artifact?: st
   return report
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && (await realpath(process.argv[1])) === fileURLToPath(import.meta.url)) {
   if (process.argv.length === 2) await checkBudgets()
   else if (process.argv.length === 4)
     await checkBudgets({ exe: path.resolve(process.argv[2]), artifact: path.resolve(process.argv[3]) })

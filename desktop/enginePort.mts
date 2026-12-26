@@ -8,7 +8,7 @@ type Frame = {
   result?: unknown
   error?: { message: string; code?: unknown; status?: unknown }
 }
-// Both processes share this private transport. Outbound calls use an explicit
+// Both ends share this private transport. Outbound calls use an explicit
 // result type when the receiver consumes data, otherwise answers are opaque.
 export function rpcPeer<Args extends Record<string, unknown[]>>(
   send: (message: Frame) => void,

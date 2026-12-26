@@ -238,10 +238,12 @@ export function taskCreation(
         input.planning?.directoryOps !== undefined ||
         input.planning?.live ||
         input.planning?.mcp ||
-        input.memory !== undefined) &&
+        input.memory !== undefined ||
+        input.launch) &&
       !store.hasCommand(scope)
     ) {
       await applyPlanningEngineeringContext()
+      return prepared
     }
   }
 
@@ -267,7 +269,9 @@ export function taskCreation(
     const ids =
       s.selection.candidates?.filter((id) => agents.some((a) => a.explicit && a.agentId === id)) ?? []
     if (ids.length) {
-      if (!memberHub?.consume(authorizedInput))
+      // The IPC launcher adds its own marker after the user approves this exact request.
+      const { launch, ...submitted } = authorizedInput
+      if (!memberHub?.consume(launch ? submitted : authorizedInput))
         fail(403, 'MEMBER_CONSENT', '请在桌面端确认本次任务允许使用的外部成员')
       s.authorizedApis = ids
     }

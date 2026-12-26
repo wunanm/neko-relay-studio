@@ -1,8 +1,10 @@
 import { createRequire } from 'node:module'
-import { readdir, lstat } from 'node:fs/promises'
+import { readdir, lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-const { build } = createRequire(new URL('../../frontend/package.json', import.meta.url))('esbuild')
+const { build, transform }: typeof import('../../frontend/node_modules/esbuild/lib/main.js') = createRequire(
+  new URL('../../frontend/package.json', import.meta.url)
+)('esbuild')
 
 // Trace the same entries the desktop host loads. Keep their original ESM paths
 // for import.meta.url, native libraries and worker processes.
@@ -119,4 +121,60 @@ export async function frontendFiles(root: string) {
   }
   if (expected.size) throw Error(`前端构建缺少 ${[...expected].join('、')}`)
   return files.sort()
+}
+
+export const engineEntry = 'desktop/engineProcess.mjs'
+
+// On Windows many small ESM loads dominate startup. Produce a single trusted
+// engine entry from the same audited graph. Rebuild it for installed-byte checks.
+// Project workers still run their original standalone files.
+export async function runtimeContent(root: string, file: string) {
+  if (file !== engineEntry || process.platform !== 'win32') return readFile(path.join(root, file))
+  const base = path.join(root, 'desktop')
+  const result = await build({
+    absWorkingDir: root,
+    entryPoints: [engineEntry],
+    platform: 'node',
+    target: 'node22',
+    format: 'esm',
+    packages: 'external',
+    write: false,
+    bundle: true,
+    minifyWhitespace: true,
+    plugins: [
+      {
+        name: 'preserve-module-location',
+        setup(builder) {
+          builder.onLoad({ filter: /\.mjs$/ }, async ({ path: source }) => {
+            const rel = path.relative(root, source).replaceAll('\\', '/')
+            if (
+              !/^(?:backend\/src\/(?:[\w-]+\/)*[\w.-]+|desktop\/[\w-]+|packages\/protocol\/runtime)\.mjs$/.test(
+                rel
+              ) ||
+              !(await lstat(source)).isFile()
+            )
+              throw Error(`Unexpected engine dependency ${rel}`)
+            const text = await readFile(source, 'utf8')
+            if (!text.includes('import.meta')) return { contents: text }
+            // Rewrite syntax only. Source strings (including tool scripts) are data.
+            const { code } = await transform(text, {
+              format: 'esm',
+              target: 'node22',
+              define: { 'import.meta.url': 'nekoModuleURL', 'import.meta.dirname': 'nekoModuleDir' },
+            })
+            const original = JSON.stringify(path.relative(base, source).replaceAll('\\', '/'))
+            const location =
+              'import {fileURLToPath as nekoFilePath} from "node:url";' +
+              'const nekoModuleURL=new URL(' +
+              original +
+              ',import.meta.url).href;' +
+              'const nekoModuleDir=nekoFilePath(new URL(".",nekoModuleURL));'
+            return { contents: location + code }
+          })
+        },
+      },
+    ],
+  })
+  if (result.outputFiles.length !== 1) throw Error('Unexpected engine output')
+  return Buffer.from(result.outputFiles[0].contents)
 }

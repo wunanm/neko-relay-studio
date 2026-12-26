@@ -128,6 +128,22 @@ test('ACP zero capacity never caches a completed connection', async (t) => {
   assert.equal((await launch('a')).n, 1)
 })
 
+test('ACP shrinks the idle LRU to two under pressure and otherwise retains for ten minutes', async (t) => {
+  let rss = 0
+  const { launch } = await fixture(t, { rss: () => rss })
+  const timer = t.mock.method(globalThis, 'setTimeout')
+  await launch('a')
+  assert.ok(timer.mock.calls.some((call) => call.arguments[1] === 600000))
+  await launch('b')
+  await launch('c')
+  assert.equal((await launch('a')).n, 2)
+  rss = 381 * 1024 * 1024
+  await launch('d')
+  assert.equal((await launch('a')).n, 3)
+  assert.equal((await launch('d')).n, 2)
+  assert.equal((await launch('c')).n, 1)
+})
+
 test('ACP splits budgets only when requested, once per cold connection', async (t) => {
   const { launch } = await fixture(t)
   // Inspect scheduled budgets rather than imposing wall-time thresholds on a child process.

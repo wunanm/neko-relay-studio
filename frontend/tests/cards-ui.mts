@@ -41,7 +41,7 @@ const submitted = [],
   unexpected: Array<string> = []
 let granted = true
 const fixture = [
-  'import {loadRecord,saveRecord} from "./src/services/localHistory";window.historyFixture={loadRecord,saveRecord};',
+  'import * as historyFixture from "./src/services/localHistory";window.historyFixture=historyFixture;',
   'import React from "react";import {createRoot} from "react-dom/client";',
   'import {CardMessage,useChatCards} from "./src/components/ChatCards";import "./src/styles.css";',
   'import {splitChat} from "./src/services/chatBlocks";import {taskStamp,targetFor} from "./src/services/cardTargets";',
@@ -280,6 +280,43 @@ async function main() {
   assert.equal(submitted.length, 40)
   assert.deepEqual(unexpected, [])
   log('PASS 40 local HTTP replies, no other POSTs')
+  await win.loadURL(url)
+  await js(`(async()=>{
+    const {connectHistory,saveRecord,scheduleHistoryMigration}=window.historyFixture;
+    for(const key of Object.keys(localStorage)) if(key.startsWith('discussion:legacy-')&&key.endsWith(':broken')) localStorage.removeItem(key);
+    localStorage.setItem('discussion:new',JSON.stringify(['old']));
+    localStorage.setItem('unrelated','do not import');
+    await saveRecord('neko:card:retry',{revision:1});
+    const rows=new Map(), list=indexedDB.databases.bind(indexedDB);
+    window.rows=rows;
+    window.scans=0;
+    indexedDB.databases=()=>{window.scans++;return list()};
+    window.failImport=true;
+    connectHistory(async(path,init)=>{
+      const {key,value,ifMissing}=JSON.parse(init.body);
+      if(value===undefined)return {value:rows.get(key)??null};
+      if(window.failImport&&key==='neko:card:retry')throw Error('offline');
+      if(ifMissing&&rows.has(key))return {saved:false};
+      rows.set(key,value);
+      return {saved:true};
+    });
+    scheduleHistoryMigration(false)();
+    scheduleHistoryMigration(false);
+    await saveRecord('discussion:new',['new']);
+  })()`)
+  assert.equal(await js('window.scans'), 0)
+  await wait('window.scans===1')
+  await delay(250)
+  assert.equal(await js('window.rows.has("history_migrated_v63")'), false)
+  assert.equal(await js('window.rows.has("neko:card:retry")'), false)
+  await js('window.failImport=false; window.historyFixture.scheduleHistoryMigration(false); true')
+  await wait('window.rows.get("history_migrated_v63")==="1"')
+  assert.equal(await js('window.scans'), 2)
+  assert.deepEqual(await js('window.rows.get("discussion:new")'), ['new'])
+  assert.deepEqual(await js('window.rows.get("neko:card:retry")'), { revision: 1 })
+  assert.equal(await js('window.rows.has("unrelated")'), false)
+  assert.equal(await js('window.historyFixture.scheduleHistoryMigration(true)'), undefined)
+  log('PASS deferred history migration, cancellation, retry, SQLite priority and fast startup')
   win.destroy()
   server.close()
 }

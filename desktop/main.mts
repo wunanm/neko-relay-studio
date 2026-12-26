@@ -23,7 +23,7 @@ function activeEngine() {
   if (!embeddedServer) throw Error('Neko 后台尚未启动')
   return embeddedServer
 }
-let appBaseUrl = 'http://127.0.0.1:3456'
+let appBaseUrl = ''
 
 // All desktop entry points share the same profile, origin policy and instance lock.
 const profile = process.env.NEKO_HOME || path.join(app.getPath('appData'), 'Neko Relay Studio')
@@ -226,9 +226,9 @@ function registerIpcHandlers() {
   )
 }
 
-async function createMainWindow() {
+function createMainWindow() {
   mainWindow = new BrowserWindow({
-    show: !hiddenCheck,
+    show: false,
     width: 1380,
     height: 860,
     minWidth: 960,
@@ -266,6 +266,7 @@ async function createMainWindow() {
     const headers = details.requestHeaders
     for (const key in headers) if (key.toLowerCase() === 'x-neko-session') delete headers[key]
     if (
+      appBaseUrl &&
       details.url.startsWith(`${appBaseUrl}/api/`) &&
       details.webContentsId === wc.id &&
       details.frame === wc.mainFrame &&
@@ -276,6 +277,7 @@ async function createMainWindow() {
     respond({ requestHeaders: headers })
   })
   const allowed = (target: string, main: boolean) => {
+    if (!appBaseUrl) return false
     if (main) return target.startsWith(`${appBaseUrl}/`)
     if (target === 'about:srcdoc' || target === 'about:blank') return true
     try {
@@ -300,19 +302,32 @@ async function createMainWindow() {
   mainWindow.on('closed', () => terminal.close())
   watchPreviewFailures(wc)
   wc.setWindowOpenHandler(() => ({ action: 'deny' }))
-
-  await mainWindow.loadURL(`${appBaseUrl}/`)
 }
 
+let starting: Promise<void> | undefined
 if (gotLock)
   app
     .whenReady()
     .then(async () => {
       app.setAppUserModelId('com.gemineko.relay.studio')
       await prepareMaintenance()
-      await ensureBackendRunning()
+      // Prepare Chromium and the engine concurrently. No navigation or session
+      // credential is allowed until the loopback listener owns its actual port.
+      starting = ensureBackendRunning()
+      try {
+        createMainWindow()
+        await starting
+      } catch (error) {
+        await starting.catch(() => {})
+        throw error
+      } finally {
+        starting = undefined
+      }
+      if (quitting) return
       registerIpcHandlers()
-      await createMainWindow()
+      await activeWindow().loadURL(`${appBaseUrl}/`)
+      if (quitting) return
+      if (!hiddenCheck) activeWindow().show()
       await care.ready()
       console.info(`[neko] ready ${appBaseUrl}`)
       if (hiddenCheck && process.env.NEKO_SIMULATION === '1' && process.env.NEKO_VERIFY_BUDGET === '1') {
@@ -322,6 +337,7 @@ if (gotLock)
       }
     })
     .catch(async (error) => {
+      if (quitting) return
       if (hiddenCheck) console.error(error)
       else dialog.showErrorBox('Neko 启动失败', error.message)
       await embeddedServer?.shutdown().catch(() => {})
@@ -332,14 +348,15 @@ if (gotLock)
 let quitting: Promise<void> | undefined
 app.on('window-all-closed', () => app.quit())
 app.on('before-quit', (event) => {
-  if (!embeddedServer) return
+  if (!embeddedServer && !starting) return
   event.preventDefault()
   if (quitting) return
   quitting = Promise.resolve()
     .then(async () => {
+      await starting?.catch(() => {})
       care?.close()
       terminal.close()
-      await activeEngine().shutdown()
+      await embeddedServer?.shutdown()
     })
     .catch(() => console.warn('关闭时有未完成操作'))
     .finally(() => {

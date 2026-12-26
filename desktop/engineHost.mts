@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { X509Certificate } from 'node:crypto'
+import { Worker } from 'node:worker_threads'
 import { utilityProcess, net, safeStorage, dialog } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { rpcPeer } from './enginePort.mjs'
@@ -26,9 +27,35 @@ export async function launchEngine({
   pickAcp,
   failed,
 }: Launch) {
-  const child = utilityProcess.fork(fileURLToPath(new URL('./engineProcess.mjs', import.meta.url)), [], {
-    serviceName: 'Neko Engine',
-  })
+  // Only the trusted host engine moves. Untrusted code, renderers, CLI and tool
+  // processes retain their own isolation. Keep the process host for diagnostics.
+  const entry = new URL('./engineProcess.mjs', import.meta.url)
+  const workerEnv = { ...process.env }
+  if (process.platform === 'win32') {
+    // Worker copies on Windows use case-sensitive keys, unlike the main process.
+    for (const name of [
+      'PATH',
+      'SystemRoot',
+      'WINDIR',
+      'COMSPEC',
+      'USERPROFILE',
+      'APPDATA',
+      'LOCALAPPDATA',
+      'TEMP',
+      'TMP',
+    ]) {
+      const value = process.env[name]
+      if (value !== undefined) workerEnv[name] = env[name] = value
+    }
+  }
+  const child =
+    process.platform === 'win32' && process.env.NEKO_ENGINE_PROCESS !== '1'
+      ? new Worker(entry, { env: workerEnv, execArgv: [], name: 'Neko Engine' })
+      : utilityProcess.fork(fileURLToPath(entry), [], { serviceName: 'Neko Engine' })
+  function stop() {
+    if (child instanceof Worker) void child.terminate()
+    else child.kill()
+  }
   const peer = rpcPeer<{
     pickAcp: []
     certificate: [string]
@@ -54,7 +81,10 @@ export async function launchEngine({
   let stopping = false,
     started = false,
     online = net.isOnline()
-  child.on('message', peer.receive)
+  if (child instanceof Worker) {
+    child.on('message', peer.receive)
+    child.once('error', () => peer.close())
+  } else child.on('message', peer.receive)
   const monitor = setInterval(() => {
     const next = net.isOnline()
     if (next === online || stopping) return
@@ -62,14 +92,16 @@ export async function launchEngine({
     void peer.call('online', [online]).catch(() => {})
   }, 2500)
   monitor.unref()
-  const exited = new Promise((resolve) =>
-    child.once('exit', (code) => {
+  const exited = new Promise((resolve) => {
+    const onExit = (code: number) => {
       clearInterval(monitor)
       peer.close()
       resolve(code)
       if (started && !stopping) failed()
-    })
-  )
+    }
+    if (child instanceof Worker) child.once('exit', onExit)
+    else child.once('exit', onExit)
+  })
   const backend = safeStorage.getSelectedStorageBackend?.()
   try {
     const token = AbortSignal.timeout(60000)
@@ -96,7 +128,7 @@ export async function launchEngine({
       try {
         await peer.call('shutdown', [], AbortSignal.timeout(30000))
       } finally {
-        child.kill()
+        stop()
         await exited
       }
     }
@@ -114,7 +146,8 @@ export async function launchEngine({
   } catch (e) {
     stopping = true
     clearInterval(monitor)
-    child.kill()
+    stop()
+    await exited
     throw e
   }
 }

@@ -133,3 +133,17 @@ if (process.platform === 'win32') {
     assert.deepEqual(fs.readdirSync(path.join(root, 'Archives')), [name])
   })
 }
+
+if (process.platform === 'win32')
+  test('quota / five verified snapshots and newest archive survive, unrelated backups stay intact', (t) => {
+    const { base, make, latest, archive, root } = fixture(t)
+    for (let i = 0; i < 5; i++) make(`before-v6.0.1-20261225-142${i}`)
+    const manual = path.join(root, 'Archives', 'personal', 'notes')
+    put(manual, 'personal')
+    const result = command(base, '-Latest', latest, '-MaxArchiveGiB', '0.000001')
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(fs.existsSync(archive), false, result.stdout)
+    assert.ok(fs.existsSync(path.join(root, 'Archives', 'before-v6.0.1-20261225-1420', 'archive.json')))
+    assert.equal(fs.readdirSync(root).filter((n) => n.startsWith('before-v')).length, 5)
+    assert.equal(fs.readFileSync(manual, 'utf8'), 'personal')
+  })

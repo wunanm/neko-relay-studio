@@ -1,6 +1,25 @@
 import { core, type Task } from '../../services/core'
 import { paths } from './fileScope'
 import type { TaskPlan } from './useTaskPlan'
+
+// The figures at the launch button and the submitted grant share one budget.
+export function submissionBudget({ projectPlan, membership }: TaskPlan) {
+  const { smart, project, strategy, dual, automation, native, engineering } = projectPlan
+  const { team, hasPriced, cost, integrationLimit, rework } = membership
+  const rounds = (project ? strategy === 'review_loop' : dual && rework) ? 2 : 1
+  const maxCalls = smart
+    ? team.maxCalls
+    : (dual ? 2 : 1) * (automation ? 1 + automation.maxReworks : rounds) +
+      Number(project && strategy === 'hybrid')
+  const budgets = {
+    maxCalls,
+    maxWallMs: smart && engineering ? 1800000 : 600000,
+    ...(native && integrationLimit && { maxIntegrationTokens: Number(integrationLimit) }),
+    maxCost: hasPriced ? { amount: Number(cost), currency: 'CNY' } : undefined,
+  }
+  return { rounds, budgets }
+}
+
 export function createSubmission(plan: TaskPlan) {
   const { channelId, channelRevision } = plan.input
   const {
@@ -49,10 +68,7 @@ export function createSubmission(plan: TaskPlan) {
     dual,
   } = plan.projectPlan
   const {
-    rework,
     setRework,
-    integrationLimit,
-    cost,
     request,
     primary,
     secondary,
@@ -61,7 +77,6 @@ export function createSubmission(plan: TaskPlan) {
     permitted,
     confirm,
     binding,
-    hasFish,
     mcp,
     subtasks,
     warning,
@@ -69,6 +84,7 @@ export function createSubmission(plan: TaskPlan) {
     launch,
   } = plan.membership
   const { ready } = plan
+  const { rounds, budgets } = submissionBudget(plan)
   async function create(
     title: string,
     workspacePath: string,
@@ -78,19 +94,7 @@ export function createSubmission(plan: TaskPlan) {
     if (!primary || !ready) throw Error(warning || '请检查团队和授权设置')
     const author = primary.agentId
     const critic = secondary?.agentId
-    const resolveRounds = () => ((project ? strategy === 'review_loop' : dual && rework) ? 2 : 1)
-    const rounds = resolveRounds()
     const members = dual ? [author, critic] : [author]
-    const resolveInitialCalls = () =>
-      smart ? 6 : project && strategy === 'hybrid' ? 3 : members.length * rounds
-    const initialCalls = resolveInitialCalls()
-    const resolveMaxCalls = () =>
-      smart
-        ? team.maxCalls
-        : automation
-          ? members.length + Number(strategy === 'hybrid') + members.length * automation.maxReworks
-          : initialCalls
-    const maxCalls = resolveMaxCalls()
     if (
       exploring &&
       (attachments?.images.length || attachments?.files.length || attachments?.libraryIds.length)
@@ -188,13 +192,10 @@ export function createSubmission(plan: TaskPlan) {
         : resolveProjectMode()),
       approvalPolicy: { plan: direct ? 'auto' : 'required', merge: 'required' },
       automation: resolveAutomation(),
-      budgets: {
-        maxCalls,
-        ...(native && integrationLimit && { maxIntegrationTokens: Number(integrationLimit) }),
-        maxWallMs: smart && engineering ? 1800000 : 600000,
-        maxCost: hasFish ? { amount: Number(cost), currency: 'CNY' } : undefined,
-      },
-      unknownResources: hasFish ? { grantsAllowed: true, allowedKinds: ['unknown_quota'] } : undefined,
+      budgets,
+      unknownResources: budgets.maxCost
+        ? { grantsAllowed: true, allowedKinds: ['unknown_quota'] }
+        : undefined,
     })
     const body = buildTaskRequest()
     const signature = JSON.stringify([launch, body])

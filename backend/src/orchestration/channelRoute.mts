@@ -23,6 +23,26 @@ type ChannelInput = ChatBody &
 import type { StoreHandle } from '../contracts.mjs'
 import { channelFiles } from './channelFiles.mjs'
 import { detectRegistration } from './drivers/detectRegistration.mjs'
+function prepareSeat(ctx: ChannelContext, id: string, input: ChannelInput) {
+  const channel = ctx.store.channel(id)
+  const seat = channel.members.find((member) => member.key === input?.optionKey)
+  const route = seat && ctx.directoryForChat().routes.get(seat.key)
+  if (
+    !seat ||
+    !route ||
+    channel.revision !== input?.revision ||
+    route.profile.memberId !== seat.id ||
+    !route.option.ready ||
+    ctx.isClosed() ||
+    ctx.store.channelActivity(id).length
+  )
+    return false
+  const scope = JSON.stringify([id, channel.revision, seat.key])
+  return (
+    route.agent.prepareAcp?.(scope) ??
+    (channel.kind === 'direct' && channel.members.length === 1 && !!route.agent.prepareDirect?.(scope))
+  )
+}
 export async function channelRoute(
   ctx: ChannelContext,
   method: string,
@@ -40,22 +60,7 @@ export async function channelRoute(
   const standby = pathname.match(/^\/api\/orchestration\/channels\/([\w-]+)\/standby$/)
   if (standby && method === 'POST') {
     await open()
-    const channel = store.channel(standby[1])
-    const [seat] = channel.members
-    const route = directoryForChat().routes.get(seat?.key)
-    const eligible =
-      channel.kind === 'direct' &&
-      channel.members.length === 1 &&
-      channel.revision === input?.revision &&
-      seat.key === input?.optionKey &&
-      route &&
-      route.profile.memberId === seat.id &&
-      route.option.ready &&
-      !ctx.isClosed() &&
-      !store.channelActivity(channel.id).length
-    const started =
-      eligible && route.agent.prepareDirect?.(JSON.stringify([channel.id, channel.revision, seat.key]))
-    return { status: 200, body: { started: !!started } }
+    return { status: 200, body: { started: prepareSeat(ctx, standby[1], input) } }
   }
   const prefs = pathname.match(/^\/api\/orchestration\/channels\/([\w-]+)\/preferences$/)
   if (prefs) {
@@ -76,9 +81,15 @@ export async function channelRoute(
   }
   if (pathname === `${base}/recycle` && ['GET', 'POST'].includes(method)) {
     await open()
+    const archive =
+      method === 'POST' &&
+      Array.isArray(input?.ids) &&
+      input.ids.some((id: unknown) => typeof id === 'string' && !id.startsWith('core-'))
+        ? await legacyTask?.()
+        : undefined
     return {
       status: 200,
-      body: { items: store.recycle(method === 'POST' ? (input ?? null) : undefined, legacyTask) },
+      body: { items: store.recycle(method === 'POST' ? (input ?? null) : undefined, archive) },
     }
   }
   if (pathname === `${base}/channels/running` && method === 'GET') {

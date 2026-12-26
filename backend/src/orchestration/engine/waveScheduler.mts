@@ -183,7 +183,12 @@ export function createWaveScheduler({
     }
   }
 
-  async function plan(id: string, controller: AbortController, state: JobState) {
+  async function plan(
+    id: string,
+    controller: AbortController,
+    state: JobState,
+    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
+  ) {
     // Keep transient quota failures local to this planning request.
     const pool = await planningPool(state, agents, controller.signal)
     while (isPlanning(state) && !lifecycle.closed && !controller.signal.aborted) {
@@ -220,7 +225,7 @@ export function createWaveScheduler({
       const task = update(id, 'planningStarted', markStarted)
       if (!task || !isPlanning(task.orchestration)) return
       const call = required(task.orchestration.invocations.at(-1), 'invocation')
-      const next = await invoke(task, call, controller, undefined, pool)
+      const next = await invoke(task, call, controller, undefined, pool, false, firstPlan)
       if (!next) return
       state = next
     }

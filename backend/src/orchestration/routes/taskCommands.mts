@@ -2,7 +2,6 @@ import path from 'node:path'
 import type { JobRecord, JobState, SqlStore } from '../../contracts.mjs'
 import { errorInfo } from '../../errorInfo.mjs'
 import { collaborationRecords } from '../consultation.mjs'
-import { approveLaunch } from '../desktopLaunch.mjs'
 import { changeGrant, fail, hash, publicTask } from '../taskDefinition.mjs'
 import type { CommandBody, RouteRequest, TransactionEntry } from './services.mjs'
 import { taskActions } from './taskActions.mjs'
@@ -37,11 +36,16 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
     ])
     const digest = hash(input)
 
-    await prepareNewTask(scope)
+    const prepared = await prepareNewTask(scope)
 
     const transaction: TransactionEntry[] = []
     const command = { id, actor, action, input, scope, retryWrite, checkAccess }
-    const { approveProject, applyTaskTransition, checked } = taskApproval(services, command, transaction)
+    const { approveProject, applyTaskTransition, checked, firstPlan } = taskApproval(
+      services,
+      command,
+      transaction
+    )
+    if (prepared && firstPlan) await firstPlan.prepare(prepared)
     const { prepareTaskAction, modifyExistingTask } = taskActions(services, command, applyTaskTransition)
 
     let task: ReturnType<typeof get>, replay: boolean | undefined
@@ -121,10 +125,10 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
 
         if (!id || !current || !prev) {
           current = createBoundTask(ctx)
+          if (firstPlan) current.orchestration = firstPlan.approve(current, now, db)
         } else if (action.startsWith('grants')) {
           changeGrant(current, action, input as Parameters<typeof changeGrant>[2], ctx, resources, db)
         } else {
-          if (actor === 'desktop-launch') approveLaunch(current, ctx, db, resources, store)
           const modifyExistingTaskResult = modifyExistingTask(current, prev, ctx, now, db)
           if (modifyExistingTaskResult) return modifyExistingTaskResult
         }
@@ -160,7 +164,7 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
     }
     if (!replay) {
       publish(task)
-      if (action !== 'reconcile') engine.dispatch(task, checked())
+      if (action !== 'reconcile') engine.dispatch(task, checked(), firstPlan)
     }
     return {
       status: id ? 200 : 201,

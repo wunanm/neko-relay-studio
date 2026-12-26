@@ -368,7 +368,21 @@ export interface JobState {
   mergeDecisions?: { id: string; nodeId: string; key: string; text?: string }[]
   grants: ResourceGrant[]
   functionHistory?: Record<string, { key: string; messages: NonNullable<TurnResult['history']> }>
-  launch?: { startedAt?: string; [key: string]: unknown }
+  launch?: {
+    autoStart?: boolean
+    submittedAt?: string
+    startedAt?: string
+    reason?: string
+    channelRevision?: number
+    consentHash?: string
+    billing?: {
+      agentId: string
+      providerId: string
+      modelId: string
+      connection: ResourceGrant['scope']['connection']
+      ratesHash: string
+    }[]
+  }
   requestedAt?: string
   resumeStatus?: string
   reviewBatches?: object[]

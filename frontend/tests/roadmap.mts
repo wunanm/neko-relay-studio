@@ -35,6 +35,19 @@ const agents = [
   },
 }))
 let noMembers = false
+function registryAgents(referrer?: string) {
+  if (noMembers) return []
+  if (!referrer?.endsWith('?launch')) return agents
+  const external = [true, false].map((priced) => ({
+    agentId: priced ? 'api-quoted' : 'api-unknown',
+    displayName: priced ? '费率样例' : '未定价样例',
+    modelId: 'sample',
+    explicit: true,
+    metered: true,
+    priced,
+  }))
+  return [...agents, ...external]
+}
 type TaskDraft = {
   command: string
   workspacePath: string
@@ -80,6 +93,7 @@ async function exercise() {
         'import {SceneGallery,sceneFor} from "./src/components/SceneGallery";import {SpeakerAvatar} from "./src/components/NekoIcons";' +
         'import {ScopeReview} from "./src/components/ScopeReview";import "./src/components/CoreDesk.css";' +
         'import {NewCommandModal} from "./src/components/NewCommandModal";' +
+        'import {textAttachments} from "./src/channels/taskReferences";' +
         'import {DEFAULT_MODEL_CATALOG} from "./src/types/relay";import "./src/styles.css";' +
         'import {InteractiveShell} from "./src/components/InteractiveShell";import "./src/components/CoreWorkbench.css";' +
         'const root=createRoot(document.getElementById("root"));if(location.search.includes("gallery")){' +
@@ -97,6 +111,10 @@ async function exercise() {
         'const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...rest){if(k==="webgl2"&&!location.search.includes("gpu"))return null;const ctx=original.call(this,k,...rest);if(k==="webgl2"&&ctx)window.liveGL=ctx;return ctx};' +
         'window.desktopAPI={onTerminal(fn){window.emitChunk=fn;return ()=>{}},terminal:async({op,id,slot})=>op==="start"?{id,slot,sessionId:"x",callId:"",cwd:"D:/test",shell:"fixture",seq:0,tail:""}:null};' +
         'root.render(<div style={{display:"flex",height:"700px"}}><InteractiveShell id="task" cwd="D:/test" targets={[]} completed={false}/></div>);' +
+        '}else if(location.search.includes("launch")){' +
+        'window.desktopAPI={isDesktop:true,members:async({action,task})=>{if(action==="permit")window.permitted=task},project:async({action,body})=>{if(action==="launch"){window.submitted=body;throw Error("captured")}return {}}};' +
+        'const related=["原问题，不自动附带","核对意见 · 另一位",...textAttachments([{name:"memo.txt",text:"本轮附件正文"},{name:"diagram.png",image:"data:image/png,"}])];' +
+        'root.render(<NewCommandModal open backendOnline initialWorkspace="D:/sandbox" candidate="本轮结论" related={related} pluginDraft="修复总价" onClose={()=>{}} onTextCreated={()=>{}}/>);' +
         '}else if(location.search.includes("onboarding")){window.desktopAPI={project:async()=>({})};' +
         'window.addEventListener("neko:setup-members",()=>{window.setupRequested=true});' +
         'window.dialogOpen=open=>root.render(<NewCommandModal open={open} backendOnline catalog={DEFAULT_MODEL_CATALOG} initialWorkspace="D:/project" firstMember="codex" onClose={()=>window.dialogOpen(false)} onCreate={()=>{}} onTextCreated={()=>{}}/>);window.dialogOpen(true);' +
@@ -133,8 +151,13 @@ async function exercise() {
     const image = sprite(url)
     if (image) return send(url.endsWith('.webp') ? 'image/webp' : 'image/png', image)
     if (url.endsWith('/registry/cached') || url.endsWith('/registry'))
-      return json({ features: { subtasks: true }, agents: noMembers ? [] : agents })
-    if (url.endsWith('/memory')) return json({ notes: [], version: 1 })
+      return json({ features: { subtasks: true }, agents: registryAgents(req.headers.referer) })
+    if (url.endsWith('/memory'))
+      return json({
+        notes: [{ id: 'note', text: '金额使用分', at: '2026-01-01', source: '手动' }],
+        version: 1,
+      })
+    if (url.endsWith('/memory/search')) return json({ status: 'ready', matches: [] })
     if (url.endsWith('/context')) return json({ files: [], snippets: [], results: [], total: 0 })
     if (url.endsWith('/tasks') && req.method === 'POST') {
       let s = ''
@@ -440,6 +463,81 @@ async function exercise() {
         assert.ok(d.team.size >= 3 && !d.automation.autoDeliver && !d.planning.native)
       })
       assert.equal(attempts.length, before + 13)
+      await win.loadURL(`http://127.0.0.1:${tcpPort(server)}/?launch`)
+      await wait('document.querySelectorAll(".ns-transfer input").length===4')
+      assert.deepEqual(await js('[...document.querySelectorAll(".ns-transfer input")].map(e=>e.checked)'), [
+        true,
+        false,
+        false,
+        true,
+      ])
+      await click('.ns-transfer > div:nth-of-type(4) input')
+      assert.doesNotMatch(
+        await js('document.querySelector(".ns-transfer-preview p").textContent'),
+        /本轮附件正文/
+      )
+      await click('.ns-transfer > div:nth-of-type(4) input')
+      await key(custom)
+      await click('[aria-label=原生工作区]')
+      await click('[aria-label=大改动分批审阅]')
+      await key('.core-smart-scope:has([aria-label=删除与重命名]) summary')
+      await fill('[aria-label=删除与重命名]', '- old.ts')
+      await fill('.core-smart-scope input[aria-label^=已有]', 'main.test.mjs')
+      await key('.ns-memory summary')
+      await click('.ns-note input')
+      const hint = await js('document.querySelector(".launch-summary").textContent')
+      assert.match(
+        hint,
+        /原生工作区.*1 项删除或重命名.*手动运行 Node 测试.*写回前审查 Diff.*1 条项目记忆.*最多 \d+ 次.*30 分钟/
+      )
+      assert.equal(await js(`${selector(submit)}.textContent`), '开始执行')
+      await click('#ns-custom-body > .core-option input')
+      assert.equal(await js(`${selector(submit)}.textContent`), '生成计划')
+      await click('#ns-custom-body > .core-option input')
+      await key(submit)
+      await wait('window.submitted')
+      const submitted = await js('window.submitted')
+      assert.equal(submitted.planning.native, true)
+      assert.equal(submitted.planning.test, 'main.test.mjs')
+      assert.equal(submitted.planning.fileOps[0].from, 'old.ts')
+      assert.equal(submitted.planning.batchReview.paths, 32)
+      assert.deepEqual(submitted.memory.ids, ['note'])
+      assert.match(submitted.command, /本轮结论[\s\S]*memo.txt[\s\S]*本轮附件正文/)
+      assert.doesNotMatch(submitted.command, /原问题|核对意见/)
+      assert.ok(hint.includes(`最多 ${submitted.budgets.maxCalls} 次`))
+      assert.equal(submitted.budgets.maxWallMs, 1800000)
+      assert.deepEqual(submitted.approvalPolicy, { plan: 'required', merge: 'required' })
+      assert.equal(attempts.length, before + 13)
+      assert.ok(
+        await js(
+          '[...document.querySelectorAll("form,.launch-summary,.ns-transfer")].every(el=>el.scrollWidth<=el.clientWidth+2)'
+        )
+      )
+      log('PASS', width, 'desktop first plan, opt-out, grant limits, attachment and memory scope')
+      await key(type(2))
+      if (!(await js(`${selector(custom)}.ariaExpanded==="true"`))) await key(custom)
+      await fill('[aria-label=执行成员]', 'api-unknown')
+      await wait('document.querySelector(".launch-summary").textContent.includes("未定价")')
+      assert.equal(await js(`${selector(submit)}.textContent`), '预览计划')
+      await fill('[aria-label=执行成员]', 'api-quoted')
+      await wait('document.querySelector(".launch-summary").textContent.includes("费率样例最多")')
+      assert.ok(await js(`${selector(submit)}.disabled`))
+      await click('.ns-consent input')
+      await fill('[aria-label=费率样例任务预算]', '0.39')
+      assert.ok(
+        await js(`${selector(submit)}.disabled && !document.querySelector(".ns-consent input").checked`)
+      )
+      await click('.ns-consent input')
+      await key(submit)
+      await wait('window.submitted?.singleAgent==="api-quoted"')
+      assert.deepEqual(await js('window.submitted'), await js('window.permitted'))
+      assert.deepEqual(await js('window.submitted.budgets.maxCost'), { amount: 0.39, currency: 'CNY' })
+      assert.equal(attempts.length, before + 13)
+      log(
+        'PASS',
+        width,
+        'priced external member, fresh consent on budget change, manual plan for missing rates'
+      )
       await win.loadURL(`http://127.0.0.1:${tcpPort(server)}/?gallery`)
       // Focus the hidden document only after it has committed. Sending this
       // debugger command before the first navigation can stall the renderer.
@@ -493,27 +591,27 @@ async function exercise() {
       log('PASS', width, 'Helium avatar and all 8 gallery states, fallback and recovery')
       await win.loadURL(`http://127.0.0.1:${tcpPort(server)}/?scope`)
       const choose = (n: number) => `.core-git details:nth-of-type(${n})`
-      const submit = '.core-git > button:last-child'
+      const scopeSubmit = '.core-git > button:last-child'
       await wait('document.querySelectorAll(".core-git details").length===4')
       assert.equal(await js('!!document.querySelector(".core-git details:last-of-type input")'), false)
       for (const n of [1, 2, 3]) {
         await key(`${choose(n)} summary`)
         await click(`${choose(n)} input`)
-        assert.equal(await js(`${selector(submit)}.disabled`), true)
+        assert.equal(await js(`${selector(scopeSubmit)}.disabled`), true)
         if (n === 1) await wait('document.querySelector(".core-git [role=alert]")')
       }
       await click('.scope-risk input')
-      assert.equal(await js(`${selector(submit)}.disabled`), false)
+      assert.equal(await js(`${selector(scopeSubmit)}.disabled`), false)
       assert.ok(
         await js(
           '[document.documentElement,document.querySelector(".core-desk"),document.querySelector(".core-git")].every(el=>el.scrollWidth<=el.clientWidth+2)'
         )
       )
       await click(`${choose(3)} input`)
-      assert.equal(await js(`${selector(submit)}.disabled`), true)
+      assert.equal(await js(`${selector(scopeSubmit)}.disabled`), true)
       await click(`${choose(3)} input`)
       await click('.scope-risk input')
-      await key(submit)
+      await key(scopeSubmit)
       assert.deepEqual(await js('window.approved'), {
         digest: 'v1',
         choices: [

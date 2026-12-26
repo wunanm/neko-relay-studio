@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { JobRecord, JobState } from '../../contracts.mjs'
 import { required } from '../../required.mjs'
+import { checkLaunchBudget, firstPlanApproval } from '../desktopLaunch.mjs'
 import { verifyDirectories } from '../directoryOps.mjs'
 import { documentContext } from '../engine.mjs'
 import { requireEnvironment } from '../environment.mjs'
@@ -58,6 +59,12 @@ export function taskApproval(
           fail(400, 'INVALID_APPROVAL', '计划审批需要版本和哈希')
         }
         if (!prev.plan) fail(409, 'INVALID_TRANSITION', '尚未生成计划')
+        if (
+          input.decision === 'approve' &&
+          prev.planVersion === 1 &&
+          prev.launch?.reason === 'BUDGET_EXCEEDED'
+        )
+          checkLaunchBudget(prev)
         ctx.planHash = planDigest(prev, hash)
       }
     }
@@ -104,8 +111,12 @@ export function taskApproval(
     }
     recordApprovalDecisions()
 
-    if (sources) Object.assign(current.orchestration.project, sources)
-    if (approvedEnvironment) current.orchestration.environment = approvedEnvironment
+    applyPrepared(current.orchestration)
+  }
+
+  function applyPrepared(state: JobState) {
+    if (sources) Object.assign(state.project, sources)
+    if (approvedEnvironment) state.environment = approvedEnvironment
   }
 
   async function applyStatePlanningNative(state: JobState, current: JobRecord) {
@@ -141,7 +152,7 @@ export function taskApproval(
     }
   }
 
-  async function preparePlanApproval(state: JobState, current: JobRecord) {
+  async function preparePlanApproval(state: JobState, current: JobRecord, submitted = false) {
     function checkDesktopConsent() {
       if (state.planning?.native && actor !== 'desktop')
         fail(403, 'PROJECT_CONSENT', '请在桌面端授权原生工程执行。')
@@ -161,7 +172,7 @@ export function taskApproval(
       await checkDiscovery(current.workspacePath, state.planning.discovery, options)
     await verifyDirectories(current.workspacePath, state.project, options)
     if (state.replans?.at(-1)?.reason === 'SCOPE_REVIEW') await checkCheckpoint(current)
-    sources = await snapshot(current, options, actor === 'desktop-launch')
+    sources = await snapshot(current, options, submitted)
     if (state.planning?.discovery)
       await required(discoveryAccess(nativeHome, state), 'discoveryAccess').verify(sources)
     checkOpsBase(state.project, sources.baseline)
@@ -278,5 +289,17 @@ export function taskApproval(
     }
   }
 
-  return { approveProject, applyTaskTransition, checked: () => !!approvedEnvironment }
+  const firstPlan =
+    !id && actor === 'desktop' && input.launch === 'first-plan'
+      ? firstPlanApproval({
+          store,
+          resources: services.host.resources,
+          members: services.team.participants,
+          async prepareProject(draft) {
+            await preparePlanApproval(draft.orchestration, draft, true)
+            return applyPrepared
+          },
+        })
+      : undefined
+  return { approveProject, applyTaskTransition, checked: () => !!approvedEnvironment, firstPlan }
 }

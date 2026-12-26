@@ -140,6 +140,61 @@ test('room / cancel remains visible, no second dispatch on reconnect', async (t)
   await send(body, 409)
   assert.equal((await request(`${tasks}/${task.id}/ledger`)).ledger[0].phase, 'pending_usage')
 })
+test('room / shutdown cancels active HTTP turns before draining and persists unconfirmed usage once', async (t) => {
+  const started = Promise.withResolvers<void>()
+  let calls = 0
+  let aborted = false
+  const { request, input, restart } = await fixture(t, undefined, {
+    localAgents: [
+      {
+        agentId: 'codex',
+        modelId: 'demo',
+        async run({
+          signal,
+          bindAccount,
+        }: {
+          signal: AbortSignal
+          bindAccount: (account: object) => boolean
+        }) {
+          calls++
+          started.resolve()
+          assert.ok(bindAccount({ accountKey: null }))
+          await new Promise<void>((resolve) => {
+            // Fail deterministically instead of leaving the suite hung if close waits on this request.
+            const guard = setTimeout(resolve, 3000)
+            signal.addEventListener(
+              'abort',
+              () => {
+                aborted = true
+                clearTimeout(guard)
+                setImmediate(resolve)
+              },
+              { once: true }
+            )
+          })
+          return { status: 'unknown' }
+        },
+      },
+    ],
+  })
+  const { task } = await request(tasks, input, 201)
+  const { room, send } = await migrateRoom(request, task)
+  const body = { key: randomUUID(), target: 'codex', modelId: 'demo', message: 'test' }
+  const running = send(body)
+  await started.promise
+  const [reply] = await Promise.all([running, restart()])
+  assert.ok(aborted)
+  assert.equal(reply.messages.at(-1).kind, 'notice')
+  const restored = await request(room)
+  assert.equal(restored.messages.at(-1).kind, 'notice')
+  const { ledger } = await request(`${tasks}/${task.id}/ledger`)
+  assert.equal(ledger.length, 1)
+  assert.equal(ledger[0].phase, 'pending_usage')
+  assert.equal(ledger[0].inputTokens, null)
+  assert.equal(ledger[0].outputTokens, null)
+  await send(body, 409)
+  assert.equal(calls, 1)
+})
 test('desktop archive / legacy running records remain byte-identical on launch and rejected edits', async (t) => {
   const { mkdtemp, rm, writeFile, readFile } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')

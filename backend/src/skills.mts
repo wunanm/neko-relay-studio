@@ -87,7 +87,7 @@ type Operation = {
 }
 type Workspace = Pick<JobRecord, 'workspacePath'>
 export function createSkills(
-  store: { get: (id: string) => Workspace; dataFile: string },
+  store: { get: (id: string) => Workspace | Promise<Workspace>; dataFile: string },
   workspace: (id: string) => Workspace | Promise<Workspace> = (id) => store.get(id)
 ) {
   const settings = hostSettings(store.dataFile, 'skills')

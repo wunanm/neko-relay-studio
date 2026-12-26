@@ -211,7 +211,18 @@ export async function snapshot(
     const plan = task.orchestration.planning
     // A planner may invent a new path, but cannot silently disclose an
     // existing file outside the user's selected input and output scope.
-    if (submitted && info && plan && !plan.files.includes(rel) && !plan.references.includes(rel))
+    if (
+      submitted &&
+      info &&
+      plan &&
+      !plan.discovery &&
+      !plan.files.includes(rel) &&
+      !plan.references.includes(rel) &&
+      rel !== plan.test &&
+      !task.orchestration.context?.refs.some(
+        (ref) => ref.full && ref.file === rel && references.includes(rel)
+      )
+    )
       throw problem('REVIEW_PLAN', '计划涉及尚未授权的已有文件，请先确认范围。', 409)
     if (info && (info.size > singleFileLimit || bytes + info.size > max))
       throw problem('INVALID_SOURCE', `指定文件单个上限 256 KiB，总计上限 ${max / 1024} KiB`)

@@ -17,7 +17,8 @@ import { matchTeam, planningMinimum } from './team.mjs'
 
 export function allowed(agent: RuntimeMember, state: JobState, planning = false) {
   if (state.selection.candidates && !state.selection.candidates.includes(agent.agentId)) return false
-  if (agent.explicit) return !!state.authorizedApis?.includes(agent.agentId)
+  if (agent.explicit && !state.authorizedApis?.includes(agent.agentId)) return false
+  if (agent.explicit && !agent.priced) return true
   if (!agent.metered && !agent.priced) return true
   // Paid calls are proposed only for execution. The user grants them at plan approval.
   const { maxCost } = state.policy.budgets

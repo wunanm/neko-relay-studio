@@ -1,7 +1,9 @@
-import { bindAcpModel, includesOption } from '../shared/acpSessionConfig.mjs'
-import { acpHelp } from '../shared/acpDiscovery.mjs'
-import { childEnv } from '../../../runtimeSafety.mjs'
+import { mkdtemp } from 'node:fs/promises'
+import path from 'node:path'
 import { runtimePaths } from '../../../localPaths.mjs'
+import { childEnv } from '../../../runtimeSafety.mjs'
+import { acpHelp } from '../shared/acpDiscovery.mjs'
+import { bindAcpModel, includesOption } from '../shared/acpSessionConfig.mjs'
 import { consultationArgs } from './cli.mjs'
 
 export async function detectAntigravity() {
@@ -13,6 +15,14 @@ export async function detectAntigravity() {
   if (!/\bagy(?:\.exe)? acp\b/i.test(text) || !flags.every((flag) => text.includes(flag))) return
   return {
     configure: bindAntigravityModel,
+    shared: {
+      binary: file,
+      async prepareSession(base: string) {
+        const cwd = await mkdtemp(path.join(base, 'chat-'))
+        await consultationArgs(cwd)
+        return cwd
+      },
+    },
     async prepare(cwd: string) {
       const args = [
         'acp',

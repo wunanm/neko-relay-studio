@@ -3,7 +3,7 @@ import { nameOf } from '../services/core'
 import { useTaskPlan } from './taskSetup/useTaskPlan'
 import { MemberStrategyPicker } from './taskSetup/MemberStrategyPicker'
 import { BudgetSummary } from './taskSetup/BudgetSummary'
-import { createSubmission } from './taskSetup/createSubmission'
+import { createSubmission, submissionBudget } from './taskSetup/createSubmission'
 import './CoreDesk.css'
 const AdaptivePanel = lazy(() => import('./AdaptivePanel'))
 
@@ -43,6 +43,9 @@ export function useTaskSetup(
     files,
     engineering,
     exploring,
+    native,
+    selectedOps,
+    hasTest,
     memory,
     context,
     runtime,
@@ -58,8 +61,10 @@ export function useTaskSetup(
   const {
     agents,
     coreOnly,
-    rework,
     cost,
+    costLabel,
+    unpriced,
+    mcp,
     primary,
     team,
     external,
@@ -75,13 +80,7 @@ export function useTaskSetup(
   const { ready } = plan
   const create = createSubmission(plan)
   const fields = <MemberStrategyPicker plan={plan} />
-  const resolveMaxCalls2 = () =>
-    project && strategy === 'hybrid'
-      ? 3 + (automation ? 2 * automation.maxReworks : 0)
-      : automation
-        ? (dual ? 2 : 1) * (1 + automation.maxReworks)
-        : (dual ? 2 : 1) * ((project ? strategy === 'review_loop' : dual && rework) ? 2 : 1)
-  const maxCalls = smart ? team.maxCalls : resolveMaxCalls2()
+  const { maxCalls, maxWallMs } = submissionBudget(plan).budgets
   const summary = <BudgetSummary plan={plan} maxCalls={maxCalls} />
   const renderNsReferences = () => (
     <div className="ns-references">
@@ -124,8 +123,8 @@ export function useTaskSetup(
   const quick = enabled && renderNsReferences()
   const matchesAlert = () =>
     warning ||
-    (hasFish && (!Number.isFinite(Number(cost)) || Number(cost) <= 0)
-      ? '请在自定义设置中填写百炼费用上限。'
+    (costLabel && (!Number.isFinite(Number(cost)) || Number(cost) <= 0)
+      ? `请在自定义设置中填写${costLabel}费用上限。`
       : '') ||
     adapterProblem ||
     (smart && (team.problem || (engineering && !runtime.ready ? '请在自定义设置中检查项目脚本。' : ''))) ||
@@ -140,15 +139,16 @@ export function useTaskSetup(
             checked={permitted === binding}
             onChange={(e) => confirm(e.target.checked ? binding : '')}
           />
-          本次允许将需求、勾选的项目约定和授权文件发送给 {external.map((a) => a.displayName).join('、')}
-          。接口可能收费，单价与余额未知。{smart ? '规划也会调用模型。' : ''}
+          本次允许将需求、勾选的项目约定和授权文件发送给{' '}
+          {external.map((a) => a.displayName || nameOf(a.agentId)).join('、')}。
+          {external.some((a) => !a.priced) ? '未定价接口可能另行收费。' : `本次费用上限 ¥${cost}。`}
+          {smart ? '规划也会调用模型。' : ''}
         </label>
       )}
     </>
   )
   const consent = renderCoreOptionNs()
-  const resolveDelivery = () =>
-    smart ? (automation?.autoDeliver ? '全覆盖验收通过后可自动写入' : '写入前由你确认') : ''
+  const resolveDelivery = () => (automation?.autoDeliver ? '验收通过后可自动写入' : '写入前由你确认')
   const delivery = textOnly ? '仅交付文本' : resolveDelivery()
   const recipient = chosen
     .map((a) => channelLabels?.[a.agentId] ?? `${nameOf(a.agentId)}（${a.modelId}）`)
@@ -163,10 +163,27 @@ export function useTaskSetup(
           : dual
             ? '多人协作'
             : '需授权'
-  const confirmReason = hasFish ? `按量计费 · 百炼上限 ¥${cost || '待填'}` : resolveConfirmReason()
+  const price = [
+    costLabel && ` · ${costLabel}最多 ¥${cost || '待填'}`,
+    unpriced && ' · 未定价接口可能另行收费',
+  ]
+    .filter(Boolean)
+    .join('')
+  const confirmReason = resolveConfirmReason() + price
+  const launchScope = [
+    exploring ? '检索项目快照' : native ? '原生工作区' : '隔离副本',
+    selectedOps.length && `${selectedOps.length} 项删除或重命名`,
+    mcp.value?.queries?.length && `MCP 只读查询 ${mcp.value.queries.length} 项`,
+    !exploring && hasTest && (automation ? '自动运行 Node 测试' : '手动运行 Node 测试'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return {
     coreOnly,
     maxCalls,
+    launchScope,
+    launchBudget: `最多 ${maxCalls} 次 · ${maxWallMs / 60000} 分钟${price}`,
+    memoryCount: memory.selection?.ids.length,
     recipient,
     confirmReason,
     fields,
@@ -182,7 +199,7 @@ export function useTaskSetup(
     launchAvailable,
     reviewFirst,
     setReviewFirst,
-    price: hasFish ? ` · 百炼最多 ¥${cost}` : '',
+    price,
     direct,
     model: primary?.modelId,
   }

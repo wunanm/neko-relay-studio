@@ -15,7 +15,7 @@ export function BudgetSummary({ plan, maxCalls }: { plan: TaskPlan; maxCalls: nu
     projectName,
     dual,
   } = plan.projectPlan
-  const { cost, team, hasFish, chosen } = plan.membership
+  const { cost, team, costLabel, chosen } = plan.membership
   const count = team.settings.size
   const resolveGroup = () =>
     team.settings.mode === 'auto'
@@ -52,7 +52,7 @@ export function BudgetSummary({ plan, maxCalls }: { plan: TaskPlan; maxCalls: nu
       </span>
       <span>
         {smart ? `${group} · ${pref}${resolveSummary()}` : resolveSummary2()}· 最多 {maxCalls} 次
-        {hasFish && ` · 百炼 ¥${cost}`}
+        {costLabel && ` · ${costLabel} ¥${cost}`}
       </span>
     </span>
   )

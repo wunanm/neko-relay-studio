@@ -11,7 +11,7 @@ export function cloudPool({ env }: RuntimeContext) {
     initializeTimeoutMs: 20000,
     enabled: env.NEKO_NATIVE_ACP !== '0' && env.NEKO_AGY_ACP !== '0',
   })
-  const team = createCatTeam({ acp })
+  const team = createCatTeam({ acp, account: env.NEKO_AGY_ACCOUNT_KEY })
   return {
     name: 'cats',
     close: team.close,

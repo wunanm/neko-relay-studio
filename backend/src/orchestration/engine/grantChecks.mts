@@ -31,6 +31,9 @@ export function createGrantChecks({
     now: string
   ) {
     if (!resources?.verifyGrant || !agent.current?.()) return
+    const billing = state.launch?.billing
+    const bound = Array.isArray(billing) && billing.find((item) => item.agentId === agent.agentId)
+    if (bound && (!agent.billingRates || hash(agent.billingRates) !== bound.ratesHash)) return
     const kinds = agent.priced ? ['unknown_quota'] : ['unknown_quota', 'unknown_cost']
     const candidates = kinds.map((kind) =>
       state.grants.find(
@@ -79,7 +82,10 @@ export function createGrantChecks({
       const agent = agents.find((a: { agentId: string }) => a.agentId === call.agentId)
       if (
         !agent ||
-        (agent.metered && !verifiedGrants(db, state, agent, now)?.every((g) => call.grantIds.includes(g.id)))
+        ((agent.metered || agent.priced) &&
+          (!verifiedGrants(db, state, agent, now)?.every((g) => call.grantIds.includes(g.id)) ||
+            (agent.priced &&
+              (!call.quote || !agent.billingRates || hash(call.quote.rates) !== hash(agent.billingRates)))))
       ) {
         for (const c of pending) {
           c.status = 'cancelled'

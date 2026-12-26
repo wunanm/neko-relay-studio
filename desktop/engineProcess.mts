@@ -12,7 +12,8 @@ type Server = Awaited<ReturnType<typeof createRelayServer>>
 let server: Server | null,
   center: ReturnType<typeof memberCenter>,
   online = true
-const parent = process.parentPort
+import { parentPort } from 'node:worker_threads'
+const parent = parentPort ?? process.parentPort
 function running() {
   if (!server) throw Error('后台服务尚未启动')
   return server
@@ -107,4 +108,5 @@ const peer: ReturnType<typeof rpcPeer<Operations>> = rpcPeer<Operations>(
     },
   }
 )
-parent.on('message', ({ data }) => void peer.receive(data))
+if (parentPort) parentPort.on('message', peer.receive)
+else process.parentPort.on('message', ({ data }) => void peer.receive(data))
