@@ -104,7 +104,7 @@ export async function stageRecord(store: string, record: Revision, signal?: Abor
     await discard()
     throw error
   }
-  async function commit(final: Revision, check?: () => Promise<void>) {
+  async function commit(final: Revision, check?: () => Promise<void>, beforePublish?: () => Promise<void>) {
     signal?.throwIfAborted()
     await check?.()
     if (closed || JSON.stringify(final) !== raw) invalid()
@@ -114,6 +114,10 @@ export async function stageRecord(store: string, record: Revision, signal?: Abor
     const dest = path.join(folder, String(final.revision))
     await lease.assertOwned()
     signal?.throwIfAborted()
+    if (beforePublish) {
+      await beforePublish()
+      signal?.throwIfAborted()
+    }
     try {
       await rename(tmp, dest)
     } catch (error) {

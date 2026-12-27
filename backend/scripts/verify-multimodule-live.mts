@@ -7,6 +7,7 @@ import type {
   PlanNode,
 } from './verification-evidence.mts'
 import { unpackTask } from './verification-evidence.mts'
+import { baselineBytes } from '../src/orchestration/workspace/baseline.mts'
 // Fresh isolated copies only. --double additionally faults the dedicated
 // executor bound to the active call of this test host.
 import { verificationRoot } from './verification-temp.mts'
@@ -293,7 +294,7 @@ async function verifyRun({ runtime, before }: { runtime: string; before: Record<
       }
       const digest = hash(value)
       assert.equal(manifest.files[f].sha256, digest)
-      const saved = await readFile(path.join(checkpoint, 'objects', digest))
+      const saved = await baselineBytes(path.dirname(checkpoint), manifest, f)
       assert.equal(hash(saved), digest)
       versions[f] ??= []
       versions[f].push(digest)

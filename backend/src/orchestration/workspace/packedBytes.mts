@@ -130,6 +130,16 @@ async function checkedFile(handle: FileHandle, size: number, hash: string, signa
   if (digest.digest('hex') !== hash) corrupt()
 }
 
+// The prepared directory is separately checked against every file digest.
+// Authenticate both source objects again, without decoding the pack twice.
+export async function verifyPackDigests(hub: string, pool: GitPool, signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  await Promise.all([
+    withFile(hub, 'base.idx', (fd, size) => checkedFile(fd, size, pool.indexSha256, signal)),
+    withFile(hub, 'base.pack', (fd, size) => checkedFile(fd, size, pool.packSha256, signal)),
+  ])
+}
+
 export async function verifyPack(
   hub: string,
   pool: GitPool,

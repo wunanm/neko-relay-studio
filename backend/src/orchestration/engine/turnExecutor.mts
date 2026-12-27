@@ -21,6 +21,7 @@ import { lessonPrompt } from '../lessons.mts'
 import { sharedWriter } from '../merge.mts'
 import { dependencies, nativeKey, nativePrompt, runNativeStep } from '../native.mts'
 import { appendTerminal } from '../nativeConsole.mts'
+import { startNativePreparation } from '../nativePreparation.mts'
 import { isPlanning, plannerNode, schemaFor } from '../planner.mts'
 import { checkCandidate } from '../project.mts'
 import { recoveryPrompt, recoverySchema } from '../replan.mts'
@@ -166,6 +167,7 @@ export function createTurnExecutor({
     }
     let result: TurnResult | undefined
     let operations: Awaited<ReturnType<typeof taskOperations>> | undefined
+    let preparation: ReturnType<typeof startNativePreparation>
     try {
       const bindAccount = ({ accountKey, quota }: import('../drivers/runtime.mts').AccountBinding) =>
         !lifecycle.closed &&
@@ -279,6 +281,13 @@ export function createTurnExecutor({
             mcp,
           })
         }
+        const queue = flights?.()
+        const detached = !triage && !recovering && !operations && queue && independent?.(agent, task, call)
+        if (native && !detached && !pickup) {
+          preparation = startNativePreparation(nativeHome, task, call, controller.signal, () =>
+            lifecycle.closed || finished ? undefined : read(id)
+          )
+        }
         const fish = native && agent.functionCalling
         const images = fish || triage ? [] : ((await imagesFor?.(task, agent)) ?? [])
         const skills = comparing || fish || triage || recovering ? null : await skillsFor?.(task, agent)
@@ -387,8 +396,7 @@ export function createTurnExecutor({
           const request = buildRequest()
           const preset = agent.contextPresetFor?.(request)
           if (preset) context.preset = preset
-          const queue = flights?.()
-          if (!triage && !recovering && !operations && queue && independent?.(agent, task, call)) {
+          if (detached && queue) {
             const { prompt, images, markup, assembly, incremental, outputSchema } = request
             queue.launch(task, call, {
               home: nativeHome,
@@ -419,6 +427,7 @@ export function createTurnExecutor({
           }
           return runNativeStep({
             home: nativeHome,
+            preparation,
             pythonExecutable,
             pythonWheels,
             task,
@@ -533,6 +542,7 @@ export function createTurnExecutor({
       }
       result = resolveResultPickupAgent()
     } finally {
+      await preparation?.dispose().catch(() => {})
       await operations?.close()
       finished = true
       clearTimeout(timer)

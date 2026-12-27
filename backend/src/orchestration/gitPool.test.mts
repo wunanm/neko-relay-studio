@@ -117,6 +117,51 @@ test('shadow Git handles prefix sorting, duplicate trees, binary blobs and indep
   assert.equal(await git((await create()).root, 'fsck', '--full', '--strict'), '')
 })
 
+test('small mixed trees keep Git byte order and identical authenticated contents after reopening', async (t) => {
+  const f = await fixture(t)
+  if (!(await init(t, f))) return
+  for (const key of [
+    '2',
+    '10',
+    'a',
+    'src-',
+    'src.js',
+    'src0',
+    'src/x',
+    'src/x.txt',
+    'src/z/z',
+    'src/z.z',
+    'src/z0',
+    'src/二',
+    'src/🐈',
+    'copy/z',
+    '__proto__',
+    'constructor',
+    '树/叶',
+  ]) {
+    await f.put(key, key.endsWith('/z') ? 'duplicate\n' : key)
+  }
+  await f.put('组'.repeat(85), '255 UTF-8 bytes')
+  await f.put('.env', 'unapproved')
+  await f.put('skip', 'unapproved')
+  const { receipt, create, pool } = await f.snapshot('skip')
+  const reference = await scanManifest(f.project, { protectedPaths: [path.join(f.project, 'skip')] })
+  const reread = await baselineManifest(f.store, structuredClone(receipt))
+  assert.equal(receipt.baselineHash, reference.baselineHash)
+  assert.deepEqual(Object.entries(reread.files), Object.entries(reference.files))
+  assert.deepEqual(reread.excluded, reference.excluded)
+  const cold = await create()
+  const { project, store, workspaces } = f
+  const fresh = await createMemberWorkspace({ project, store, workspaces, receipt: structuredClone(receipt) })
+  for (const { root } of [cold, fresh]) {
+    assert.equal(await f.git(root, 'write-tree'), pool.tree)
+    assert.equal(await f.git(root, 'fsck', '--full', '--strict'), '')
+    assert.equal(await f.git(root, 'status', '--porcelain'), '')
+    const actual = await scanManifest(root)
+    assert.deepEqual(Object.entries(actual.files), Object.entries(reference.files))
+  }
+})
+
 test('a missing Git executable falls back to the authenticated raw files even for a Git source', async (t) => {
   const { put, snapshot } = await fixture(t)
   await put('.git', 'gitdir: never-follow')

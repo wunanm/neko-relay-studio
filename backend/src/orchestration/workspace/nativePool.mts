@@ -22,16 +22,21 @@ const helper = installedPool()
 export const canUseNativePool = helper !== null
 const run = promisify(execFile)
 
-async function invoke(args: string[], input: (Buffer | string)[], signal?: AbortSignal) {
-  signal?.throwIfAborted()
+export function trustedPoolCommand() {
   if (!helper) fail('NATIVE_WORKSPACE_MISSING', '未安装原生工作区组件。')
   helper.assertCurrent()
-  const child = run(helper.file, args, {
+  return helper.file
+}
+
+async function invoke(args: string[], input: (Buffer | string)[], signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  const file = trustedPoolCommand()
+  const child = run(file, args, {
     env: {
       LC_ALL: 'C',
       ...(process.platform === 'win32' && { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR }),
     },
-    cwd: path.dirname(helper.file),
+    cwd: path.dirname(file),
     encoding: 'utf8',
     timeout: 30000,
     maxBuffer: 16 * 1024 * 1024,
@@ -90,7 +95,9 @@ async function plan(
     if (keys.has(key)) fail('PATH_COLLISION', '文件名大小写冲突。')
     keys.add(key)
     const rel = dir ? `${dir}/${name}` : name
-    if (Buffer.byteLength(rel) >= 4096 || Buffer.byteLength(name) > 255) return null
+    // A UTF-16 code unit takes at most three UTF-8 bytes. Count exact bytes
+    // only when the name could reach the native limit.
+    if (!fitsBytes(name, 255) || !fitsBytes(rel, 4095)) return null
     return rel
   }
   async function visit(dir: string): Promise<boolean> {
@@ -100,9 +107,11 @@ async function plan(
       const name = entry.name
       const rel = select(dir, name, keys)
       if (!rel) return false
-      const reason = authorization.reserved.some((p) => contains(p, path.join(root, rel)))
-        ? 'protected'
-        : exclusion(name, entry.isDirectory(), authorization.policy.includeOutputs)
+      const reason =
+        authorization.reserved.length > 0 &&
+        authorization.reserved.some((p) => contains(p, path.join(root, rel)))
+          ? 'protected'
+          : exclusion(name, entry.isDirectory(), authorization.policy.includeOutputs)
       if (reason) {
         if (rel !== '.git' || !entry.isDirectory()) simple = false
         excluded.push({ path: rel, reason })
@@ -189,14 +198,16 @@ async function collect(root: string, stage: string | null, options: FilePolicy) 
     excluded: list.excluded,
     baselineHash: contentHash({ policy, files }),
   }
-  return { first, gitPool }
+  return { first, gitPool, raw }
 }
 
 export async function tryNativeCapture(root: string, stage: string, options: FilePolicy) {
   const result = await collect(root, stage, options)
   if (!result) return null
+  if (!result.raw.startsWith('{"files":{') || !result.raw.endsWith('}'))
+    fail('BASELINE_CORRUPT', '独立快照编码异常。')
   if (!result.gitPool) fail('BASELINE_CORRUPT', '独立对象池缺失。')
-  return { first: result.first, gitPool: result.gitPool }
+  return { first: result.first, gitPool: result.gitPool, raw: result.raw }
 }
 
 // Hosts requesting file contents or directory callbacks must use scanManifest.
@@ -208,7 +219,12 @@ export async function scanWorkspace(directory: string, options: FilePolicy = {})
   return result?.first ?? scanManifest(root, { ...options, parallelRead: true })
 }
 
+function fitsBytes(value: string, max: number) {
+  return value.length * 3 <= max || Buffer.byteLength(value) <= max
+}
+
 function shortPath(name: string) {
+  if (name.length * 3 <= 255) return true
   const length = Buffer.byteLength(name)
   return length <= 255 || (length < 4096 && name.split('/').every((part) => Buffer.byteLength(part) <= 255))
 }

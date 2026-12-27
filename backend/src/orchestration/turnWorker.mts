@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { binding, digest } from './flights.mts'
 import { installTerminalJournal } from './terminalJournal.mts'
 import { runNativeStep } from './native.mts'
+import { startNativePreparation } from './nativePreparation.mts'
 import { codexAgent } from './codexAgent.mts'
 import { createCatTeam } from './catAgents.mts'
 import { textAgents } from './textAgents.mts'
@@ -83,6 +84,7 @@ export async function executeTurn(
     local = role === 'local'
   const db = new DatabaseSync(file)
   let timer: NodeJS.Timeout | undefined, limit: NodeJS.Timeout | undefined
+  let preparation: ReturnType<typeof startNativePreparation>
   const ctl = new AbortController()
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON')
@@ -345,6 +347,12 @@ export async function executeTurn(
       if (!native) p.result = await receive({})
       else {
         if (local) request.reopen = p.session
+        if (!local && !saved) {
+          preparation = startNativePreparation(required(home, 'home'), task, c, ctl.signal, () => {
+            if (!keep()) return
+            return readStoredTask(db, taskId, (body) => unpackTask(db, body))
+          })
+        }
         request.providerSession = () => p.session
         const agent = {
           agentId: c.agentId,
@@ -372,6 +380,7 @@ export async function executeTurn(
         }
         p.result = await runNativeStep({
           home: required(home, 'home'),
+          preparation,
           task,
           node,
           call: c,
@@ -383,6 +392,7 @@ export async function executeTurn(
     }
     send(true)
   } finally {
+    await preparation?.dispose().catch(() => {})
     clearInterval(timer)
     clearTimeout(limit)
     db.close()

@@ -4,6 +4,7 @@
 #include <array>
 #include <atomic>
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -133,7 +134,7 @@ Root child(Root parent, const string& name, bool dir, bool create, bool hold = f
   // Never keep a source handle across passes. Windows editors that replace
   // by rename must be able to publish a new file between the two reads.
   ULONG share = dir ? FILE_SHARE_READ | FILE_SHARE_WRITE
-                    : (create ? 0 : FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
+                    : (create ? 0 : hold ? FILE_SHARE_READ : FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE);
   if (!dir && create && hold) access |= FILE_READ_DATA;
   ULONG options = (dir ? FILE_DIRECTORY_FILE : FILE_NON_DIRECTORY_FILE) | FILE_SYNCHRONOUS_IO_NONALERT |
                   FILE_OPEN_REPARSE_POINT;
@@ -283,12 +284,18 @@ void validate(string_view name) {
     name.remove_prefix(split + 1);
   }
 }
-template <class Work>
-void parallel(size_t count, const Work& work) {
 #ifdef _WIN32
-  unsigned n = std::min<unsigned>(16, 1 + static_cast<unsigned>(count / 250));
+constexpr size_t defaultChunk = 250;
 #else
-  unsigned n = std::min<unsigned>(4, 1 + static_cast<unsigned>(count / 400));
+constexpr size_t defaultChunk = 400;
+#endif
+template <class Work>
+void parallel(size_t count, const Work& work, size_t chunk = defaultChunk) {
+  require(chunk > 0, "worker chunk");
+#ifdef _WIN32
+  unsigned n = std::min<unsigned>(16, 1 + static_cast<unsigned>(count / chunk));
+#else
+  unsigned n = std::min<unsigned>(4, 1 + static_cast<unsigned>(count / chunk));
 #endif
   vector<std::exception_ptr> errors(n);
   vector<std::jthread> threads;
@@ -518,13 +525,25 @@ struct Directory {
     }
   }
   string writeTree(Pack& pack) const {
-    std::map<string, string> lines;
-    for (auto& [name, child] : dirs)
-      lines.emplace(name + "/", "40000 " + name + '\0' + child.writeTree(pack));
-    for (auto& [name, f] : leaves)
-      lines.emplace(name, (f->executable ? "100755 " : "100644 ") + name + '\0' + f->oid);
+    // Both maps are ordered. Git compares a directory as if its name ended in
+    // '/'. Merge the two sequences instead of constructing a third map.
     string body;
-    for (auto& pair : lines) body += pair.second;
+    body.reserve(48 * (dirs.size() + leaves.size()));
+    auto file = leaves.begin();
+    auto append = [&] {
+      const auto& [name, f] = *file++;
+      body.append(f->executable ? "100755 " : "100644 ").append(name);
+      body.push_back('\0');
+      body.append(f->oid);
+    };
+    for (const auto& [name, child] : dirs) {
+      const auto key = name + "/";
+      while (file != leaves.end() && file->first < key) append();
+      body.append("40000 ").append(name);
+      body.push_back('\0');
+      body.append(child.writeTree(pack));
+    }
+    while (file != leaves.end()) append();
     auto id = gitId("tree", body), tag = "tree:" + sha(body);
     auto [it, added] = pack.ids.emplace(id, tag);
     require(added || it->second == tag, "tree identity conflict");
@@ -535,6 +554,7 @@ struct Directory {
 void verifyDirs(Root root, const Directory& dir, bool git);
 void capture(Root root, const char* stage, bool simple) {
   vector<File> files;
+  files.reserve(maxEntries);
   string line;
   while (std::getline(std::cin, line)) {
     validate(line);
@@ -564,6 +584,10 @@ void capture(Root root, const char* stage, bool simple) {
   Pack pack;
   size_t total = 0;
   for (const auto& f : files) total += f.size;
+  if (stage) {
+    pack.ids.reserve(files.size());
+    pack.entries.reserve(files.size() + 64);
+  }
   pack.bytes.reserve(total + files.size() * 70);
   string meta = "{\"files\":{", blobs;
   meta.reserve(files.size() * 157);
@@ -576,12 +600,17 @@ void capture(Root root, const char* stage, bool simple) {
       if (created) {
         pack.put(3, f.oid, f.bytes, &f);
         if (!blobs.empty()) blobs += ',';
-        blobs += "\"" + f.hash + "\":[" + to_string(f.offset) + "," + to_string(f.length) + "]";
+        blobs.push_back('"');
+        blobs.append(f.hash).append("\":[").append(to_string(f.offset));
+        blobs.push_back(',');
+        blobs.append(to_string(f.length));
+        blobs.push_back(']');
       }
     }
     if (&f != &files.front()) meta += ',';
-    meta += "\"" + f.name + "\":{\"sha256\":\"" + f.hash + "\",\"size\":" + to_string(f.size) +
-            ",\"executable\":" + (f.executable ? "true" : "false") + "}";
+    meta.push_back('"');
+    meta.append(f.name).append("\":{\"sha256\":\"").append(f.hash).append("\",\"size\":");
+    meta.append(to_string(f.size)).append(",\"executable\":").append(f.executable ? "true}" : "false}");
   }
   string tree, commit, index;
   if (stage) {
@@ -724,9 +753,156 @@ void verifyDirs(Root root, const Directory& dir, bool git) {
   require(count == dir.dirs.size() + dir.leaves.size() + (git ? 1 : 0), "tree mismatch");
 }
 #endif
+#ifdef _WIN32
+// A prepared checkout is private until the host consumes it. Hold only the
+// temporary copy, never a project file. Change notifications catch transient
+// additions even when the added path no longer exists at the final inventory.
+struct ChangeWatch {
+  FD stream, event;
+  OVERLAPPED request{};
+  alignas(16) std::array<unsigned char, 32768> buffer{};
+  explicit ChangeWatch(const char* name)
+      : stream(CreateFileW((L"\\\\?\\" + widen(name)).c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ,
+                           nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT |
+                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr)),
+        event(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {
+    require(stream.fd != INVALID_HANDLE_VALUE && event.fd, "watch handles");
+    request.hEvent = event.fd;
+    constexpr DWORD mask = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+                           FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE |
+                           FILE_NOTIFY_CHANGE_CREATION | FILE_NOTIFY_CHANGE_ATTRIBUTES |
+                           FILE_NOTIFY_CHANGE_SECURITY;
+    require(ReadDirectoryChangesW(stream, buffer.data(), static_cast<DWORD>(buffer.size()), TRUE,
+                                  mask, nullptr, &request, nullptr) != 0, "watch");
+  }
+  void check() {
+    require(WaitForSingleObject(event, 0) == WAIT_TIMEOUT && request.Internal == STATUS_PENDING,
+            "prepared checkout changed");
+  }
+  ~ChangeWatch() {
+    CancelIoEx(stream, &request);
+    DWORD count = 0;
+    GetOverlappedResult(stream, &request, &count, TRUE);
+  }
+};
+
+void onlyDefaultStream(Root handle, bool dir) {
+  alignas(16) std::array<unsigned char, 2048> raw{};
+  if (!GetFileInformationByHandleEx(handle, FileStreamInfo, raw.data(), static_cast<DWORD>(raw.size()))) {
+    require(dir && GetLastError() == ERROR_HANDLE_EOF, "stream information");
+    return;
+  }
+  const auto* entry = reinterpret_cast<const FILE_STREAM_INFO*>(raw.data());
+  require(!entry->NextEntryOffset && entry->StreamNameLength <= raw.size() - sizeof(FILE_STREAM_INFO) &&
+              entry->StreamNameLength % sizeof(wchar_t) == 0,
+          "alternate stream");
+  const std::wstring_view stream(entry->StreamName, entry->StreamNameLength / sizeof(wchar_t));
+  require(stream == L"::$DATA" ||
+              (dir && (stream == L":$I30:$INDEX_ALLOCATION" || stream == L"::$INDEX_ALLOCATION")),
+          "unexpected stream");
+}
+
+void recheckPinned(File& item) {
+  Root file = *item.pinned;
+  FILE_STANDARD_INFO state{};
+  require(GetFileInformationByHandleEx(file, FileStandardInfo, &state, sizeof(state)) &&
+              !state.Directory && !state.DeletePending && state.NumberOfLinks == 1 &&
+              state.EndOfFile.QuadPart == static_cast<LONGLONG>(item.size), "link or size");
+  onlyDefaultStream(file, false);
+  string bytes(item.size, '\0');
+  DWORD n = 0;
+  OVERLAPPED pos{};
+  require((!item.size || (ReadFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &n, &pos) &&
+                          n == item.size)) &&
+              sha(bytes) == item.hash, "prepared content");
+}
+
+using GuardedDirs = vector<std::pair<const Directory*, std::unique_ptr<FD>>>;
+void pinDirectories(Root current, const Directory& dir, GuardedDirs& held) {
+  for (auto& [name, nested] : dir.dirs) {
+    require(held.size() < maxEntries, "directory limit");
+    auto pinned = std::make_unique<FD>(directory(current, name, false));
+    Root handle = *pinned;
+    held.emplace_back(&nested, std::move(pinned));
+    pinDirectories(handle, nested, held);
+  }
+}
+
+void guardWorkspace(Root root, const char* name) {
+  ChangeWatch change(name);
+  vector<File> files;
+  size_t total = 0;
+  string line;
+  while (std::getline(std::cin, line) && line != "SEAL") {
+    require(files.size() < maxPinned + 6 && line.size() < 4250, "guard limit");
+    string_view row(line);
+    auto& file = files.emplace_back();
+    file.size = integer(row);
+    require(row.size() > 65 && row[64] == '\t', "guard record");
+    file.hash = row.substr(0, 64);
+    file.name = row.substr(65);
+    const bool metadata = file.name.starts_with(".git/");
+    validate(metadata ? string_view(file.name).substr(5) : string_view(file.name));
+    require(std::count(file.name.begin(), file.name.end(), '/') <= 128 &&
+                file.size <= (metadata ? 16 * 1024 * 1024 : maxFile), "guard file");
+    total += file.size;
+    require(total <= 48 * 1024 * 1024, "guard bytes");
+  }
+  require(line == "SEAL" && files.size() > 6, "incomplete seal");
+  Directory tree;
+  for (const auto& file : files) tree.add(file);
+  tree.dirs.at(".git").dirs["refs"].dirs["heads"];
+  GuardedDirs dirs;
+  pinDirectories(root, tree, dirs);
+  auto inventory = [&] {
+    onlyDefaultStream(root, true);
+    verifyEntries(root, tree, false);
+    // One directory enumeration can cover hundreds of files. Use smaller
+    // groups for these independent handles, retaining the same worker cap.
+    parallel(dirs.size(), [&](size_t i) {
+      auto& [node, pinned] = dirs[i];
+      onlyDefaultStream(*pinned, true);
+      verifyEntries(*pinned, *node, false);
+    }, 4);
+    change.check();
+  };
+  parallel(files.size(), [&](size_t i) {
+    auto& file = files[i];
+    file.pinned = std::make_unique<FD>(child(root, file.name, false, false, true));
+    BY_HANDLE_FILE_INFORMATION info{};
+    require(GetFileInformationByHandle(*file.pinned, &info) && ordinary(info, false), "guard handle");
+    file.identity = (static_cast<uint64_t>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+    require(file.identity != 0, "guard identity");
+    recheckPinned(file);
+  });
+  inventory();
+  const auto expires = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+  auto accept = [&](const char* next) {
+    require(std::getline(std::cin, line) && line == next && std::chrono::steady_clock::now() < expires,
+            "expired or revoked");
+    change.check();
+  };
+  std::cout << "SEALED " << files.size() << std::endl;
+  accept("CLAIM");
+  parallel(files.size(), [&](size_t i) { recheckPinned(files[i]); });
+  inventory();
+  std::cout << "CONFIRMED " << files.size() << std::endl;
+  accept("RELEASE");
+  parallel(files.size(), [&](size_t i) { files[i].pinned->done(); });
+  dirs.clear();
+  change.check();
+  std::cout << "RELEASED " << files.size() << std::endl;
+  // Keep the root and the recursive watch alive while the host checks the
+  // current call again. No member has received this directory yet.
+  accept("HANDOFF");
+  std::cout << "HANDED " << files.size() << std::endl;
+}
+#endif
+
 void checkout(Root root) {
   string line;
   vector<File> files;
+  files.reserve(maxEntries);
   size_t total = 0;
   while (std::getline(std::cin, line) && !line.empty()) {
     string_view row(line);
@@ -807,6 +983,10 @@ int main(int argc, char** argv) {
       capture(root, nullptr, true);
     else if (argc == 3 && string_view(argv[1]) == "checkout")
       checkout(root);
+#ifdef _WIN32
+    else if (argc == 3 && string_view(argv[1]) == "guard")
+      guardWorkspace(root, argv[2].c_str());
+#endif
     else
       require(false, "mode");
     return 0;

@@ -18,13 +18,13 @@ type Manifest = Awaited<ReturnType<typeof scanManifest>> & {
 const captured = new WeakMap<Receipt, Manifest>()
 
 function pin(receipt: Receipt, base: Manifest) {
-  for (const f of Object.values(base.files)) Object.freeze(f)
+  for (const name of Object.keys(base.files)) Object.freeze(base.files[name])
   Object.freeze(base.files)
   Object.freeze(base.policy.includeOutputs)
   Object.freeze(base.policy.protectedRelative)
   Object.freeze(base.policy)
   if (base.gitPool?.blobs) {
-    for (const span of Object.values(base.gitPool.blobs)) Object.freeze(span)
+    for (const hash of Object.keys(base.gitPool.blobs)) Object.freeze(base.gitPool.blobs[hash])
     Object.freeze(base.gitPool.blobs)
     Object.freeze(base.gitPool)
   }
@@ -69,8 +69,7 @@ export async function captureBaseline(
     onProgress?: (event: { attempt: number; file: string }) => unknown
   } = {}
 ) {
-  const root = await localDirectory(directory)
-  const base = await localDirectory(store)
+  const [root, base] = await Promise.all([localDirectory(directory), localDirectory(store)])
   if (contains(root, base) || contains(base, root)) fail('STORE_OVERLAP', '基线存储与项目目录必须互相独立。')
   if (parentId !== null && !uuid.test(parentId)) fail('INVALID_PARENT', '父基线 ID 无效。')
   const options = { protectedPaths, includeOutputs, signal }
@@ -121,14 +120,26 @@ export async function captureBaseline(
       const { first, gitPool } = accelerated ?? (await standard())
       await assertOwned()
       const id = randomUUID()
-      const raw = JSON.stringify({ id, parentId, createdAt: new Date().toISOString(), ...first, gitPool })
-      await writeFile(path.join(stage, 'manifest.json'), raw, { flag: 'wx', mode: 0o600, signal })
+      const fields = { id, parentId, createdAt: new Date().toISOString() }
+      // The independently verified helper already encoded the large files and
+      // blobs maps. Preserve that JSON, adding only the host's own metadata.
+      const header = {
+        ...fields,
+        policy: first.policy,
+        excluded: first.excluded,
+        baselineHash: first.baselineHash,
+      }
+      const raw = accelerated
+        ? `${JSON.stringify(header).slice(0, -1)},${accelerated.raw.slice(1)}`
+        : JSON.stringify({ ...fields, ...first, gitPool })
+      const bytes = Buffer.from(raw)
+      const receipt = Object.freeze({ id, baselineHash: first.baselineHash, manifestHash: sha256(bytes) })
+      if (accelerated) pin(receipt, { id, parentId, ...first, gitPool })
+      await writeFile(path.join(stage, 'manifest.json'), bytes, { flag: 'wx', mode: 0o600, signal })
       signal?.throwIfAborted()
       await assertOwned()
       await rename(stage, path.join(base, id))
       published = true
-      const receipt = Object.freeze({ id, baselineHash: first.baselineHash, manifestHash: sha256(raw) })
-      if (accelerated) pin(receipt, { id, parentId, ...first, gitPool })
       return receipt
     } catch (error) {
       if (errorInfo(error).code !== 'WORKSPACE_CHANGED' || attempt === 2) throw error
@@ -138,9 +149,9 @@ export async function captureBaseline(
   }
 }
 
-async function regularBytes(file: string) {
+export async function regularBytes(file: string, limit = limits.bytes * 2) {
   const info = await lstat(file, { bigint: true })
-  if (!info.isFile() || info.nlink !== 1n || info.size > limits.bytes * 2) corrupt()
+  if (!info.isFile() || info.nlink !== 1n || info.size > limit) corrupt()
   const fd = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
   try {
     async function check() {

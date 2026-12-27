@@ -59,14 +59,17 @@ export function privateGit(git: string, signal?: AbortSignal) {
   }
 }
 
-export async function writeLocalConfig(dir: string, bare: boolean) {
+export function localGitConfig(bare: boolean) {
   // Member-side Git commands may run after the private host Git process has
   // exited. Keep the default transport and credential policy in the checkout.
   const memberConfig = bare ? '' : '[protocol]\n    allow = never\n[credential]\n    helper =\n'
-  await writeFile(
-    path.join(dir, 'config'),
-    `${identityConfig}\n[core]\n    bare = ${String(bare)}\n${memberConfig}`
-  )
+  return { config: `${identityConfig}\n[core]\n    bare = ${String(bare)}\n${memberConfig}`, attributes }
+}
+
+export async function writeLocalConfig(dir: string, bare: boolean) {
+  // git init already created the bare host configuration. A fresh worker
+  // must have no configuration at all before we install the fixed one.
+  await writeFile(path.join(dir, 'config'), localGitConfig(bare).config, { flag: bare ? 'w' : 'wx' })
   const info = path.join(dir, 'info')
   await mkdir(info, { recursive: true })
   await writeFile(path.join(info, 'attributes'), attributes, { flag: 'wx' })

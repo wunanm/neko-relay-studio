@@ -435,11 +435,13 @@ async function adapters() {
   console.log('PASS restart, no-call retest, keyboard, layout and selection reset')
 }
 async function selectTargets(available: boolean) {
-  await button('新建').click()
+  if (!(await button('高级新建任务').isVisible())) await button('全部项目').click()
+  await button('高级新建任务').click()
   const dialog = currentPage().getByRole('dialog', { name: '新建任务' })
   const workspace = dialog.locator('.ns-location input').first()
   await workspace.fill(nativeSite)
-  await button('自定义设置', dialog).click()
+  const custom = button('自定义设置', dialog)
+  if ((await custom.getAttribute('aria-expanded')) === 'false') await custom.click()
   await dialog.getByRole('checkbox', { name: '自主工程', exact: true }).check()
   await button('识别工程', dialog).focus()
   await currentPage().keyboard.press('Enter')

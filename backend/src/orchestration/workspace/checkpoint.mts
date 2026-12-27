@@ -120,7 +120,7 @@ async function inspect(ctx: Awaited<ReturnType<typeof context>>, options: Checkp
     }
     await publish(base, next, signal)
     published = true
-    return { ...result, workspace: handle(next) }
+    return { ...result, workspace: handle(next), receipt: required(receipt, '工作区快照') }
   } finally {
     // Only this call owns the newly minted snapshot until publication.
     if (receipt && !published)
@@ -140,7 +140,9 @@ export async function reviewMember(options: CheckpointOptions) {
 }
 
 export async function saveCheckpoint(options: CheckpointOptions) {
-  return inspect(await context(options), options, true)
+  const saved = await inspect(await context(options), options, true)
+  if (!('receipt' in saved)) fail('JOURNAL_CORRUPT', '检查点缺少存储回执。')
+  return saved
 }
 
 // A directory target is a task-bound invocation, never a renderer path. While

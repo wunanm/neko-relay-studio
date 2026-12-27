@@ -6,7 +6,7 @@ import { scanManifest } from './manifest.mts'
 import { handle, stageRecord } from './journal.mts'
 import { checkName, contains, fail, issuedDirectory, localDirectory, policyVersion } from './policy.mts'
 
-function relativeName(name: string) {
+export function relativeName(name: string) {
   for (const part of name.split('/')) {
     if (!part || /^\.git$/i.test(part)) fail('INVALID_NAME', '无效基线路径。')
     checkName(part)
@@ -30,13 +30,20 @@ export async function checkRoots(project: string, store: string, workspaces: str
   if (roots.some((a, i) => roots.some((b, j) => i !== j && contains(a, b))))
     fail('WORKSPACE_OVERLAP', '原项目、基线存储和成员目录必须互相独立。')
   // A Git-less fallback must not discover a parent repository.
+  const ancestors: string[] = []
   for (let dir = roots[2]; ; dir = path.dirname(dir)) {
-    const metadata = await lstat(path.join(dir, '.git')).catch((error) => {
-      if (error.code !== 'ENOENT') throw error
-    })
-    if (metadata) fail('WORKSPACE_IN_REPO', '成员目录不能嵌套在其他仓库内。')
+    ancestors.push(path.join(dir, '.git'))
     if (dir === path.dirname(dir)) break
   }
+  for (let i = 0; i < ancestors.length; i += 16)
+    await Promise.all(
+      ancestors.slice(i, i + 16).map(async (file) => {
+        const metadata = await lstat(file).catch((error) => {
+          if (error.code !== 'ENOENT') throw error
+        })
+        if (metadata) fail('WORKSPACE_IN_REPO', '成员目录不能嵌套在其他仓库内。')
+      })
+    )
   return roots
 }
 

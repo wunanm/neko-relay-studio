@@ -12,6 +12,10 @@ import { createCatTeam } from './catAgents.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
 import { authorizeNative, runNativeStep, verifyNativeProject } from './native.mts'
 import { stepFixture, taskFixture } from './sparseFixture.mts'
+import { hostTools } from './hostTools.mts'
+import { privateGit } from './workspace/gitSandbox.mts'
+import { readRecord } from './workspace/journal.mts'
+import { canUseNativePool } from './workspace/nativePool.mts'
 
 async function setup(t: import('node:test').TestContext) {
   const project = await mkdtemp(path.join(tmpdir(), 'neko-native-'))
@@ -26,6 +30,14 @@ async function setup(t: import('node:test').TestContext) {
 
 test('native / desktop consent → execution → live events → failed test → same session repair → manual delivery', async (t) => {
   const project = await setup(t)
+  const git = canUseNativePool && hostTools(project).find('git')
+  if (git) {
+    await privateGit(git)(project, ['init', '--quiet', '--template=', '--initial-branch=main'])
+    await Promise.all(
+      Array.from({ length: 256 }, (_, i) => writeFile(path.join(project, `data-${i}.txt`), `record ${i}`))
+    )
+    await writeFile(path.join(project, '.env'), 'outside the grant')
+  }
   const calls: { cwd: unknown; thread: string; prompt: string }[] = []
   const started = Promise.withResolvers(),
     release = Promise.withResolvers()
@@ -125,6 +137,15 @@ test('native / desktop consent → execution → live events → failed test →
       ),
     ])
     const live = (await request(route)).task.orchestration
+    if (git) {
+      const first = String(calls[0].cwd)
+      const entry = await readRecord(path.resolve(first, '../../base'), path.basename(first), 0)
+      if (process.platform === 'win32') assert.equal(entry.prepared, true)
+      assert.equal(entry.taskId, task.id)
+      assert.equal(entry.memberId, 'author')
+      assert.equal(await readFile(path.join(first, 'data-255.txt'), 'utf8'), 'record 255')
+      await assert.rejects(readFile(path.join(first, '.env')), { code: 'ENOENT' })
+    }
     assert.equal(
       live.invocations.at(-1).activity?.at(-1).kind,
       'read',

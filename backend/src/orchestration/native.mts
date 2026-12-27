@@ -3,6 +3,7 @@ import type { AccountBinding, NativeRequest } from './drivers/runtime.mts'
 type NativeSession = NonNullable<RecordedCall['native']>
 type NativeStep = {
   home: string
+  preparation?: ReturnType<typeof import('./nativePreparation.mts').startNativePreparation>
   task: JobRecord
   node: StepSpec
   call: Pick<RecordedCall, 'id' | 'agentId' | 'modelId'>
@@ -69,7 +70,7 @@ import { preparePython } from './pythonEnv.mts'
 import { byteLimit, singleFileLimit } from './reviewBatches.mts'
 import { skillHints } from './skillHints.mts'
 import { assemblyContext, resumeAssembly } from './staticContext.mts'
-import { baselineManifest, captureBaseline, loadBaseline } from './workspace/baseline.mts'
+import { baselineBytes, baselineManifest, captureBaseline, loadBaseline } from './workspace/baseline.mts'
 import {
   collectChanges,
   listMemberWorkspaces,
@@ -389,6 +390,7 @@ export type NativeStepResult = {
 // turn into a second provider call. A changed account cannot inherit another session.
 export async function runNativeStep({
   home,
+  preparation,
   task,
   node,
   call,
@@ -458,7 +460,9 @@ export async function runNativeStep({
       return w
     }
     async function prepareNewWorkspace() {
-      w = await createMemberWorkspace({ ...ctx, receipt, taskId: task.id, memberId: call.agentId })
+      const options = { ...ctx, receipt, taskId: task.id, memberId: call.agentId }
+      w = (await preparation?.claim(options)) ?? (await createMemberWorkspace(options))
+      request.signal.throwIfAborted()
       const seed = { ...inputs }
       const restored = restoreOwner(state, node)
       function seedPreviousOutputs() {
@@ -763,6 +767,10 @@ export async function runNativeStep({
     }
     async function collectNativeResult() {
       const base = await loadBaseline(ctx.store, receipt, { signal: ctx.signal })
+      // The checkpoint may be packed even when an earlier revision was
+      // loose. Keep the exact receipt returned by this save, not the latest
+      // revision or the mutable worker directory.
+      const checkpoint = await baselineManifest(ctx.store, saved.receipt, { signal: ctx.signal })
       const files: NativeFiles = Object.create(null)
       let bytes = 0
       async function readCheckedFile(entry: { size: number; sha256: string } | null, name: string) {
@@ -775,9 +783,7 @@ export async function runNativeStep({
           bytes > byteLimit(state.planning?.batchReview)
         )
           fail('INVALID_SOURCE', '缺少交付文件或文件过大。')
-        const data = await readFile(
-          path.join(ctx.store, required(session.checkpointId, 'checkpoint'), 'objects', entry.sha256)
-        )
+        const data = await baselineBytes(ctx.store, checkpoint, name, ctx.signal)
         if (sha256(data) !== entry.sha256 || data.includes(0) || !Buffer.from(data.toString()).equals(data))
           fail('INVALID_SOURCE', '交付内容不是有效文本。')
         files[name] = data.toString()

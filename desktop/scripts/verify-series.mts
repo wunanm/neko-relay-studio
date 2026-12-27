@@ -1,4 +1,5 @@
 import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
+import { baselineBytes } from '../../backend/src/orchestration/workspace/baseline.mts'
 // Read-only delivery audit. Run against the checkout or an installed app.
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, writeFile, mkdir, lstat } from 'node:fs/promises'
@@ -142,12 +143,13 @@ for (const run of log) {
     )
     const saved = path.join(dir, 'native/base', call.native.checkpointId)
     const manifest = await json(path.join(saved, 'manifest.json'))
+    assert.equal(manifest.id, call.native.checkpointId)
     for (const f of n.writeScope) {
       const v = s.outputs[n.id].files[f]
       if (v === null) assert(!Object.hasOwn(manifest.files, f))
       else {
         assert.equal(manifest.files[f].sha256, sha(v))
-        assert.equal(sha(await readFile(path.join(saved, 'objects', sha(v)))), sha(v))
+        assert.equal(sha(await baselineBytes(path.dirname(saved), manifest, f)), sha(v))
       }
     }
   }

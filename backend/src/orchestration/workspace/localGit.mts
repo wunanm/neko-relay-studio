@@ -35,10 +35,10 @@ async function copyVerified(
     (output.dev === input.dev && output.ino === input.ino)
   )
     corrupt()
-  if (retain && output.size <= 16 * 1024 * 1024) {
+  if ((retain && output.size <= 16 * 1024 * 1024) || output.size <= 1024 * 1024) {
     const data = await readFile(dest, { signal })
     if (sha256(data) !== expected) corrupt()
-    return data
+    return retain ? data : undefined
   }
   const digest = createHash('sha256')
   for await (const chunk of createReadStream(dest, { signal })) digest.update(chunk)
@@ -87,9 +87,12 @@ async function materializeShadowWorkspace(
     corrupt()
   const git = path.join(root, '.git')
   await mkdir(git, { mode: 0o700 })
-  await mkdir(path.join(git, 'refs', 'heads'), { recursive: true })
   const pack = path.join(git, 'objects', 'pack', `pack-${pool.pack}`)
-  await mkdir(path.dirname(pack), { recursive: true })
+  const created = await Promise.allSettled([
+    mkdir(path.join(git, 'refs', 'heads'), { recursive: true }),
+    mkdir(path.dirname(pack), { recursive: true }),
+  ])
+  for (const r of created) if (r.status === 'rejected') throw r.reason
   const native = canUseNativePool && pool.storage === 'compact-v1'
   const direct = Boolean((process.platform === 'win32' || native) && pool.blobs)
   // Wait for every producer to finish even on error. Otherwise a late write
