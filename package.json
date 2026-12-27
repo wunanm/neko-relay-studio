@@ -6,6 +6,7 @@
   ],
   "scripts": {
     "clean": "node scripts/clean-workspace.mts",
+    "build:workspace": "node scripts/build-pool.mts",
     "build:node": "node scripts/build-node.mts",
     "verify": "npm --prefix frontend run verify",
     "test": "npm --prefix backend test"

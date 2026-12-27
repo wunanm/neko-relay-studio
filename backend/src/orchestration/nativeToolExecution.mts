@@ -31,7 +31,8 @@ import { readFile, writeFile, mkdir, unlink, copyFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { validateWorkspaceFile } from '../handoffBuilder.mts'
-import { scanManifest, sha256 } from './workspace/manifest.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { scanWorkspace } from './workspace/nativePool.mts'
 import { exclusion, checkName } from './workspace/policy.mts'
 import { buildModules } from './moduleBuild.mts'
 import { fishTools, integer, kind, requireValid } from './drivers/bailian/tools.mts'
@@ -75,7 +76,7 @@ export async function executeNativeTool(
     return compileInputs(root, policy, buildInputs, operations, assigned, signal)
   }
   if (name === 'list_files') {
-    const m = await scanManifest(root, { ...policy, signal })
+    const m = await scanWorkspace(root, { ...policy, signal })
     return Object.entries<{ size: number }>(m.files)
       .filter(([p]) => p.startsWith(a.prefix ?? ''))
       .slice(0, 100)

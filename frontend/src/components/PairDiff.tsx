@@ -1,7 +1,7 @@
-import { useCallback } from 'react'
+import { type ReactNode, useCallback } from 'react'
 import { useLayoutOnChange } from '../useOnChange'
 import { scrollByKey, useScrollRegion } from '../services/scrollRegion'
-import { ensureValue, focusOnOpen, keyedRows } from '../viewValues'
+import { focusOnOpen, keyedRows } from '../viewValues'
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { ChevronUp, ChevronDown, Trash2, CornerDownLeft } from 'lucide-react'
 import { difference, pairLines, type Pair } from '../services/pairLines'
@@ -52,6 +52,7 @@ function Code({ text, peer, code }: { text: string; peer?: string; code: boolean
 
 export function PairDiff({
   file,
+  unified,
   displayPath,
   comments,
   remove,
@@ -61,6 +62,7 @@ export function PairDiff({
   onInspect,
 }: {
   file: DiffFile
+  unified: ReactNode
   displayPath?: string
   comments: InlineComment[]
   remove: (id: string) => void
@@ -69,12 +71,26 @@ export function PairDiff({
   newTitle: string
   onInspect: () => void
 }) {
-  const { rows, changes } = useMemo(() => pairLines(file), [file])
+  // Keep page and unsent notes scoped to the keyed revision when the pane collapses.
+  // Only the visible layout builds its row tree.
+  const paired = unified == null
+  const { rows, changes } = useMemo(
+    () => (paired ? pairLines(file) : { rows: [], changes: [] }),
+    [file, paired]
+  )
   const [index, setIndex] = useState(0)
   const [destination, setDestination] = useState<number>()
   const [draft, edit] = useState<Mark>()
   const [text, setText] = useState('')
   const pane = useRef<HTMLElement>(null)
+  const origin = useRef<HTMLButtonElement>(null)
+  function closeNote() {
+    edit(undefined)
+    setText('')
+    const trigger = origin.current
+    if (trigger?.isConnected) trigger.focus()
+    else pane.current?.focus()
+  }
   useScrollRegion(pane)
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const page = Math.max(0, Math.min(index, pages - 1))
@@ -97,14 +113,16 @@ export function PairDiff({
     go(changes[i] ?? (dir === 1 ? changes[0] : changes[changes.length - 1]))
   }
   useLayoutOnChange(
-    [page],
+    [page, paired],
     useCallback(() => {
-      const area = ensureValue(pane.current, 'pane.current')
+      const area = pane.current
+      if (!area) return
       area.scrollTop = 0
       if (destination != null)
         area.querySelector(`[data-row="${destination}"]`)?.scrollIntoView({ block: 'center' })
     }, [destination])
   )
+  if (!paired) return unified
   function cell(row: Pair, side: Side) {
     const line = row[side]
     const n = side === 'old' ? line?.oldLine : line?.newLine
@@ -117,7 +135,12 @@ export function PairDiff({
         <button
           type="button"
           aria-label={`${labels[side]}第 ${n} 行批注`}
-          onClick={() => {
+          ref={draft?.side === side && draft.line === n ? origin : undefined}
+          onClick={(e) => {
+            if (e.currentTarget === origin.current) {
+              pane.current?.parentElement?.querySelector('input')?.focus()
+              return
+            }
             onInspect()
             edit({ path: file.path, line: n, content: line.content, side })
             setText('')
@@ -218,7 +241,7 @@ export function PairDiff({
             e.preventDefault()
             if (text.trim()) {
               save(draft, text.trim())
-              edit(undefined)
+              closeNote()
             }
           }}
         >
@@ -228,17 +251,18 @@ export function PairDiff({
           <input
             key={draft.side + draft.line}
             ref={focusOnOpen}
+            aria-label={`${labels[draft.side]}第 ${draft.line} 行批注内容`}
             placeholder="写下行级批注"
             value={text}
             onKeyDown={(e) => {
-              if (!e.nativeEvent.isComposing && e.key === 'Escape') edit(undefined)
+              if (!e.nativeEvent.isComposing && e.key === 'Escape') closeNote()
             }}
             onChange={(e) => setText(e.target.value)}
           />
           <button type="submit" disabled={!text.trim()}>
             保存 <CornerDownLeft size={13} />
           </button>
-          <button type="button" onClick={() => edit(undefined)}>
+          <button type="button" onClick={closeNote}>
             取消
           </button>
         </form>

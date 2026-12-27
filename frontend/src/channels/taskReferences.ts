@@ -1,11 +1,13 @@
-import type { Attachment } from './composer'
+import { projectQuote, type Attachment } from './composer.ts'
 
 export type TaskCandidate = string | { text: string; kind: 'project' | 'roundtable' }
-export type TaskRelated = string | { kind: 'attachment'; text: string }
+export type TaskRelated = string | { kind: 'attachment' | 'source'; text: string }
 
 export function textAttachments(files: Attachment[]): TaskRelated[] {
-  return files.flatMap((file) =>
-    file.text ? [{ kind: 'attachment', text: `${file.name}\n${file.text}` }] : []
+  return files.flatMap<TaskRelated>((file) =>
+    file.text
+      ? [{ kind: file[projectQuote] ? 'source' : 'attachment', text: `${file.name}\n${file.text}` }]
+      : []
   )
 }
 
@@ -14,7 +16,10 @@ export function textAttachments(files: Attachment[]): TaskRelated[] {
 export function taskReferences(candidate?: TaskCandidate, related: TaskRelated[] = []) {
   const excerpt = typeof candidate === 'object' ? candidate.text : candidate
   const references = related.map((part) => {
-    if (typeof part !== 'string') return { text: part.text, label: '本轮文本附件', selected: true }
+    if (typeof part !== 'string') {
+      const selected = part.kind === 'attachment'
+      return { text: part.text, label: selected ? '本轮文本附件' : '项目源码引用', selected }
+    }
     let label = '引用或话题内容'
     if (typeof candidate === 'object' && candidate.kind === 'project' && part.startsWith('定位文件\n'))
       label = '定位文件清单'

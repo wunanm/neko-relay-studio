@@ -147,7 +147,9 @@ export function transition(
       approvedBy: context.actor,
       decidedAt: context.now,
       requestedAt: state.requestedAt,
-      note: event.note,
+      // The first desktop response and a persisted idempotent replay must
+      // expose exactly the same optional fields.
+      ...(event.note !== undefined && { note: event.note }),
     }
     const approvals = [...state.approvals, record]
     function resolvePlanNextCancelled() {

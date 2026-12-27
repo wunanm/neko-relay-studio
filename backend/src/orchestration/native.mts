@@ -76,7 +76,8 @@ import {
   resumeMemberWorkspace,
   saveCheckpoint,
 } from './workspace/checkpoint.mts'
-import { scanManifest, sha256 } from './workspace/manifest.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { scanWorkspace } from './workspace/nativePool.mts'
 import { createMemberWorkspace, workspacePolicy } from './workspace/materialize.mts'
 import { contains, fail, localDirectory } from './workspace/policy.mts'
 
@@ -105,7 +106,7 @@ export async function authorizeNative(
   await mkdir(workspaces, { recursive: true, mode: 0o700 })
   const previous = task.orchestration.project.nativeBase
   const unchanged =
-    previous && (await scanManifest(project, fileOptions)).baselineHash === previous.baselineHash
+    previous && (await scanWorkspace(project, fileOptions)).baselineHash === previous.baselineHash
   const receipt = unchanged
     ? previous
     : required(await captureBaseline(project, store, fileOptions), 'baseline')
@@ -141,7 +142,7 @@ export async function verifyNativeProject(
     return
   }
   const base = await loadBaseline(store, receipt)
-  const current = await scanManifest(project, workspacePolicy(base, project))
+  const current = await scanWorkspace(project, workspacePolicy(base, project))
   if (current.baselineHash !== base.baselineHash) fail('WORKSPACE_CHANGED', '原项目有外部改动，请重新核对。')
 }
 

@@ -1,7 +1,8 @@
 // Process-local only. The checkout may be a junction on a nearly full system disk.
 import { mkdirSync, realpathSync } from 'node:fs'
 import path from 'node:path'
-const project = realpathSync(path.resolve(import.meta.dirname, '../..'))
+const source = realpathSync(path.resolve(import.meta.dirname, '../..'))
+const project = path.basename(source) === '.dist-node' ? path.dirname(source) : source
 // Installed native workspaces must never be nested inside a Git checkout.
 // Lightweight module tests can opt into a sandbox-writable in-tree scratch.
 export const verificationRoot = path.join(

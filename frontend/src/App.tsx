@@ -1,6 +1,7 @@
 import { RecycleDialog } from './channels/RecycleBin'
 import { ErrorBoundary } from './components/ErrorBoundary'
 
+import { ArrowLeft } from 'lucide-react'
 import React from 'react'
 import './choices.css'
 import './WorkspaceFlow.css'
@@ -53,6 +54,7 @@ export const App: React.FC = () => {
     openCreatedTask,
     revealTask,
   } = workspace
+  const returnLabel = activeText ? '回到会话' : '返回消息'
   const renderDesktopTitlebar = () => (
     <div className="desktop-titlebar">
       <div className="desktop-titlebar-brand">
@@ -62,6 +64,8 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={activeText ? 'desktop-tag crew-tab' : 'desktop-tag'}
+            aria-label={returnLabel}
+            title={returnLabel}
             style={
               {
                 WebkitAppRegion: 'no-drag',
@@ -76,7 +80,8 @@ export const App: React.FC = () => {
               setInbox(true)
             }}
           >
-            {activeText ? '回到会话' : '返回消息'}
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>{returnLabel}</span>
           </button>
         )}
         <span className="crumb">{inbox ? '消息' : selected && project(selected.workspacePath)}</span>

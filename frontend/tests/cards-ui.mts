@@ -230,6 +230,31 @@ async function main() {
     await wait('document.querySelector("main")?.dataset.ready==="true"')
     await draw(legacy('选择方案'), false, scope)
     await wait('document.querySelector("input:checked")')
+    const checkReset = async (sampleText: string, key: string) => {
+      await draw(sampleText, false, key)
+      await wait('document.querySelector(".neko-interactive [role=status]")')
+      assert.equal(await js('document.querySelector("input:checked")'), null)
+      assert.equal(await js('document.querySelector("button").disabled'), true)
+    }
+    const draftsBefore = await js('drafts.length')
+    await checkReset(legacy('选择方案', ['共享', '本机']), scope)
+    await checkReset(sample('multi', '选择方案', ['本机', '共享']), scope)
+    await draw(legacy('选择方案'), false, scope)
+    await wait('document.querySelector("input:checked")')
+    assert.equal(await js('document.querySelector("input:checked").closest("label").textContent'), '本机')
+    const legacyScope = `${scope}:legacy`
+    await js(
+      `window.historyFixture.saveRecord(${JSON.stringify(`neko:card:${legacyScope}:0`)},{title:'选择方案', values:[0]})`
+    )
+    await checkReset(legacy('选择方案'), legacyScope)
+    await press('input[type=radio]', 'Space')
+    await wait('!document.querySelector(".neko-interactive [role=status]")')
+    assert.equal(await js('drafts.length'), draftsBefore)
+    const restored = await js(
+      `window.historyFixture.loadRecord(${JSON.stringify(`neko:card:${legacyScope}:0`)})`
+    )
+    assert.match(restored.stamp, /^[a-f0-9]{64}$/)
+    assert.deepEqual(Object.keys(restored).sort(), ['stamp', 'values'])
     await draw(legacy('选择方案'), false, `${scope}:other`)
     assert.equal(await js('document.querySelector("input:checked")'), null)
     await draw(card(1), false, `${scope}:form`)

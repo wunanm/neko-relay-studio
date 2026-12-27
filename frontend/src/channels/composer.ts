@@ -5,7 +5,9 @@ export function groupHistoryAllowed(draft: Draft, direct: boolean, thread: strin
   return !hasMaterials && !direct && !thread && !draft.taskId && !draft.resolveRound && !draft.handoff
 }
 
-export type Attachment = { name: string; image?: string; text?: string }
+// Preserve the source across local attachment copies without adding it to JSON requests.
+export const projectQuote = Symbol('projectQuote')
+export type Attachment = { name: string; image?: string; text?: string; [projectQuote]?: true }
 
 export async function readAttachment(file: File): Promise<Attachment> {
   const name = file.name

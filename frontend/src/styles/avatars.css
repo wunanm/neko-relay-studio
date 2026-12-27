@@ -133,6 +133,14 @@
 .pane-tabs button:not(.is-active) {
   color: #a399b4;
 }
+@media (forced-colors: active) {
+  .pane-tabs button[aria-pressed="true"],
+  .diff-pane .ct-filters button[aria-pressed="true"],
+  .diff-pane .diff-file-item[aria-current="true"] .diff-file-name {
+    text-decoration: underline 2px;
+    text-underline-offset: 3px;
+  }
+}
 .neko-pl-headline {
   text-wrap: balance;
   line-height: 1.4;
@@ -371,8 +379,7 @@
   accent-color: var(--mint);
 }
 .orca-modal-backdrop {
-  background: #09070f99;
-  backdrop-filter: blur(5px);
+  background: var(--bg-0);
 }
 .orca-modal {
   max-width: 810px;
@@ -384,10 +391,31 @@
 .orca-modal-foot {
   position: sticky;
   z-index: 3;
-  backdrop-filter: blur(22px);
-  background: #15111bea;
+  background: var(--bg-1);
   margin-inline: -24px;
   padding: 14px 24px;
+}
+@supports (backdrop-filter: blur(1px)) {
+  .orca-modal-backdrop {
+    background: #09070f99;
+    backdrop-filter: blur(5px);
+  }
+  .orca-modal-head,
+  .orca-modal-foot {
+    background: #15111bea;
+    backdrop-filter: blur(22px);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .orca-modal-backdrop {
+    background: var(--bg-0);
+    backdrop-filter: none;
+  }
+  .orca-modal-head,
+  .orca-modal-foot {
+    background: var(--bg-1);
+    backdrop-filter: none;
+  }
 }
 .orca-modal-head {
   top: 0;

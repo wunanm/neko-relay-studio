@@ -10,7 +10,7 @@ type SW = {
     ) => void)
 }
 const worker = self as unknown as SW
-const version = 'neko-shell-v6-react'
+const version = 'neko-shell-v7-contrast'
 const shell = [
   '/',
   '/phone.css',

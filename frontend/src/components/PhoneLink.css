@@ -1,17 +1,21 @@
 .desktop-titlebar-brand {
   min-width: 0;
+  margin-right: 5px;
   white-space: nowrap;
 }
-@media (max-width: 520px) {
-  .desktop-titlebar-brand .desktop-tag,
-  .desktop-titlebar-brand .crumb {
-    display: none;
-  }
+.desktop-titlebar-brand .desktop-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 25px;
 }
-@media (max-width: 380px) {
-  .desktop-titlebar-brand span {
-    display: none;
-  }
+.ph-trigger,
+.mt-launch {
+  min-height: 25px;
+}
+.desktop-tag svg {
+  display: none;
 }
 .desktop-titlebar-brand .crumb {
   overflow: hidden;
@@ -92,30 +96,6 @@
 .ph-disconnect:focus-visible {
   background: #215642;
   border-color: #72e9ad;
-}
-@media (max-width: 610px) {
-  .desktop-titlebar:has(.ph-disconnect) .ph-trigger span {
-    display: none;
-  }
-}
-@media (max-width: 470px) {
-  .ph-disconnect span {
-    display: none;
-  }
-}
-@media (max-width: 435px) {
-  .desktop-titlebar:has(.ph-disconnect) .mt-launch {
-    font-size: 0;
-    gap: 0;
-    padding-inline: 5px;
-  }
-  .ph-trigger:has(+ .ph-disconnect) {
-    padding-inline: 6px;
-  }
-  .ph-disconnect {
-    margin-left: 4px;
-    padding-inline: 9px;
-  }
 }
 .ph-link .ph-remember {
   border-top: 1px solid var(--line);
@@ -198,7 +178,7 @@
   min-inline-size: 0;
   border: 0;
 }
-.ph-scope .ph-row span,
+:where(.ph-scope) .ph-row span,
 .ph-list span {
   color: var(--fg-1);
   font-size: 12px;
@@ -330,5 +310,56 @@
   }
   .ph-link .ph-code {
     justify-content: center;
+  }
+}
+/* Leave the native caption buttons and the route back to chat usable at high zoom. */
+@media (max-width: 720px) {
+  .ph-trigger:where(:has(+ .ph-disconnect)) span {
+    display: none;
+  }
+}
+@media (max-width: 660px) {
+  .desktop-titlebar:has(.ph-disconnect) .mt-launch {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 560px) {
+  .desktop-titlebar-brand .crumb,
+  .ph-disconnect span {
+    display: none;
+  }
+  .desktop-titlebar .mt-launch {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 460px) {
+  .desktop-titlebar-brand > span,
+  .ph-trigger span,
+  .desktop-titlebar:has(.ph-disconnect) .desktop-tag span {
+    display: none;
+  }
+  .ph-trigger {
+    padding-inline: 6px;
+  }
+  .ph-disconnect {
+    margin-left: 4px;
+    padding-inline: 9px;
+  }
+  .desktop-titlebar:has(.ph-disconnect) .desktop-tag {
+    width: 27px;
+    padding: 0;
+  }
+  .desktop-titlebar:has(.ph-disconnect) .desktop-tag svg {
+    display: block;
+  }
+}
+@media (max-width: 380px) {
+  .desktop-titlebar:has(.ph-disconnect) .desktop-titlebar-brand:has(.desktop-tag) .tiny-gem,
+  .ph-disconnect::before {
+    display: none;
   }
 }

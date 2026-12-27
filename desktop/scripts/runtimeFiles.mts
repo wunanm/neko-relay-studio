@@ -1,3 +1,10 @@
+import {
+  nativeFiles,
+  nativeFolder,
+  nativeSupported,
+  verifyPoolBuild,
+} from '../../backend/src/orchestration/workspace/nativeBinding.mts'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { readdir, lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -10,6 +17,7 @@ const { build, transform }: typeof import('../../frontend/node_modules/esbuild/l
 // for import.meta.url, native libraries and worker processes.
 export function runtimePath(root: string, file: string) {
   const compiled =
+    nativeFiles.some((name) => file === `${nativeFolder}/${name}`) ||
     /^(?:packages\/protocol\/index\.mjs|desktop\/(?:scripts\/)?[\w.-]+\.[mc]js|backend\/src\/(?:[\w-]+\/)*[\w.-]+\.mjs)$/.test(
       file
     )
@@ -47,10 +55,16 @@ export async function runtimeFiles(root: string) {
       throw Error(`请确认新增的桌面运行依赖 ${file}`)
     }
   }
+  const nativeDir = path.join(root, '.dist-node', nativeFolder)
+  if (nativeSupported && nativeFiles.some((name) => existsSync(path.join(nativeDir, name)))) {
+    verifyPoolBuild(nativeDir, path.join(root, nativeFolder, 'nativePool.cc'))
+    files.push(...nativeFiles.map((name) => `${nativeFolder}/${name}`))
+  }
   // These are loaded as data, not imported by JavaScript.
   files.push(
     'backend/AGENTS.md',
     'docs/OSS-NOTICES.txt',
+    'backend/src/orchestration/workspace/ZLIB-LICENSE.txt',
     'backend/src/bailian.yml',
     'backend/src/extract35.py',
     ...['tokenizer.json', 'tokenizer_config.json', 'LICENSE', 'ONNXRUNTIME-LICENSE', 'README.md'].map(

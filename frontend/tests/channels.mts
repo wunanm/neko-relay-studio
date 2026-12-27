@@ -201,9 +201,18 @@ async function exercise() {
   writeFileSync(path.join(groupRoot, 'other.txt'), 'second')
   writeFileSync(
     preload,
-    "require('electron').contextBridge.exposeInMainWorld('desktopAPI',{isDesktop:true,pickDirectory:async()=>" +
-      JSON.stringify(groupRoot) +
-      '})'
+    `let connected = true
+require('electron').contextBridge.exposeInMainWorld('desktopAPI', {
+  isDesktop: true,
+  phone: async ({ action }) => {
+    if (action === 'stop') connected = false
+    return connected
+      ? { cooldown: 0, url: 'https://phone.invalid', devices: [{ rights: { chat: true } }] }
+      : { cooldown: 0 }
+  },
+  maintenance: async () => ({ mode: 'test', version: '1.0.0', candidate: '12.34.56', backups: [] }),
+  pickDirectory: async () => ${JSON.stringify(groupRoot)}
+})`
   )
   const win = new BrowserWindow({
     show: false,
@@ -597,7 +606,61 @@ async function exercise() {
     )
     assert.equal(await js("!!q('.n-workspace-channel .n-compose textarea')"), true)
     await js("fill('.n-workspace-channel .n-compose textarea','工作台和会话共用的草稿')")
-    await choose('.crew-tab', '回到会话')
+    // The titlebar must keep a route back even with a connected phone and a pending update.
+    await until("!!q('.ph-disconnect')&&!!q('.mt-launch.ready')")
+    for (const connected of [true, false]) {
+      if (!connected) {
+        win.setContentSize(320, 790)
+        await until('innerWidth===320')
+        const point = await js(`(() => {
+          const r=q('.ph-disconnect').getBoundingClientRect()
+          return {x:Math.floor(r.left+r.width/2),y:Math.floor(r.top+r.height/2)}
+        })()`)
+        for (const type of ['mouseDown', 'mouseUp'] as const)
+          wc.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 })
+        await until("!q('.ph-disconnect')")
+      }
+      for (const width of [320, 380, 381, 390, 460, 461, 480, 560, 561, 660, 661, 720, 721, 960]) {
+        win.setContentSize(width, 790)
+        await until(`innerWidth===${width}`)
+        assert.equal(await js("all('.desktop-titlebar button').length"), connected ? 4 : 3)
+        const faults = await js(`(() => {
+          const bar=q('.desktop-titlebar')
+          const limit=bar.getBoundingClientRect().right-parseFloat(getComputedStyle(bar).paddingRight)
+          let edge=0
+          return all('.desktop-titlebar button').filter(btn=>{
+            const r=btn.getBoundingClientRect()
+            const overlap=r.left<edge
+            edge=r.right
+            return overlap||r.right>limit+1||r.width<24||r.height<24||
+              ![.12,.5,.88].every(x=>btn.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height/2)))
+          }).map(btn=>btn.className)
+        })()`)
+        assert.deepEqual(faults, [], `titlebar width ${width}, connected ${connected}, covered ${faults}`)
+      }
+    }
+    win.setContentSize(390, 790)
+    await until('innerWidth===390')
+    await js("q('.crew-tab').focus()")
+    assert.equal(await js("document.activeElement.getAttribute('aria-label')"), '回到会话')
+    wc.debugger.attach('1.3')
+    try {
+      for (const type of ['keyDown', 'keyUp']) {
+        await wc.debugger.sendCommand('Input.dispatchKeyEvent', {
+          type,
+          code: 'Enter',
+          key: 'Enter',
+          windowsVirtualKeyCode: 13,
+          text: type === 'keyDown' ? '\r' : '',
+        })
+      }
+    } finally {
+      wc.debugger.detach()
+    }
+    await until("!!q('.n-app .n-compose textarea')")
+    log('PASS titlebar hit targets, disconnect and keyboard return with draft')
+    win.setContentSize(1360, 860)
+    await until('innerWidth===1360')
     await until("q('.n-app .n-compose textarea')?.value==='工作台和会话共用的草稿'")
     await js("fill('.n-compose textarea','')")
     log('PASS task consultation reuses linked channel, history and unsent draft without a model call')
@@ -936,7 +999,11 @@ async function exercise() {
       "all('article.n-own').find(x=>x.innerText.includes('请核对文件')).querySelector('.n-links button:last-of-type').click()"
     )
     await until("q('.ns-transfer')?.textContent.includes('demo.ts')")
-    assert.equal(await js("q('.ns-transfer input').checked"), false)
+    assert.equal(await js("q('.ns-transfer input').checked"), true)
+    assert.match(await js("q('.ns-transfer label').textContent"), /本轮文本附件/)
+    assert.match(await js("q('.ns-transfer-preview p').textContent"), /report=71/)
+    await click('.ns-transfer input')
+    await until("!q('.ns-transfer-preview p').textContent.includes('report=71')")
     await click('.ns-transfer input')
     await until("q('.ns-transfer-preview p').textContent.includes('report=71')")
     await start()
@@ -1030,7 +1097,13 @@ async function exercise() {
     await choose('.n-modes button', '执行')
     await until("q('.ns-transfer')?.textContent.includes('demo.ts')")
     assert.equal(await js("q('.ns-transfer input').checked"), false)
+    assert.match(await js("q('.ns-transfer label').textContent"), /项目源码引用/)
     assert.equal(await js("q('.ns-transfer-preview p').textContent.includes('sample')"), false)
+    await click('.ns-transfer input')
+    await until("q('.ns-transfer-preview p').textContent.includes('sample')")
+    await click('.ns-transfer input')
+    await until("!q('.ns-transfer-preview p').textContent.includes('sample')")
+    log('PASS upload and project citation from identically named files use distinct defaults and previews')
     await start()
     await until("!!q('.n-job')&&!!q('.n-compose textarea')")
     await click('.n-index-row:has([aria-current=true]) .n-pin')

@@ -16,7 +16,8 @@ import { lstat, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { captureBaseline, loadBaseline } from './baseline.mts'
 import { handle, journalIds, publish, readRecord, stale } from './journal.mts'
-import { diffManifest, scanManifest } from './manifest.mts'
+import { diffManifest } from './manifest.mts'
+import { scanWorkspace } from './nativePool.mts'
 import { checkRoots, materialize, workspacePolicy } from './materialize.mts'
 import { fail, localDirectory } from './policy.mts'
 
@@ -93,6 +94,9 @@ async function inspect(ctx: Awaited<ReturnType<typeof context>>, options: Checkp
     ? await captureBaseline(workspace.root, base, {
         ...policy,
         parentId: previous.id,
+        // Derive the format from the host journal and original receipt only.
+        // The new pack is rebuilt from permitted bytes, never the member's Git.
+        compactCheckpoint: record.mode === 'local-git' && original.gitPool?.storage === 'compact-v1',
         signal,
         onProgress,
       })
@@ -101,7 +105,7 @@ async function inspect(ctx: Awaited<ReturnType<typeof context>>, options: Checkp
   try {
     const current = save
       ? await loadBaseline(base, required(receipt, '工作区快照'), { signal })
-      : await scanManifest(workspace.root, { ...policy, signal })
+      : await scanWorkspace(workspace.root, { ...policy, signal })
     const changes = diffManifest(original, current)
     const sinceCheckpoint = diffManifest(previous, current)
     if (!(await exists(ctx))) fail('WORKSPACE_MISSING', '成员目录在扫描期间消失。')

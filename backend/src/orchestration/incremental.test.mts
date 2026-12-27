@@ -106,7 +106,7 @@ test('增量交付 / 预览和桌面确认分别绑定磁盘、最终内容及�
   assert.equal(accepted.task.orchestration.documents[file], expected)
   assert.equal(accepted.task.orchestration.project.writebackSource?.[file], left)
   assert.equal(accepted.task.orchestration.invocations.length, ready.orchestration.invocations.length)
-  assert.equal(hash(await approve(review)), hash(accepted))
+  assert.deepEqual(await approve(review), accepted)
   assert.equal(await readFile(dest, 'utf8'), expected)
 })
 

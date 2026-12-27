@@ -54,6 +54,7 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
       <div className="pane-tabs">
         <button
           type="button"
+          aria-pressed={active === 'relay'}
           className={active === 'relay' ? 'is-active' : ''}
           onClick={() => onSelect('relay')}
         >
@@ -64,6 +65,7 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
         </button>
         <button
           type="button"
+          aria-pressed={active === 'chat'}
           className={active === 'chat' ? 'is-active' : ''}
           onClick={() => onSelect('chat')}
         >
@@ -71,6 +73,7 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
         </button>
         <button
           type="button"
+          aria-pressed={active === 'diff'}
           className={active === 'diff' ? 'is-active' : ''}
           onClick={() => onSelect('diff')}
         >
@@ -79,6 +82,7 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
         </button>
         <button
           type="button"
+          aria-pressed={active === 'terminal'}
           className={active === 'terminal' ? 'is-active' : ''}
           onClick={() => onSelect('terminal')}
         >
@@ -86,6 +90,7 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
         </button>
         <button
           type="button"
+          aria-pressed={active === 'files'}
           className={active === 'files' ? 'is-active' : ''}
           onClick={() => onSelect('files')}
         >
@@ -93,6 +98,7 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
         </button>
         <button
           type="button"
+          aria-pressed={active === 'preview'}
           className={active === 'preview' ? 'is-active' : ''}
           onClick={() => onSelect('preview')}
         >

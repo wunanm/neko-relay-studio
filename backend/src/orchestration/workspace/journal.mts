@@ -1,7 +1,8 @@
-import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { sha256 } from './manifest.mts'
-import { fail, localDirectory } from './policy.mts'
+import { fail, issuedDirectory, localDirectory } from './policy.mts'
 
 const validId = /^w-[A-Za-z0-9]{6}$/
 const invalid = () => fail('JOURNAL_CORRUPT', '工作区恢复记录无效，请保留现场。')
@@ -13,12 +14,41 @@ async function directory(parent: string, name: string, create = false) {
     await mkdir(dir, { mode: 0o700 }).catch((e) => {
       if (e.code !== 'EEXIST') throw e
     })
-  return localDirectory(dir)
+  if ((await localDirectory(dir)) !== dir) invalid()
+  return dir
 }
 
 export async function journalIds(store: string) {
   const root = await directory(store, 'members', true)
   return (await readdir(root)).filter((name) => validId.test(name)).sort()
+}
+
+async function journalBytes(file: string) {
+  const st = await lstat(file, { bigint: true })
+  if (!st.isFile() || st.nlink !== 1n || st.size > 1024n * 1024n) invalid()
+  const fd = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
+  try {
+    async function check() {
+      const actual = await fd.stat({ bigint: true })
+      if (
+        !actual.isFile() ||
+        actual.nlink !== 1n ||
+        actual.ino !== st.ino ||
+        actual.dev !== st.dev ||
+        actual.size !== st.size ||
+        actual.ctimeNs !== st.ctimeNs ||
+        (await realpath(file)) !== file
+      )
+        invalid()
+    }
+    await check()
+    const result = await fd.readFile('utf8')
+    if (Buffer.byteLength(result) !== Number(st.size)) invalid()
+    await check()
+    return result
+  } finally {
+    await fd.close()
+  }
 }
 
 export async function readRecord(store: string, id: string, revision?: number) {
@@ -31,8 +61,7 @@ export async function readRecord(store: string, id: string, revision?: number) {
   }
   if (!Number.isSafeInteger(revision) || revision < 0) invalid()
   const file = path.join(await directory(folder, String(revision)), 'record.json')
-  if (!(await lstat(file)).isFile()) invalid()
-  const { record, digest } = JSON.parse(await readFile(file, 'utf8'))
+  const { record, digest } = JSON.parse(await journalBytes(file))
   if (
     !record ||
     record.id !== id ||
@@ -44,27 +73,46 @@ export async function readRecord(store: string, id: string, revision?: number) {
   return record
 }
 
-// Publish a complete, nonempty directory under a unique sequence number. Two hosts
-// racing for the same revision cannot replace each other's nonempty directory.
-export async function publish(
-  store: string,
-  record: { id: string; folder: string; revision: number },
-  signal?: AbortSignal
-) {
+type Revision = { id: string; folder: string; revision: number }
+
+// Stage outside the member namespace. A flushed file alone is never a
+// recovery point. commit() requires the caller's final verified record.
+export async function stageRecord(store: string, record: Revision, signal?: AbortSignal) {
   signal?.throwIfAborted()
-  if (!validId.test(record.id) || !validId.test(record.folder)) invalid()
-  const folder = await directory(await directory(store, 'members', true), record.id, true)
-  const tmp = await mkdtemp(path.join(folder, '.pending-'))
-  const dest = path.join(folder, String(record.revision))
-  let done = false
+  if (
+    !validId.test(record.id) ||
+    !validId.test(record.folder) ||
+    !Number.isSafeInteger(record.revision) ||
+    record.revision < 0
+  )
+    invalid()
+  const raw = JSON.stringify(record)
+  const bytes = JSON.stringify({ record, digest: sha256(raw) })
+  const tmp = await mkdtemp(path.join(store, '.pending-'))
+  const lease = await issuedDirectory(store, tmp)
+  const file = path.join(tmp, 'record.json')
+  let closed = false
+  async function discard() {
+    if (closed) return
+    closed = true
+    if (await lease.stillOwned()) await rm(tmp, { recursive: true, force: true, maxRetries: 3 })
+  }
   try {
-    const digest = sha256(JSON.stringify(record))
-    await writeFile(path.join(tmp, 'record.json'), JSON.stringify({ record, digest }), {
-      flag: 'wx',
-      mode: 0o600,
-      flush: true,
-      signal,
-    })
+    await writeFile(file, bytes, { flag: 'wx', mode: 0o600, flush: true, signal })
+    signal?.throwIfAborted()
+  } catch (error) {
+    await discard()
+    throw error
+  }
+  async function commit(final: Revision, check?: () => Promise<void>) {
+    signal?.throwIfAborted()
+    await check?.()
+    if (closed || JSON.stringify(final) !== raw) invalid()
+    await lease.assertOwned()
+    if ((await readdir(tmp)).length !== 1 || (await journalBytes(file)) !== bytes) invalid()
+    const folder = await directory(await directory(store, 'members', true), final.id, true)
+    const dest = path.join(folder, String(final.revision))
+    await lease.assertOwned()
     signal?.throwIfAborted()
     try {
       await rename(tmp, dest)
@@ -72,9 +120,18 @@ export async function publish(
       if (await lstat(dest).catch(() => null)) stale()
       throw error
     }
-    done = true
+    closed = true
+  }
+  return { commit, discard }
+}
+
+// Publish only a complete, nonempty revision, never replacing a concurrent one.
+export async function publish(store: string, record: Revision, signal?: AbortSignal) {
+  const staged = await stageRecord(store, record, signal)
+  try {
+    await staged.commit(record)
   } finally {
-    if (!done) await rm(tmp, { recursive: true, force: true, maxRetries: 3 })
+    await staged.discard()
   }
 }
 

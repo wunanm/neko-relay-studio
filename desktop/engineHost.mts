@@ -4,6 +4,7 @@ import { Worker } from 'node:worker_threads'
 import { utilityProcess, net, safeStorage, dialog } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { rpcPeer } from './enginePort.mts'
+import { localDirectoryTarget, type DirectoryReply } from './terminalDirectories.mts'
 import { runBrowserCase, type BrowserCase } from './browserAcceptance.mts'
 
 type Launch = {
@@ -135,8 +136,10 @@ export async function launchEngine({
     return {
       port,
       shutdown,
-      workspaceDirectory: (id: string, callId: string) =>
-        peer.call<import('./terminals.mts').TerminalDirectory>('workspaceDirectory', [id, callId]),
+      workspaceDirectory: async (id: string, callId: string) =>
+        localDirectoryTarget(await peer.call<DirectoryReply>('workspaceDirectory', [id, callId]), (token) =>
+          peer.call<void>('releaseDirectory', [token])
+        ),
       maintenanceIdle: () => peer.call('maintenanceIdle'),
       desktopExtensions: (body: unknown) => peer.call('extensions', [body]),
       desktopProject: (body: unknown) => peer.call('project', [body]),

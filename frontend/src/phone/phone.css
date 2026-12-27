@@ -222,6 +222,20 @@ nav button {
 nav [aria-current] {
   color: var(--accent);
   background: #33263f;
+  font-weight: 700;
+}
+@media (forced-colors: active) {
+  nav [aria-current] {
+    text-decoration: underline 2px;
+    text-underline-offset: 3px;
+  }
+  nav button.pending:after {
+    box-sizing: border-box;
+    border: 2px solid ButtonText;
+  }
+  .primary {
+    border: 1px solid ButtonText;
+  }
 }
 nav button.pending:after {
   content: "";

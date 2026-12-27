@@ -157,7 +157,7 @@ export async function checkTerminal(
   await pane.getByRole('button', { name: '搜索', exact: true }).click()
   const input = pane.getByRole('searchbox', { name: '搜索终端' })
   await input.fill(answer)
-  const result = pane.locator('.ct-toolbar small[role=status]')
+  const result = pane.locator('.ct-toolbar small[aria-live="polite"][aria-atomic="true"]')
   const deadline = Date.now() + 20000
   try {
     do {

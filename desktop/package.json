@@ -8,9 +8,9 @@
   "scripts": {
     "backup:windows": "pwsh.exe -NoProfile -File scripts/backup-local-windows.ps1",
     "clean:staging": "node scripts/staging-cleanup.mts",
-    "prepackage:win": "install-electron",
+    "prepackage:win": "node ../scripts/build-pool.mts && install-electron",
     "package:win": "npm --prefix ../frontend run build && node --experimental-transform-types scripts/package-win.mts",
-    "prepackage:unix": "install-electron",
+    "prepackage:unix": "node ../scripts/build-pool.mts && install-electron",
     "package:unix": "npm --prefix ../frontend run build && node scripts/package-unix.mts",
     "matrix": "node scripts/platform-matrix.mts",
     "verify:vault": "node scripts/verify-vault.mts",

@@ -6,7 +6,7 @@ import { nameOf, stepTitle } from '../services/core'
 import { latestSubmission } from '../services/observe'
 import { attemptSnapshot, taskDiff } from '../services/taskDiff'
 import { useCommittedCallback } from '../services/useCommittedCallback'
-import type { DiffReport, InlineComment, RelayLane } from '../types/relay'
+import type { DiffFile, DiffReport, InlineComment, RelayLane } from '../types/relay'
 import { useOnChange } from '../useOnChange'
 import { ensureValue, focusOnOpen, keyedRows } from '../viewValues'
 import { agentNames } from './CoreWorkbench'
@@ -52,25 +52,23 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   onRemoveComment,
 }) => {
   const [sideBySide, compare] = useState(!!coreTask)
-  const [narrow, resize] = useState(() => window.matchMedia('(max-width: 1024px)').matches)
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 1024px)')
-    const update = () => resize(query.matches)
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
   const pane = React.useRef<HTMLDivElement>(null)
-  const [room, measure] = useState(false)
+  // The available space is the pane after sidebars and split views, not the outer window.
+  const [space, measure] = useState<'narrow' | 'compact' | 'wide'>('narrow')
   React.useLayoutEffect(() => {
     const el = ensureValue(pane.current, 'pane.current')
-    const update = () => measure(el.clientWidth >= 740)
+    const update = () => {
+      const width = el.clientWidth
+      measure(width >= 740 ? 'wide' : width >= 560 ? 'compact' : 'narrow')
+    }
     const observer = new ResizeObserver(update)
     update()
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
   const [manual, setManual] = useState(false)
-  const paired = !narrow && sideBySide && (room || manual)
+  const narrow = space === 'narrow'
+  const paired = !narrow && sideBySide && (space === 'wide' || manual)
   const [worktree, setWorktree] = useState(false)
   const state = coreTask?.orchestration
   const [attemptId, chooseAttempt] = useState(target?.attemptId ?? '')
@@ -276,6 +274,12 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     return { hunks, count }
   }, [currentFile, limit])
 
+  const unifiedOrigin = React.useRef<HTMLButtonElement>(null)
+  const closeLineComment = () => {
+    unifiedOrigin.current?.focus()
+    setDraftTarget(null)
+    setDraftText('')
+  }
   const submitLineComment = () => {
     if (!draftTarget || !draftText.trim()) return
     onAddComment({
@@ -286,8 +290,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
       content: draftTarget.content,
       comment: draftText.trim(),
     })
-    setDraftText('')
-    setDraftTarget(null)
+    closeLineComment()
   }
 
   const renderSubToolbar = () => {
@@ -412,12 +415,145 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
       </div>
     )
   }
+  const renderUnifiedDiff = (file: DiffFile) => (
+    <div className="diff-table-wrap">
+      <div className="diff-file-banner">
+        <code>{displayPath(file.path)}</code>
+        <span className="hint-text">点击任意代码行可添加精确行号批注</span>
+      </div>
+
+      {keyedRows(visible.hunks, (item) => item.header).map(({ item: hunk, rowKey }) => (
+        <div key={rowKey} className="diff-hunk">
+          <div className="diff-hunk-header">{hunk.header}</div>
+          {keyedRows(hunk.lines, (item) => [item.oldLine, item.newLine, item.type]).map(
+            ({ item: ln, rowKey }, lIdx) => {
+              const lineNo = ln.newLine ?? ln.oldLine ?? lIdx + 1
+              const side = ln.type === 'del' ? 'old' : 'new'
+              const lineComments = marked.filter(
+                (c) => c.path === file.path && c.line === lineNo && (!c.side || c.side === side)
+              )
+              const isDrafting =
+                draftTarget?.path === file.path && draftTarget.line === lineNo && draftTarget.side === side
+
+              return (
+                <React.Fragment key={rowKey}>
+                  <button
+                    ref={isDrafting ? unifiedOrigin : undefined}
+                    className={`diff-row row-${ln.type}`}
+                    type="button"
+                    tabIndex={lIdx === 0 ? 0 : -1}
+                    aria-label={`批注第 ${lineNo} 行`}
+                    onKeyDown={(e) => {
+                      if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+                        const rows = e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('.diff-row')
+                        if (!rows) return
+                        const resolveIndex = (count: number) => {
+                          return e.key === 'Home'
+                            ? 0
+                            : e.key === 'End'
+                              ? count - 1
+                              : lIdx + (e.key === 'ArrowUp' ? -1 : 1)
+                        }
+                        const index = resolveIndex(rows.length)
+                        if (rows[index]) {
+                          e.preventDefault()
+                          rows[index].focus()
+                        }
+                      }
+                      if (!e.nativeEvent.isComposing && ['Enter', ' '].includes(e.key)) {
+                        e.preventDefault()
+                        e.currentTarget.click()
+                      }
+                    }}
+                    onClick={() => {
+                      pin()
+                      if (!isDrafting) setDraftText('')
+                      setDraftTarget({
+                        side,
+                        path: file.path,
+                        line: lineNo,
+                        content: ln.content,
+                      })
+                    }}
+                  >
+                    <span className="ln-col">{ln.oldLine ?? ''}</span>
+                    <span className="ln-col">{ln.newLine ?? ''}</span>
+                    <span className="ln-sign">{ln.type === 'add' ? '+' : ln.type === 'del' ? '-' : ' '}</span>
+                    <span className="ln-code">{ln.content}</span>
+                    <span className="ln-comment-trigger">
+                      <MessageSquarePlus size={12} />
+                    </span>
+                  </button>
+
+                  {lineComments.map((c) => (
+                    <div key={c.id} className="inline-comment-chip">
+                      <span>
+                        <strong>L{c.line} 批注：</strong>
+                        {c.comment}
+                      </span>
+                      <button
+                        type="button"
+                        className="icon-tiny"
+                        aria-label="移除批注"
+                        onClick={() => onRemoveComment(c.id)}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ))}
+
+                  {isDrafting && (
+                    <div className="inline-comment-editor">
+                      <input
+                        type="text"
+                        ref={focusOnOpen}
+                        aria-label={`第 ${lineNo} 行返工批注内容`}
+                        placeholder={`对 ${displayPath(file.path)}:L${lineNo} 添加返工批注...`}
+                        value={draftText}
+                        onChange={(e) => setDraftText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                          if (e.key === 'Enter') submitLineComment()
+                          if (e.key === 'Escape') closeLineComment()
+                        }}
+                      />
+                      <button type="button" className="btn-orca btn-orca-primary" onClick={submitLineComment}>
+                        保存
+                      </button>
+                      <button type="button" className="btn-orca" onClick={closeLineComment}>
+                        取消
+                      </button>
+                    </div>
+                  )}
+                </React.Fragment>
+              )
+            }
+          )}
+        </div>
+      ))}
+      {visible.count > limit && (
+        <button type="button" className="btn-orca" onClick={() => more((n) => n + 600)}>
+          继续显示 · 余 {visible.count - limit} 行
+        </button>
+      )}
+    </div>
+  )
   const renderSelectedDiff = () => {
-    if (!currentFile) return null
+    if (!currentFile) return renderEmptyCenter()
+    if (!coreTask) return renderUnifiedDiff(currentFile)
     return (
       <PairDiff
+        unified={paired ? null : renderUnifiedDiff(currentFile)}
         displayPath={displayPath(currentFile.path)}
-        key={JSON.stringify([source, attempt?.id, member, currentFile.path, writeback?.review?.digest])}
+        key={JSON.stringify([
+          taskId,
+          selectedLaneId,
+          source,
+          attempt?.id,
+          member,
+          currentFile.path,
+          writeback?.review?.digest,
+        ])}
         file={currentFile}
         comments={marked}
         onInspect={pin}
@@ -557,6 +693,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
               <button
                 key={f.path}
                 type="button"
+                aria-current={f.path === currentFile?.path ? 'true' : undefined}
                 className={`diff-file-item ${f.path === currentFile?.path ? 'is-active' : ''}`}
                 onClick={() => {
                   pin()
@@ -577,141 +714,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
           )}
         </aside>
 
-        <div className="diff-code-area">
-          {!currentFile ? (
-            renderEmptyCenter()
-          ) : paired ? (
-            renderSelectedDiff()
-          ) : (
-            <div className="diff-table-wrap">
-              <div className="diff-file-banner">
-                <code>{displayPath(currentFile.path)}</code>
-                <span className="hint-text">点击任意代码行可添加精确行号批注</span>
-              </div>
-
-              {keyedRows(visible.hunks, (item) => item.header).map(({ item: hunk, rowKey }) => (
-                <div key={rowKey} className="diff-hunk">
-                  <div className="diff-hunk-header">{hunk.header}</div>
-                  {keyedRows(hunk.lines, (item) => [item.oldLine, item.newLine, item.type]).map(
-                    ({ item: ln, rowKey }, lIdx) => {
-                      const lineNo = ln.newLine ?? ln.oldLine ?? lIdx + 1
-                      const side = ln.type === 'del' ? 'old' : 'new'
-                      const lineComments = marked.filter(
-                        (c) =>
-                          c.path === currentFile.path && c.line === lineNo && (!c.side || c.side === side)
-                      )
-                      const isDrafting =
-                        draftTarget?.path === currentFile.path &&
-                        draftTarget.line === lineNo &&
-                        draftTarget.side === side
-
-                      return (
-                        <React.Fragment key={rowKey}>
-                          <button
-                            className={`diff-row row-${ln.type}`}
-                            type="button"
-                            tabIndex={lIdx === 0 ? 0 : -1}
-                            aria-label={`批注第 ${lineNo} 行`}
-                            onKeyDown={(e) => {
-                              if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
-                                const rows =
-                                  e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('.diff-row')
-                                if (!rows) return
-                                const resolveIndex = (count: number) => {
-                                  return e.key === 'Home'
-                                    ? 0
-                                    : e.key === 'End'
-                                      ? count - 1
-                                      : lIdx + (e.key === 'ArrowUp' ? -1 : 1)
-                                }
-                                const index = resolveIndex(rows.length)
-                                if (rows[index]) {
-                                  e.preventDefault()
-                                  rows[index].focus()
-                                }
-                              }
-                              if (!e.nativeEvent.isComposing && ['Enter', ' '].includes(e.key)) {
-                                e.preventDefault()
-                                e.currentTarget.click()
-                              }
-                            }}
-                            onClick={() => {
-                              pin()
-                              setDraftTarget({
-                                side,
-                                path: currentFile.path,
-                                line: lineNo,
-                                content: ln.content,
-                              })
-                            }}
-                          >
-                            <span className="ln-col">{ln.oldLine ?? ''}</span>
-                            <span className="ln-col">{ln.newLine ?? ''}</span>
-                            <span className="ln-sign">
-                              {ln.type === 'add' ? '+' : ln.type === 'del' ? '-' : ' '}
-                            </span>
-                            <span className="ln-code">{ln.content}</span>
-                            <span className="ln-comment-trigger">
-                              <MessageSquarePlus size={12} />
-                            </span>
-                          </button>
-
-                          {lineComments.map((c) => (
-                            <div key={c.id} className="inline-comment-chip">
-                              <span>
-                                <strong>L{c.line} 批注：</strong>
-                                {c.comment}
-                              </span>
-                              <button
-                                type="button"
-                                className="icon-tiny"
-                                onClick={() => onRemoveComment(c.id)}
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          ))}
-
-                          {isDrafting && (
-                            <div className="inline-comment-editor">
-                              <input
-                                type="text"
-                                ref={focusOnOpen}
-                                placeholder={`对 ${displayPath(currentFile.path)}:L${lineNo} 添加返工批注...`}
-                                value={draftText}
-                                onChange={(e) => setDraftText(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.nativeEvent.isComposing || e.keyCode === 229) return
-                                  if (e.key === 'Enter') submitLineComment()
-                                  if (e.key === 'Escape') setDraftTarget(null)
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="btn-orca btn-orca-primary"
-                                onClick={submitLineComment}
-                              >
-                                保存
-                              </button>
-                              <button type="button" className="btn-orca" onClick={() => setDraftTarget(null)}>
-                                取消
-                              </button>
-                            </div>
-                          )}
-                        </React.Fragment>
-                      )
-                    }
-                  )}
-                </div>
-              ))}
-              {visible.count > limit && (
-                <button type="button" className="btn-orca" onClick={() => more((n) => n + 600)}>
-                  继续显示 · 余 {visible.count - limit} 行
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        <div className="diff-code-area">{renderSelectedDiff()}</div>
       </div>
 
       {onDiscuss && marked.length > 0 && (

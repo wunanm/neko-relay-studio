@@ -1,10 +1,10 @@
 import { writeFile, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { baselineManifest, baselineBytes } from './baseline.mts'
+import { checkoutManifest, baselineBytes } from './baseline.mts'
 import { initializeLocalGit } from './localGit.mts'
 import { scanManifest } from './manifest.mts'
-import { handle, publish } from './journal.mts'
-import { checkName, contains, fail, localDirectory, policyVersion } from './policy.mts'
+import { handle, stageRecord } from './journal.mts'
+import { checkName, contains, fail, issuedDirectory, localDirectory, policyVersion } from './policy.mts'
 
 function relativeName(name: string) {
   for (const part of name.split('/')) {
@@ -87,13 +87,54 @@ export async function materialize(
 ) {
   signal?.throwIfAborted()
   const [source, base, pool] = await checkRoots(project, store, workspaces)
-  const baseline = await baselineManifest(base, receipt, { signal })
-  Object.keys(baseline.files).forEach(relativeName)
+  const { baseline, checkedNames } = await checkoutManifest(base, receipt, signal)
+  if (!checkedNames) Object.keys(baseline.files).forEach(relativeName)
   const root = await mkdtemp(path.join(pool, preview ? 'view-' : 'w-'))
+  const { inode, stillOwned, assertOwned } = await issuedDirectory(pool, root)
   let ready = false
+  let pending: Awaited<ReturnType<typeof stageRecord>> | undefined
+  const folder = path.basename(root)
+  const createdAt = new Date().toISOString()
+  function describe(baseCommit: string | null) {
+    return {
+      ...(previous ?? { id: folder, source, pool, taskId, memberId, original: receipt }),
+      folder,
+      baseCommit,
+      mode: baseCommit ? 'local-git' : 'manifest',
+      revision: previous ? previous.revision + 1 : 0,
+      checkpoint: receipt,
+      action: previous ? 'restore' : 'create',
+      createdAt,
+      inode,
+    }
+  }
   try {
     const options = workspacePolicy(baseline, root)
-    const baseCommit = await initializeLocalGit(root, base, baseline, { git, signal })
+    let alreadyVerified = false
+    // A Git receipt already identifies the only acceptable base commit.
+    // Overlap the durable write with checkout, and await both even on abort.
+    const expected = !preview && git !== null ? baseline.gitPool?.commit : undefined
+    const [checkout, journal] = await Promise.allSettled([
+      initializeLocalGit(root, base, baseline, {
+        git,
+        signal,
+        verified: () => {
+          alreadyVerified = true
+        },
+      }),
+      expected ? stageRecord(base, describe(expected), signal) : undefined,
+    ] as const)
+    if (journal.status === 'fulfilled') pending = journal.value
+    if (checkout.status === 'rejected') throw checkout.reason
+    if (journal.status === 'rejected') throw journal.reason
+    const baseCommit = checkout.value
+    if (expected && baseCommit && expected !== baseCommit)
+      fail('MATERIALIZATION_MISMATCH', '初始版本不一致。')
+    if (!baseCommit && pending) {
+      // Git is unavailable. A manifest-only fallback needs its own record.
+      await pending.discard()
+      pending = undefined
+    }
     if (!baseCommit)
       for (const [name, entry] of Object.entries(baseline.files)) {
         signal?.throwIfAborted()
@@ -103,22 +144,13 @@ export async function materialize(
         await writeFile(dest, data, { flag: 'wx', mode: entry.executable ? 0o700 : 0o600, signal })
       }
     const { baselineHash } = baseline
-    const actual = await scanManifest(root, { ...options, signal, parallelRead: true })
-    signal?.throwIfAborted()
-    if (actual.baselineHash !== baselineHash || actual.excluded.some((e) => e.path !== '.git'))
-      fail('MATERIALIZATION_MISMATCH', '工作区文件与基线不一致。')
-    const folder = path.basename(root)
-    const record = {
-      ...(previous ?? { id: folder, source, pool, taskId, memberId, original: receipt }),
-      folder,
-      baseCommit,
-      mode: baseCommit ? 'local-git' : 'manifest',
-      revision: previous ? previous.revision + 1 : 0,
-      checkpoint: receipt,
-      action: previous ? 'restore' : 'create',
-      createdAt: new Date().toISOString(),
-      inode: String((await lstat(root, { bigint: true })).ino),
+    if (!alreadyVerified) {
+      const actual = await scanManifest(root, { ...options, signal, parallelRead: true })
+      if (actual.baselineHash !== baselineHash || actual.excluded.some((e) => e.path !== '.git'))
+        fail('MATERIALIZATION_MISMATCH', '工作区文件与基线不一致。')
     }
+    signal?.throwIfAborted()
+    await assertOwned()
     if (preview) {
       // Only remove the exact temporary directory created by this invocation.
       // Never follow a substituted directory or a replaced pool.
@@ -128,21 +160,20 @@ export async function materialize(
         preview: true,
         async dispose() {
           try {
-            if (
-              (await localDirectory(pool)) !== pool ||
-              (await localDirectory(root)) !== root ||
-              String((await lstat(root, { bigint: true })).ino) !== record.inode
-            )
-              return
+            if (!(await stillOwned())) return
             await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 })
           } catch {} // A locked preview may be retained. Never touch the original.
         },
       }
     }
-    await publish(base, record, signal)
+    const record = describe(baseCommit)
+    pending ??= await stageRecord(base, record, signal)
+    await pending.commit(record, assertOwned)
     ready = true
     return handle(record)
   } finally {
-    if (!ready) await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 })
+    await pending?.discard()
+    if (!ready && (await stillOwned()))
+      await rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 })
   }
 }

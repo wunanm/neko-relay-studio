@@ -57,6 +57,7 @@ export async function verifyWorkbench({ page, cdp, capture, route, url }: Workbe
   await shot('paired')
   await button('下一处改动').click()
   assert.equal(await page.locator('.pd-pair[data-picked=true]').count(), 1)
+  await verifyDiffContrast({ page, cdp })
   await button('原文第 1 行批注').click()
   await page.locator('.pd-form input').fill('核对原值')
   await page.keyboard.press('Enter')
@@ -443,8 +444,34 @@ async function replay({
     await page.keyboard.press('Enter')
     await button('移除批注').click()
     await shot('large-diff')
+    const last = button('改后第 3000 行批注')
+    await last.focus()
+    await page.keyboard.press('Enter')
+    const editor = page.getByLabel('改后第 3000 行批注内容')
+    const draft = `保留末行草稿 ${'IdentifierWithoutSpaces'.repeat(10)}`
+    await editor.fill(draft)
     await size(960, 680)
+    await shot('diff-draft')
+    assert.equal(await pages.inputValue(), '21')
+    assert.equal(await editor.inputValue(), draft)
+    await page.keyboard.press('Escape')
+    assert(await last.evaluate((el) => el === document.activeElement))
+    await last.click()
+    await editor.fill(draft)
+    await size(720, 680)
+    await page.locator('.diff-table-wrap').waitFor()
+    assert.equal(await button('统一').getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.locator('.pd-pair').count(), 0)
+    await size(960, 680)
+    await editor.waitFor()
+    assert.equal(await pages.inputValue(), '21')
+    assert.equal(await editor.inputValue(), draft)
+    await last.click()
+    assert.equal(await editor.inputValue(), draft)
+    await page.keyboard.press('Escape')
+    assert(await last.evaluate((el) => el === document.activeElement))
     await button('上一页').click()
+    assert.equal(await pages.inputValue(), '20')
     await shot('narrow-diff')
     assert(await page.locator('.pd-lens').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
     await tab('进度')
@@ -475,4 +502,38 @@ async function replay({
   }
   await refresh()
   await board.locator('.lb-node').filter({ hasText: '已阻塞' }).waitFor()
+}
+
+async function verifyDiffContrast({ page, cdp }: Pick<WorkbenchFixture, 'page' | 'cdp'>) {
+  try {
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'forced-colors', value: 'active' }],
+    })
+    await page.waitForFunction(() => matchMedia('(forced-colors: active)').matches)
+    const picked = page.locator('.pd-pair[data-picked=true]')
+    assert.equal(await picked.evaluate((el) => getComputedStyle(el).outlineStyle), 'dashed')
+    const current = [
+      '.pane-tabs button.is-active[aria-pressed=true]',
+      '.diff-pane [aria-label=对比布局] button[aria-pressed=true]',
+      '.diff-pane .diff-file-item[aria-current=true] .diff-file-name',
+    ]
+    for (const selector of current) {
+      assert.equal(
+        await page
+          .locator(selector)
+          .first()
+          .evaluate((el) => getComputedStyle(el).textDecorationLine),
+        'underline'
+      )
+    }
+    assert.equal(
+      await page
+        .locator('.diff-pane [aria-label=对比布局] button[aria-pressed=false]')
+        .first()
+        .evaluate((el) => getComputedStyle(el).textDecorationLine),
+      'none'
+    )
+  } finally {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] })
+  }
 }

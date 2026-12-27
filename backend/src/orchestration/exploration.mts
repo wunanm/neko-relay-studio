@@ -5,7 +5,8 @@ import { mkdir } from 'node:fs/promises'
 import { captureBaseline, loadBaseline, baselineBytes, baselineManifest } from './workspace/baseline.mts'
 import { localDirectory, contains, exclusion } from './workspace/policy.mts'
 import { byteLimit, pathLimit, singleFileLimit } from './reviewBatches.mts'
-import { scanManifest, sha256 } from './workspace/manifest.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { scanWorkspace } from './workspace/nativePool.mts'
 import { names } from './project.mts'
 import { reservedFile } from './projectScripts.mts'
 import { explore, readSource } from './projectContext.mts'
@@ -84,7 +85,7 @@ export async function checkDiscovery(
   options: { protectedPaths?: string[] }
 ) {
   const policy = explorationOptions(root, discovery.excluded, options)
-  if ((await scanManifest(root, policy)).baselineHash !== discovery.receipt.baselineHash)
+  if ((await scanWorkspace(root, policy)).baselineHash !== discovery.receipt.baselineHash)
     reject('探索基线已变化，请重新检索并审阅计划。', 'WORKSPACE_CHANGED')
 }
 export function changeReview(

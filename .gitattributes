@@ -7,5 +7,19 @@
 *.ts text eol=lf
 *.tsx text eol=lf
 *.css text eol=lf
+*.html text eol=lf
+*.webmanifest text eol=lf
 *.json text eol=lf
 *.jsonc text eol=lf
+/.gitattributes text eol=lf
+*.cc text eol=lf
+/backend/src/orchestration/workspace/ZLIB-LICENSE.txt text eol=lf
+/docs/WORKSPACE.md text eol=lf
+# The runtime also ships these documents, model notices and worker inputs verbatim.
+/backend/AGENTS.md text eol=lf
+/backend/models/bge-small-zh-v1.5/LICENSE text eol=lf
+/backend/models/bge-small-zh-v1.5/ONNXRUNTIME-LICENSE text eol=lf
+/backend/models/bge-small-zh-v1.5/README.md text eol=lf
+/backend/src/bailian.yml text eol=lf
+/backend/src/extract35.py text eol=lf
+/docs/OSS-NOTICES.txt text eol=lf

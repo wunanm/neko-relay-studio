@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import { FileCode2, Folder, Search } from 'lucide-react'
 import { relayApi } from '../services/api'
 import { channels, type Channel } from './api'
-import type { Attachment } from './composer'
+import { projectQuote, type Attachment } from './composer.ts'
 import './source.css'
 
 export function ProjectBinding({
@@ -240,7 +240,7 @@ export function ProjectFiles({ channel, taskId, go, attach }: SourceProps) {
               disabled={!excerpt || excerpt.length > 32000}
               onClick={() => {
                 try {
-                  attach({ name: path.split('/').pop() ?? path, text: excerpt })
+                  attach({ name: path.split('/').pop() ?? path, text: excerpt, [projectQuote]: true })
                 } catch (error) {
                   fail((error as Error).message)
                   return

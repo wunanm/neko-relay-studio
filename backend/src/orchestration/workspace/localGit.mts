@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
 import { copyFile, lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { inflateSync } from 'node:zlib'
+import { canUseNativePool, checkoutPlan, nativeCheckout } from './nativePool.mts'
+import { unpackBlob } from './packedBytes.mts'
 import { errorInfo } from '../../errorInfo.mts'
 import { baselineBytes } from './baseline.mts'
 import type { GitPool } from './gitPool.mts'
@@ -49,7 +50,7 @@ async function copyVerified(
 async function writePackedFiles(
   root: string,
   files: Record<string, TreeFile>,
-  blobs: NonNullable<GitPool['blobs']>,
+  pool: GitPool,
   pack: Buffer,
   signal?: AbortSignal
 ) {
@@ -61,13 +62,7 @@ async function writePackedFiles(
   }
   async function write([name, item]: [string, TreeFile]) {
     signal?.throwIfAborted()
-    const span = blobs[item.sha256]
-    if (!span) corrupt()
-    const [start, length] = span
-    const data = inflateSync(pack.subarray(start, start + length), {
-      maxOutputLength: Math.max(1, item.size),
-    })
-    if (data.length !== item.size || sha256(data) !== item.sha256) corrupt()
+    const data = unpackBlob(pack, pool, item)
     await writeFile(path.join(root, name), data, { flag: 'wx', mode: 0o600, signal })
   }
   for (let i = 0; i < entries.length; i += 16) {
@@ -82,6 +77,7 @@ async function materializeShadowWorkspace(
   pool: GitPool,
   files: Record<string, TreeFile>,
   command: ReturnType<typeof privateGit>,
+  verified: (() => void) | undefined,
   signal?: AbortSignal
 ) {
   if (
@@ -94,23 +90,33 @@ async function materializeShadowWorkspace(
   await mkdir(path.join(git, 'refs', 'heads'), { recursive: true })
   const pack = path.join(git, 'objects', 'pack', `pack-${pool.pack}`)
   await mkdir(path.dirname(pack), { recursive: true })
-  const direct =
-    process.platform === 'win32' && pool.blobs && Object.values(files).every((f) => f.size <= 65536)
-  const data = await copyVerified(
-    path.join(source, 'base.pack'),
-    `${pack}.pack`,
-    pool.packSha256,
-    signal,
-    direct
-  )
-  await copyVerified(path.join(source, 'base.idx'), `${pack}.idx`, pool.indexSha256, signal)
-  await writeLocalConfig(git, false)
-  await writeFile(path.join(git, 'HEAD'), `${pool.commit}\n`, { flag: 'wx', signal })
-  // Let Git validate the tree paths before expanding any files, including
-  // Windows short-name aliases. No reference to the host survives publication.
+  const native = canUseNativePool && pool.storage === 'compact-v1'
+  const direct = Boolean((process.platform === 'win32' || native) && pool.blobs)
+  // Wait for every producer to finish even on error. Otherwise a late write
+  // could recreate part of the tree while the caller is disposing of it.
+  const results = await Promise.allSettled([
+    copyVerified(path.join(source, 'base.pack'), `${pack}.pack`, pool.packSha256, signal, direct),
+    copyVerified(path.join(source, 'base.idx'), `${pack}.idx`, pool.indexSha256, signal),
+    writeLocalConfig(git, false),
+    writeFile(path.join(git, 'HEAD'), `${pool.commit}\n`, { flag: 'wx', signal }),
+  ] as const)
+  for (const result of results) if (result.status === 'rejected') throw result.reason
+  const data = results[0].status === 'fulfilled' ? results[0].value : undefined
+  // Derive the worker's input while Git validates all tree paths. Start no
+  // filesystem expansion until both have succeeded.
   if (data && pool.blobs) {
-    await command(root, ['-c', 'core.protectNTFS=true', 'read-tree', 'HEAD'])
-    await writePackedFiles(root, files, pool.blobs, data, signal)
+    const [tree, plan] = await Promise.allSettled([
+      command(root, ['-c', 'core.protectNTFS=true', 'read-tree', 'HEAD']),
+      Promise.resolve().then(() => (native ? checkoutPlan(files, pool) : null)),
+    ] as const)
+    if (tree.status === 'rejected') throw tree.reason
+    if (plan.status === 'rejected') throw plan.reason
+    if (plan.value !== null) {
+      if (await nativeCheckout(root, plan.value, data, signal)) verified?.()
+      else await command(root, ['checkout-index', '--all'])
+    } else if (process.platform === 'win32' && Object.values(files).every((f) => f.size <= 65536)) {
+      await writePackedFiles(root, files, pool, data, signal)
+    } else await command(root, ['-c', 'checkout.workers=8', 'checkout-index', '--all'])
   } else await command(root, ['-c', 'checkout.workers=8', 'read-tree', '--reset', '-u', 'HEAD'])
   return pool.commit
 }
@@ -153,7 +159,7 @@ export async function initializeLocalGit(
   root: string,
   store: string,
   baseline: Awaited<ReturnType<typeof import('./baseline.mts').baselineManifest>>,
-  { git = 'git', signal }: { git?: string | null; signal?: AbortSignal } = {}
+  { git = 'git', signal, verified }: { git?: string | null; signal?: AbortSignal; verified?: () => void } = {}
 ) {
   if (git === null) return null
   const command = privateGit(git, signal)
@@ -170,6 +176,7 @@ export async function initializeLocalGit(
       baseline.gitPool,
       baseline.files,
       command,
+      verified,
       signal
     )
   // Plain directories, checkpoints and receipts created by earlier releases.

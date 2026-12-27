@@ -1,10 +1,50 @@
+import { tryNativeCapture } from './nativePool.mts'
 import { errorInfo } from '../../errorInfo.mts'
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, mkdir, mkdtemp, open, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { blobId, captureGitPool, type GitPool } from './gitPool.mts'
-import { contains, fail, localDirectory } from './policy.mts'
+import { packedBytes, verifyPack } from './packedBytes.mts'
+import { contains, fail, limits, issuedDirectory, localDirectory } from './policy.mts'
 import { changed, contentHash, scanManifest, sha256 } from './manifest.mts'
+
+type Receipt = { id: string; baselineHash: string; manifestHash: string }
+type Manifest = Awaited<ReturnType<typeof scanManifest>> & {
+  id: string
+  parentId?: string | null
+  gitPool?: GitPool
+}
+const captured = new WeakMap<Receipt, Manifest>()
+
+function pin(receipt: Receipt, base: Manifest) {
+  for (const f of Object.values(base.files)) Object.freeze(f)
+  Object.freeze(base.files)
+  Object.freeze(base.policy.includeOutputs)
+  Object.freeze(base.policy.protectedRelative)
+  Object.freeze(base.policy)
+  if (base.gitPool?.blobs) {
+    for (const span of Object.values(base.gitPool.blobs)) Object.freeze(span)
+    Object.freeze(base.gitPool.blobs)
+    Object.freeze(base.gitPool)
+  }
+  for (const item of base.excluded) Object.freeze(item)
+  Object.freeze(base.excluded)
+  captured.set(receipt, Object.freeze(base))
+}
+
+// Re-use only an in-memory, immutable snapshot with the exact receipt object
+// the host just minted. Reopen and authenticate the manifest each time. The
+// object pack and member files are independently checked during checkout.
+export async function checkoutManifest(store: string, receipt: Receipt, signal?: AbortSignal) {
+  const cached = captured.get(receipt)
+  if (!cached) return { baseline: await baselineManifest(store, receipt, { signal }), checkedNames: false }
+  const folder = path.join(store, receipt.id)
+  if ((await localDirectory(folder)) !== folder) corrupt()
+  if (sha256(await regularBytes(path.join(folder, 'manifest.json'))) !== receipt.manifestHash) corrupt()
+  signal?.throwIfAborted()
+  return { baseline: cached, checkedNames: true }
+}
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 function corrupt(): never {
@@ -18,12 +58,14 @@ export async function captureBaseline(
   store: string,
   {
     parentId = null,
+    compactCheckpoint = false,
     protectedPaths,
     includeOutputs,
     signal,
     onProgress,
   }: Pick<import('./manifest.mts').ScanOptions, 'protectedPaths' | 'includeOutputs' | 'signal'> & {
     parentId?: string | null
+    compactCheckpoint?: boolean
     onProgress?: (event: { attempt: number; file: string }) => unknown
   } = {}
 ) {
@@ -34,71 +76,108 @@ export async function captureBaseline(
   const options = { protectedPaths, includeOutputs, signal }
   // A .git file may identify a linked checkout. Never follow or parse it.
   const metadata =
-    parentId === null &&
+    (parentId === null || compactCheckpoint) &&
     (await lstat(path.join(root, '.git')).catch((error) => {
       if (error.code !== 'ENOENT') throw error
     }))
   for (let attempt = 1; attempt <= 2; attempt++) {
     signal?.throwIfAborted()
     const stage = await mkdtemp(path.join(base, '.capture-'))
+    const { stillOwned, assertOwned } = await issuedDirectory(base, stage)
     let published = false
     try {
-      const objects = path.join(stage, 'objects')
-      await mkdir(objects)
-      const written = new Set<string>()
-      const blobs =
-        metadata && (metadata.isFile() || metadata.isDirectory()) ? new Map<string, string>() : null
-      const first = await scanManifest(root, {
-        ...options,
-        onFile: async (file, data, hash) => {
-          if (!written.has(hash)) {
-            await writeFile(path.join(objects, hash), data, { flag: 'wx', mode: 0o600, signal })
-            written.add(hash)
-            blobs?.set(hash, blobId(data))
-          }
-          await onProgress?.({ attempt, file })
-        },
-      })
-      const { second, gitPool } = blobs
-        ? await captureGitPool(root, stage, first.files, blobs, options)
-        : { second: await scanManifest(root, options), gitPool: undefined }
-      if (
-        first.baselineHash !== second.baselineHash ||
-        JSON.stringify(first.excluded) !== JSON.stringify(second.excluded)
-      )
-        changed()
+      const isGit = !!metadata && (metadata.isFile() || metadata.isDirectory())
+      const accelerated = isGit && !onProgress ? await tryNativeCapture(root, stage, options) : null
+      async function standard() {
+        const objects = path.join(stage, 'objects')
+        const written = new Set<string>()
+        const blobs = isGit ? new Map<string, string>() : null
+        if (!blobs) await mkdir(objects)
+        const first = await scanManifest(root, {
+          ...options,
+          parallelRead: !!blobs && !onProgress,
+          onFile: async (file, data, hash) => {
+            if (!written.has(hash)) {
+              if (blobs) blobs.set(hash, blobId(data))
+              else await writeFile(path.join(objects, hash), data, { flag: 'wx', mode: 0o600, signal })
+              written.add(hash)
+            }
+            if (onProgress) {
+              await onProgress({ attempt, file })
+              await assertOwned()
+            }
+          },
+        })
+        const { second, gitPool } = blobs
+          ? await captureGitPool(root, stage, first.files, blobs, options)
+          : { second: await scanManifest(root, options), gitPool: undefined }
+        if (
+          first.baselineHash !== second.baselineHash ||
+          JSON.stringify(first.excluded) !== JSON.stringify(second.excluded)
+        )
+          changed()
+        return { first, gitPool }
+      }
+      const { first, gitPool } = accelerated ?? (await standard())
+      await assertOwned()
       const id = randomUUID()
       const raw = JSON.stringify({ id, parentId, createdAt: new Date().toISOString(), ...first, gitPool })
       await writeFile(path.join(stage, 'manifest.json'), raw, { flag: 'wx', mode: 0o600, signal })
       signal?.throwIfAborted()
+      await assertOwned()
       await rename(stage, path.join(base, id))
       published = true
-      return Object.freeze({ id, baselineHash: first.baselineHash, manifestHash: sha256(raw) })
+      const receipt = Object.freeze({ id, baselineHash: first.baselineHash, manifestHash: sha256(raw) })
+      if (accelerated) pin(receipt, { id, parentId, ...first, gitPool })
+      return receipt
     } catch (error) {
       if (errorInfo(error).code !== 'WORKSPACE_CHANGED' || attempt === 2) throw error
     } finally {
-      if (!published) await rm(stage, { recursive: true, force: true, maxRetries: 3 })
+      if (!published && (await stillOwned())) await rm(stage, { recursive: true, force: true, maxRetries: 3 })
     }
   }
 }
 
 async function regularBytes(file: string) {
-  const info = await lstat(file)
-  if (!info.isFile() || info.nlink !== 1) corrupt()
-  return readFile(file)
+  const info = await lstat(file, { bigint: true })
+  if (!info.isFile() || info.nlink !== 1n || info.size > limits.bytes * 2) corrupt()
+  const fd = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
+  try {
+    async function check() {
+      const current = await fd.stat({ bigint: true })
+      if (
+        !current.isFile() ||
+        current.nlink !== 1n ||
+        current.ino !== info.ino ||
+        current.dev !== info.dev ||
+        current.size !== info.size ||
+        (await realpath(file)) !== file
+      )
+        corrupt()
+    }
+    await check()
+    const result = await fd.readFile()
+    if (BigInt(result.length) !== info.size) corrupt()
+    await check()
+    return result
+  } finally {
+    await fd.close()
+  }
 }
 
 // A manifest may outlive the initial verification. Recheck every object at
 // the point of use, including the single-link invariant for private files.
 export async function baselineBytes(
   store: string,
-  base: { files: Record<string, import('./manifest.mts').TreeFile>; id: string },
+  base: { files: Record<string, import('./manifest.mts').TreeFile>; id: string; gitPool?: GitPool },
   file: string,
   signal?: AbortSignal
 ) {
   signal?.throwIfAborted()
   const item = Object.hasOwn(base.files, file) && base.files[file]
   if (!item || !uuid.test(base.id) || !/^[0-9a-f]{64}$/.test(item.sha256)) corrupt()
+  if (base.gitPool?.storage === 'compact-v1')
+    return packedBytes(path.join(store, base.id, 'git-hub'), base.gitPool, item, signal)
   const data = await regularBytes(path.join(store, base.id, 'objects', item.sha256))
   if (data.length !== item.size || sha256(data) !== item.sha256) corrupt()
   return data
@@ -122,7 +201,9 @@ export async function baselineManifest(
   } = JSON.parse(raw.toString('utf8'))
   if (result.id !== id || result.baselineHash !== baselineHash || contentHash(result) !== baselineHash)
     corrupt()
-  await localDirectory(path.join(dir, 'objects'))
+  if (result.gitPool?.storage && result.gitPool.storage !== 'compact-v1') corrupt()
+  const objects = path.join(dir, result.gitPool?.storage ? 'git-hub' : 'objects')
+  if ((await localDirectory(objects)) !== objects) corrupt()
   signal?.throwIfAborted()
   return result
 }
@@ -133,6 +214,10 @@ export async function loadBaseline(
   { signal }: { signal?: AbortSignal } = {}
 ) {
   const result = await baselineManifest(store, receipt, { signal })
+  if (result.gitPool?.storage === 'compact-v1') {
+    await verifyPack(path.join(store, result.id, 'git-hub'), result.gitPool, result.files, signal)
+    return result
+  }
   const objects = path.join(store, result.id, 'objects')
   const verified = new Set()
   for (const { sha256: hash, size } of Object.values(result.files)) {

@@ -13,6 +13,7 @@ const digests = {
   'tokenizer_config.json': 'e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a',
 }
 const runtimeTerms = [
+  'backend/src/orchestration/workspace/ZLIB-LICENSE.txt',
   'backend/models/bge-small-zh-v1.5/LICENSE',
   'backend/models/bge-small-zh-v1.5/ONNXRUNTIME-LICENSE',
   'backend/node_modules/@huggingface/tokenizers/LICENSE',

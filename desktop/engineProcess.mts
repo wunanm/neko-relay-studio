@@ -5,6 +5,7 @@ import { createRelayServer } from '../backend/src/server.mts'
 import { phoneOptions } from './phoneTls.mts'
 import { memberCenter } from './memberCenter.mts'
 import { rpcPeer } from './enginePort.mts'
+import { directoryLeases } from './terminalDirectories.mts'
 
 import type { StartOptions } from './engineHost.mts'
 import type { BrowserCapture, BrowserRequest } from '../backend/src/orchestration/browserCases.mts'
@@ -18,6 +19,7 @@ function running() {
   if (!server) throw Error('后台服务尚未启动')
   return server
 }
+const directories = directoryLeases((id, callId) => running().workspaceDirectory(id, callId))
 type Operations = {
   start: [StartOptions]
   members: [Parameters<typeof center.invoke>[0]]
@@ -25,6 +27,7 @@ type Operations = {
   project: [Parameters<Server['desktopProject']>[0]]
   phone: [Parameters<NonNullable<Server['desktopPhone']>>[0]]
   workspaceDirectory: [string, string]
+  releaseDirectory: [string]
   maintenanceIdle: []
   online: [boolean]
   shutdown: []
@@ -97,12 +100,14 @@ const peer: ReturnType<typeof rpcPeer<Operations>> = rpcPeer<Operations>(
       if (!phone) throw Error('手机服务未启动')
       return phone(body)
     },
-    workspaceDirectory: ([id, callId]) => running().workspaceDirectory(id, callId),
+    workspaceDirectory: ([id, callId], signal) => directories.open(id, callId, signal),
+    releaseDirectory: ([token]) => directories.release(token),
     maintenanceIdle: () => running().maintenanceIdle(),
     online: ([state]) => {
       online = state
     },
     shutdown: async () => {
+      await directories.close()
       await server?.shutdown()
       server = null
     },

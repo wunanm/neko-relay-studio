@@ -1,3 +1,8 @@
+import {
+  nativeFiles,
+  nativeFolder,
+  nativeSupported,
+} from '../../backend/src/orchestration/workspace/nativeBinding.mts'
 import { copyFile, lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { runtimePath, runtimeFiles, frontendFiles, engineEntry, runtimeContent } from './runtimeFiles.mts'
@@ -34,7 +39,10 @@ export async function stageApplication(root: string, app: string, version: strin
     else await copyFile(src, dest)
     copied.push(rel)
   }
-  for (const file of [...(await runtimeFiles(root)), ...(await frontendFiles(root))]) await copy(file)
+  const runtime = await runtimeFiles(root)
+  if (nativeSupported && nativeFiles.some((name) => !runtime.includes([nativeFolder, name].join('/'))))
+    throw Error('请先运行 npm run build:workspace 构建并校验原生工作区助手。')
+  for (const file of [...runtime, ...(await frontendFiles(root))]) await copy(file)
   const backendDeps = 'backend/node_modules/'
   for (const name of ['onnxruntime-web', 'onnxruntime-common', '@huggingface/tokenizers'])
     await copy(`${backendDeps + name}/package.json`)

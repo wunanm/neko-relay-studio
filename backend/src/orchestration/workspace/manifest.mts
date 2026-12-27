@@ -2,6 +2,7 @@ export type TreeFile = { sha256: string; size: number; executable?: boolean }
 export type TreeIndex = { policy: unknown; files: Record<string, TreeFile> }
 import { errorInfo } from '../../errorInfo.mts'
 import { createHash } from 'node:crypto'
+import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -41,11 +42,12 @@ export interface ScanOptions {
   onDirectory?: (name: string) => void
 }
 
-export async function scanManifest(
-  directory: string,
-  { protectedPaths = [], includeOutputs = [], signal, parallelRead, onFile, onDirectory }: ScanOptions = {}
+// Shared, host-owned authorization. Callers never infer permissions from
+// the source Git index or from the presence of a cached object.
+export async function resolvePolicy(
+  root: string,
+  { protectedPaths = [], includeOutputs = [] }: Pick<ScanOptions, 'protectedPaths' | 'includeOutputs'>
 ) {
-  const root = await localDirectory(directory)
   const reserved: string[] = []
   for (const p of protectedPaths.filter(Boolean)) {
     if (!path.isAbsolute(p)) fail('INVALID_POLICY', '受保护路径必须是绝对路径。')
@@ -69,26 +71,41 @@ export async function scanManifest(
     includeOutputs: [...new Set(includeOutputs.map((x) => x.toLowerCase()))].sort(),
     protectedRelative: [...new Set(protectedRelative)].sort(),
   }
+  return { policy, reserved: reserved.filter((p) => contains(root, p)) }
+}
+
+export async function scanManifest(
+  directory: string,
+  { protectedPaths = [], includeOutputs = [], signal, parallelRead, onFile, onDirectory }: ScanOptions = {}
+) {
+  const root = await localDirectory(directory)
+  const { policy, reserved } = await resolvePolicy(root, { protectedPaths, includeOutputs })
   const files: Record<string, TreeFile> = Object.create(null),
     excluded: { path: string; reason: string }[] = []
   let bytes = 0,
     count = 0
-  // Only the final read-only verification uses batches. Collection callbacks
-  // keep their original order and never overlap with another callback.
-  const batch: { rel: string; read: () => Promise<TreeFile> }[] = []
+  // Concurrent reads are bounded by both file count and expected bytes.
+  // Publish in sorted order. Never overlap callbacks, even after a rejection.
+  type Read = () => Promise<{ entry: TreeFile; data: Buffer }>
+  const batch: { rel: string; read: Read }[] = []
+  async function accept(rel: string, { entry, data }: Awaited<ReturnType<Read>>) {
+    signal?.throwIfAborted()
+    if (onFile) await onFile(rel, data, entry.sha256)
+    files[rel] = entry
+  }
   let buffered = 0
   async function verifyBatch() {
     const results = await Promise.allSettled(batch.map((item) => item.read()))
     for (const [i, result] of results.entries()) {
       if (result.status === 'rejected') throw result.reason
-      files[batch[i].rel] = result.value
+      await accept(batch[i].rel, result.value)
     }
     batch.length = 0
     buffered = 0
   }
-  async function collect(rel: string, size: number, read: () => Promise<TreeFile>) {
-    if (!parallelRead || onFile || onDirectory) {
-      files[rel] = await read()
+  async function collect(rel: string, size: number, read: Read) {
+    if (!parallelRead || onDirectory) {
+      await accept(rel, await read())
       return
     }
     if (batch.length && buffered + size > 8 * 1024 * 1024) await verifyBatch()
@@ -109,7 +126,7 @@ export async function scanManifest(
       seen.add(key)
       const rel = dir ? `${dir}/${name}` : name
       const file = path.join(root, rel)
-      const info = await lstat(file)
+      const info = await lstat(file, { bigint: true })
       function resolveReason() {
         return reserved.some((p) => contains(p, file))
           ? 'protected'
@@ -118,7 +135,7 @@ export async function scanManifest(
                 ? 'link'
                 : !info.isFile() && !info.isDirectory()
                   ? 'special'
-                  : info.isFile() && info.nlink > 1
+                  : info.isFile() && info.nlink > 1n
                     ? 'hardlink'
                     : null)
       }
@@ -133,41 +150,55 @@ export async function scanManifest(
         await visit(rel)
         continue
       }
-      bytes += info.size
-      if (++count > limits.files || info.size > limits.fileBytes || bytes > limits.bytes)
+      const size = Number(info.size)
+      bytes += size
+      if (++count > limits.files || size > limits.fileBytes || bytes > limits.bytes)
         fail('BASELINE_LIMIT', `文件或项目超过基线容量限制：${rel}`)
       async function read() {
         signal?.throwIfAborted()
-        const handle = await open(file, 'r')
+        const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+        const handle = await open(file, flags)
         let data: Buffer
         try {
-          const current = await handle.stat()
-          if (
-            !current.isFile() ||
-            current.nlink !== 1 ||
-            current.ino !== info.ino ||
-            current.dev !== info.dev ||
-            current.size !== info.size ||
-            (await realpath(file)) !== file
-          )
-            changed()
-          data = await handle.readFile({ signal })
-          if (data.length !== info.size) changed()
+          async function verify() {
+            const current = await handle.stat({ bigint: true })
+            if (
+              !current.isFile() ||
+              current.nlink !== 1n ||
+              current.ino !== info.ino ||
+              current.dev !== info.dev ||
+              current.size !== info.size ||
+              current.mode !== info.mode ||
+              current.mtimeNs !== info.mtimeNs ||
+              current.ctimeNs !== info.ctimeNs ||
+              (await realpath(file)) !== file
+            )
+              changed()
+          }
+          await verify()
+          // Stay bounded by the admitted size if a concurrent writer grows the file.
+          data = Buffer.allocUnsafe(size)
+          for (let offset = 0; offset < size; ) {
+            signal?.throwIfAborted()
+            const got = await handle.read(data, offset, size - offset, offset)
+            if (!got.bytesRead) changed()
+            offset += got.bytesRead
+          }
+          await verify()
         } finally {
           await handle.close()
         }
-        const entry = { sha256: sha256(data), size: data.length, executable: !!(info.mode & 0o111) }
-        await onFile?.(rel, data, entry.sha256)
-        return entry
+        const entry = { sha256: sha256(data), size: data.length, executable: !!(info.mode & 0o111n) }
+        return { entry, data }
       }
-      await collect(rel, info.size, read)
+      await collect(rel, size, read)
     }
     if (batch.length) await verifyBatch()
   }
   try {
     await visit('')
   } catch (error) {
-    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(String(errorInfo(error).code))) changed()
+    if (['ENOENT', 'ENOTDIR', 'EISDIR', 'ELOOP'].includes(String(errorInfo(error).code))) changed()
     throw error
   }
   const result = { policy, files, excluded, count, bytes }

@@ -15,6 +15,7 @@ export interface GitPool {
   pack: string
   packSha256: string
   indexSha256: string
+  storage?: 'compact-v1'
   blobs?: Record<string, [number, number]>
 }
 
@@ -161,6 +162,7 @@ export async function captureGitPool(
   try {
     const second = await scanManifest(root, {
       ...options,
+      parallelRead: true,
       async onFile(name, data, hash) {
         if (!Object.hasOwn(files, name) || files[name].sha256 !== hash) changed()
         const id = blobs.get(hash)
@@ -183,7 +185,8 @@ export async function captureGitPool(
       pack: checksum.toString('hex'),
       packSha256: digest.update(checksum).digest('hex'),
       indexSha256: sha256(index),
-      ...(offset <= 16 * 1024 * 1024 && { blobs: ranges }),
+      storage: 'compact-v1',
+      blobs: ranges,
     }
     return { second, gitPool }
   } finally {

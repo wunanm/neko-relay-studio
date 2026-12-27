@@ -196,6 +196,34 @@ async function exercise() {
       throw Error(`等待超时 ${expr} ${await js('document.body.innerText.slice(-440)')}`)
     }
     const selector = (s: string) => `document.querySelector(${JSON.stringify(s)})`
+    async function verifyDialogContrast() {
+      try {
+        for (const [name, value] of [
+          ['prefers-reduced-transparency', 'reduce'],
+          ['prefers-contrast', 'more'],
+          ['forced-colors', 'active'],
+        ]) {
+          await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name, value }] })
+          await wait(`matchMedia("(${name}: ${value})").matches`)
+          assert(
+            await js(`['.orca-modal-backdrop','.orca-modal-head','.orca-modal-foot'].every(s=>{
+              const style=getComputedStyle(document.querySelector(s))
+              return style.backdropFilter==='none' && style.backgroundColor.startsWith('rgb(')
+            })`),
+            name
+          )
+        }
+        assert(
+          await js(`
+            getComputedStyle(document.querySelector('.ns-delivery [aria-pressed=true] strong')).textDecorationLine.includes('underline') &&
+            getComputedStyle(document.querySelector('.ns-delivery [aria-pressed=false] strong')).textDecorationLine==='none' &&
+            getComputedStyle(document.querySelector('button[type=submit]')).borderBottomStyle==='solid'
+          `)
+        )
+      } finally {
+        await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] })
+      }
+    }
     async function captureHelium(width: number) {
       // Image decoding and the offscreen compositor finish independently.
       // A capture can still contain the page from before the dialog opened.
@@ -341,6 +369,13 @@ async function exercise() {
           path.join(path.dirname(process.env.NEKO_UI_LOG), `form-${width}.png`),
           (await wc.capturePage()).toPNG()
         )
+      assert(
+        await js(`['.orca-modal-head button[aria-label="关闭"]','.ns-command .library summary'].every(selector=>{
+        const box=document.querySelector(selector)?.getBoundingClientRect()
+        return box && box.width>=24 && box.height>=24
+      })`)
+      )
+      if (width === 390) await verifyDialogContrast()
       const before = attempts.length
       await key(custom)
       await wait('document.querySelectorAll(".neko-tiers select").length===4')

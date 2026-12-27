@@ -458,6 +458,22 @@ async function main() {
     await click('[data-page=approval]')
     await checkLayout()
     assert.ok(await js('document.querySelector("#approval").textContent.includes("计划摘要")'))
+    try {
+      await wc.debugger.sendCommand('Emulation.setEmulatedMedia', {
+        features: [{ name: 'forced-colors', value: 'active' }],
+      })
+      await wait('matchMedia("(forced-colors: active)").matches')
+      assert(
+        await js(`
+        document.querySelectorAll('nav [aria-current=page]').length===1 &&
+        getComputedStyle(document.querySelector('nav [data-page=approval]')).textDecorationLine.includes('underline') &&
+        getComputedStyle(document.querySelector('nav [data-page=progress]')).textDecorationLine==='none' &&
+        getComputedStyle(document.querySelector('#approval button.primary')).borderBottomStyle==='solid'
+      `)
+      )
+    } finally {
+      await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] })
+    }
     await click('#approval button.primary')
     await wait('document.querySelector("#confirm").open')
     await offline()

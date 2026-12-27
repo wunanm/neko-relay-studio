@@ -47,6 +47,7 @@ test('OSS / packaged frontend attribution follows the production lock including 
   const files = await runtimeFiles(repo)
   for (const name of [
     'docs/OSS-NOTICES.txt',
+    'backend/src/orchestration/workspace/ZLIB-LICENSE.txt',
     'backend/models/bge-small-zh-v1.5/LICENSE',
     'backend/models/bge-small-zh-v1.5/ONNXRUNTIME-LICENSE',
   ])

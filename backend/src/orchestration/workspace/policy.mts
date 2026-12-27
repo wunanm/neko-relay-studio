@@ -22,6 +22,35 @@ export async function localDirectory(dir: string) {
   return root
 }
 
+// Refuse to publish or remove a temporary directory after it has been
+// substituted, even if the replacement is an ordinary directory.
+export async function issuedDirectory(parent: string, root: string) {
+  const first = await lstat(root, { bigint: true })
+  function replaced(): never {
+    fail('WORKSPACE_REPLACED', '工作目录已被替换。')
+  }
+  if (!first.isDirectory() || path.dirname(root) !== parent || (await localDirectory(root)) !== root)
+    replaced()
+  async function stillOwned() {
+    try {
+      const info = await lstat(root, { bigint: true })
+      return (
+        info.isDirectory() &&
+        info.ino === first.ino &&
+        info.dev === first.dev &&
+        (await localDirectory(parent)) === parent &&
+        (await localDirectory(root)) === root
+      )
+    } catch {
+      return false
+    }
+  }
+  async function assertOwned() {
+    if (!(await stillOwned())) replaced()
+  }
+  return { inode: String(first.ino), stillOwned, assertOwned }
+}
+
 export function contains(root: string, file: string) {
   const rel = path.relative(root, file)
   return !path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`)
