@@ -52,13 +52,15 @@ export function useDialog(open: boolean, close: () => void, blocked: boolean) {
     if (!open || !box) return
     const previous = document.activeElement as HTMLElement | null
     const background = Array.from(
-      document.querySelectorAll<HTMLElement>('.orca-ide > *, .desktop-titlebar')
+      document.querySelectorAll<HTMLElement>('.orca-ide > *, .desktop-titlebar, .n-app > *')
     ).filter((n) => !n.contains(box) && !n.inert)
     background.forEach((n) => {
       n.inert = true
     })
     box.tabIndex = -1
-    ;(box.querySelector<HTMLElement>('input:not([hidden]):not(:disabled)') || box).focus()
+    const fields = box.querySelectorAll<HTMLElement>('input:not([type=hidden],[type=file]), textarea, select')
+    const first = Array.from(fields).find((el) => !el.matches(':disabled') && el.getClientRects().length)
+    ;(first ?? box).focus({ preventScroll: true })
     function keys(e: KeyboardEvent) {
       if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]') || !box) return
       if (e.key === 'Escape') {
@@ -73,7 +75,10 @@ export function useDialog(open: boolean, close: () => void, blocked: boolean) {
       if (e.key !== 'Tab') return
       const items = [
         ...box.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,[tabindex]'),
-      ].filter((n) => n.tabIndex >= 0 && !n.matches(':disabled') && n.getClientRects().length)
+      ].filter(
+        (n) =>
+          n.tabIndex >= 0 && !n.matches(':disabled') && !n.closest('[inert]') && n.getClientRects().length
+      )
       const index = items.indexOf(document.activeElement as HTMLElement)
       const matchesIndexEShiftKey = () => {
         return index === -1 || (e.shiftKey ? index === 0 : index === items.length - 1)

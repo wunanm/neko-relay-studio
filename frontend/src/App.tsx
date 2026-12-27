@@ -7,7 +7,7 @@ import './choices.css'
 import './WorkspaceFlow.css'
 import { useWorkspace } from './workbench/useWorkspace'
 import { WorkspaceServices } from './workbench/WorkspaceServices'
-const ProjectView = React.lazy(() => import('./workbench/ProjectView'))
+const WorkerShell = React.lazy(() => import('./workbench/WorkerShell'))
 const ChatTaskPane = React.lazy(() => import('./workbench/ChatTaskPane'))
 const MaintenancePanel = React.lazy(() =>
   import('./components/MaintenancePanel').then((m) => ({ default: m.MaintenancePanel }))
@@ -17,7 +17,7 @@ const NewCommandModal = React.lazy(() =>
   import('./components/NewCommandModal').then((m) => ({ default: m.NewCommandModal }))
 )
 // Fetch the inbox while the desktop reads preferences, without mounting it
-// early or preloading it for the standalone project view.
+// early or preloading it for remote workers.
 const loadInbox = () => import('./channels/AppShell')
 if (window.desktopAPI?.isDesktop) void loadInbox().catch(() => {})
 const AppShell = React.lazy(loadInbox)
@@ -28,9 +28,7 @@ export const App: React.FC = () => {
     textTasks,
     backendOnline,
     isDesktopApp,
-    refreshTextTasks,
     registerCreatedTask,
-    linkedTask,
     linkConversation,
     phoneScope,
     setPhoneScope,
@@ -39,7 +37,6 @@ export const App: React.FC = () => {
     setSelectedId,
     modalOpen,
     setModalOpen,
-    startGroup,
     starter,
     setStarter,
     pluginDraft,
@@ -76,7 +73,7 @@ export const App: React.FC = () => {
               } as React.CSSProperties
             }
             onClick={() => {
-              linkConversation(activeText?.id)
+              linkConversation(undefined)
               setInbox(true)
             }}
           >
@@ -89,7 +86,9 @@ export const App: React.FC = () => {
       {window.desktopAPI && (
         <ErrorBoundary>
           <React.Suspense fallback={null}>
-            <PhoneLink scope={inbox ? phoneScope : { task: activeText }} />
+            <PhoneLink
+              scope={worker ? { task: activeText } : workspace.activeTask && !inbox ? undefined : phoneScope}
+            />
             <MaintenancePanel />
           </React.Suspense>
         </ErrorBoundary>
@@ -130,22 +129,28 @@ export const App: React.FC = () => {
   return (
     <div className={`orca-app-root ${isDesktopApp ? 'is-desktop' : ''}`}>
       {isDesktopApp && renderDesktopTitlebar()}
-      {!worker && inbox && (
-        <ErrorBoundary dismiss={() => setInbox(false)}>
+      {!worker && (
+        <ErrorBoundary>
           <React.Suspense fallback={<p>正在打开消息…</p>}>
             <AppShell
               onPhoneScope={window.desktopAPI?.phone ? setPhoneScope : undefined}
-              progressPanel={(id, tab, go, discuss) => (
-                <ChatTaskPane key={id} id={id} workspace={workspace} tab={tab} go={go} discuss={discuss} />
+              progressPanel={(id, tab, go, discuss, target) => (
+                <ChatTaskPane
+                  key={id}
+                  id={id}
+                  workspace={workspace}
+                  tab={tab}
+                  go={go}
+                  discuss={discuss}
+                  target={target}
+                />
               )}
               bin={bin}
               library={rows}
               services={<WorkspaceServices workspace={workspace} compact />}
-              startGroup={startGroup}
+              workspace={workspace}
               history={textTasks.filter((t) => !bin.removed.has(t.id))}
-              linkedTask={linkedTask}
               online={backendOnline}
-              visible={inbox}
               created={(created) => {
                 registerCreatedTask(created)
                 setSelectedId(created.id)
@@ -153,25 +158,14 @@ export const App: React.FC = () => {
                 setLeftTab('relay')
                 setSplitOpen(false)
               }}
-              desk={(id, tab = 'relay') => {
-                if (id) {
-                  setSelectedId(id)
-                  revealTask()
-                  setLeftTab(tab)
-                  setSplitOpen(false)
-                  void refreshTextTasks()
-                }
-                linkConversation(undefined)
-                setInbox(false)
-              }}
             />
           </React.Suspense>
         </ErrorBoundary>
       )}
       <RecycleDialog bin={bin} />
-      {(worker || !inbox) && (
+      {worker && (
         <React.Suspense fallback={<p>正在打开项目…</p>}>
-          <ProjectView workspace={workspace} />
+          <WorkerShell workspace={workspace} />
         </React.Suspense>
       )}
       {renderTaskEditor()}

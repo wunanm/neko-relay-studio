@@ -27,7 +27,7 @@ function phoneAssets(version: string) {
   const [major, minor, patch] = version.split('.').map(Number)
   const files = ['/', '/phone.css', '/phone.js']
   if (version !== '3.0.1') files.push('/phone.sw.js', '/phone.webmanifest', '/phone.svg')
-  if (major > 5 || (major === 5 && minor >= 9))
+  if (major === 6 || (major === 5 && minor >= 9))
     files.push('/phoneChat.js', '/phoneStream.js', '/phoneTask.js')
   const base = major > 6 || (major === 6 && minor >= 1) ? 'frontend/dist/phone' : 'backend/src/orchestration'
   const assets = new Map(

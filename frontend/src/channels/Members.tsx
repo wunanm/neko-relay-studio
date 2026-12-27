@@ -10,9 +10,16 @@ import {
   seat,
   strength,
   type Channel,
+  type Option,
   type Person,
   type Seat,
 } from './api'
+
+function assignmentNote(route: Option) {
+  if (route.requiresSpendCap) return '可用于咨询和接力。桌面端无法核验费用上限，暂不参与任务。'
+  if (route.reviewOnly) return '可独立审查，不参与工程写盘或智能编排。'
+  return '会话咨询与单人、双人文本任务使用该配置。工程任务按计划分配。'
+}
 
 export function ExperimentalBadge() {
   return (
@@ -305,10 +312,7 @@ export function Members({ loading, people, channel, close, save, initial }: Prop
                             : routeChoice.price === 'metered'
                               ? '按量计费'
                               : '额度未核实'}{' '}
-                        · 会话咨询与单人、双人文本任务使用该配置。
-                        {routeChoice.reviewOnly
-                          ? '可独立审查，不参与工程写盘或智能编排。'
-                          : '工程任务按计划分配。'}
+                        · {assignmentNote(routeChoice)}
                       </small>
                     </>
                   )}

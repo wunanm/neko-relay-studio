@@ -1,3 +1,4 @@
+import { parseResponse } from '../../../../packages/protocol/index.mts'
 import { useCallback, useRef, useState } from 'react'
 import { core, type Task, workQueue } from '../../services/core'
 import { useOnChange } from '../../useOnChange'
@@ -177,11 +178,14 @@ export function useDesk(props: DeskProps) {
     )
   async function projectAction(action: 'approval' | 'test' | 'resolve' | 'scope', fields: object) {
     if (!window.desktopAPI?.project) throw Error('请在桌面端确认项目操作。')
-    const response = (await window.desktopAPI.project({
+    const response = parseResponse(
       action,
-      id,
-      body: { idempotencyKey: crypto.randomUUID(), ...fields },
-    })) as { task: Task }
+      await window.desktopAPI.project({
+        action,
+        id,
+        body: { idempotencyKey: crypto.randomUUID(), ...fields },
+      })
+    )
     return response.task
   }
   async function approve(accept: boolean) {

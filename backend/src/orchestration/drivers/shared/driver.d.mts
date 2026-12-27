@@ -37,6 +37,8 @@ export type Driver = {
   modelId?: string
   reasoningEffort?: string
   structuredConversation?: boolean
+  acpFiles?: boolean
+  acpRelay?: boolean
   prepareDirect?: (key: string) => boolean
   prepareAcp?: (key: string) => boolean | undefined
   capabilities?: object
@@ -70,6 +72,7 @@ export type NativeRequest = Partial<
   native: {
     output?: ReturnType<typeof import('../../nativeConsole.mts').nativeConsole>
     workspacePath: string
+    acpGrant?: import('../../../acpFiles.mts').AcpFileGrant
     onThread: (id: string) => void
     onEvent: (event: object) => void
     threadId?: string
@@ -87,6 +90,6 @@ export type RuntimeContext = {
   env: NodeJS.ProcessEnv
   resources?: { accounts?: object[]; direct?: object; allowedKinds?: string[] }
   localAgents: Driver[]
-  memberHub?: { consume: (input: object) => boolean; bind: (hooks: MemberHooks) => void }
+  memberHub?: { consume: (input: object, bindings?: string[]) => boolean; bind: (hooks: MemberHooks) => void }
 }
 export type PoolFactory = (context: RuntimeContext) => Pool | undefined

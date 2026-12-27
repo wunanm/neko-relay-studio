@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 type PhoneRequests = { streams: { id: string; last?: string }[]; sent: string[]; approved: number }
@@ -11,16 +12,7 @@ type PhoneMessage = {
   relay?: { kind: string; root: string }
 }
 type Lab = Awaited<ReturnType<typeof import('./phoneChatFixture.mts').phoneFixture>>
-const shell = [
-  '/',
-  '/phone.css',
-  '/phone.js',
-  '/phone.svg',
-  '/phone.webmanifest',
-  '/phoneChat.js',
-  '/phoneStream.js',
-  '/phoneTask.js',
-]
+const shell = ['/', '/phone.css', '/phone.js', '/phone.svg', '/phone.webmanifest']
 const viewport = { width: 390, height: 844 }
 const visible = (page: import('playwright-core').Page, selector: string, text: string | RegExp) =>
   page.locator(selector).filter({ hasText: text }).first().waitFor()
@@ -73,7 +65,9 @@ async function fit(page: import('playwright-core').Page, step: string, expectedW
   }, step)
   if (step !== 'pairing' && process.argv.includes('--screenshots')) {
     const name = step.replaceAll(' ', '-')
-    const path = fileURLToPath(new URL(`../build/phone-chat-qa/${name}.png`, import.meta.url))
+    const folder =
+      process.env.NEKO_VERIFY_SHOTS ?? fileURLToPath(new URL('../build/phone-chat-qa/', import.meta.url))
+    const path = join(folder, `${name}.png`)
     await page.screenshot({ path, animations: 'disabled' })
   }
   assert.equal(metrics.viewport, expectedWidth, step)
@@ -174,8 +168,44 @@ async function checkChannelArt(page: import('playwright-core').Page, lab: Lab) {
   console.log('PASS desktop artwork on phone, group stack and direct portrait at 320 and 390px')
 }
 
+async function checkPhoneShell(page: import('playwright-core').Page) {
+  const report = await page.evaluate(async () => {
+    const scripts = Array.from(document.scripts, (entry) => new URL(entry.src).pathname)
+    const denied = await Promise.all(
+      [
+        '/phoneTask.js',
+        '/phoneChat.js',
+        '/phoneStream.js',
+        '/assets/index.js',
+        '/index.html',
+        '/phone.js?unlisted',
+      ].map(async (file) => (await fetch(file)).status)
+    )
+    return { scripts, denied }
+  })
+  assert.deepEqual(report.scripts, ['/phone.js'])
+  assert.deepEqual(report.denied, Array(6).fill(404))
+  const alerts = page.getByRole('button', { name: '通知', exact: true })
+  await alerts.focus()
+  await alerts.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '任务通知' })
+  await dialog.waitFor()
+  assert.ok(await dialog.locator('#notes p').count())
+  await fit(page, 'notifications')
+  assert.equal(await alerts.textContent(), '通知')
+  assert.equal(await dialog.evaluate((el) => el.contains(document.activeElement)), true)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.activeElement?.id === 'alerts')
+  await alerts.press('Enter')
+  await dialog.locator('#back').click()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.activeElement?.id === 'alerts')
+  console.log('PASS isolated phone bundle, notification keyboard access, dismiss and return focus')
+}
 async function readOnly(page: import('playwright-core').Page, lab: Lab) {
   const device = await pair(page, lab, lab.link.code, {})
+  await checkPhoneShell(page)
   await tab(page, 'chat')
   await page.waitForSelector(tile(lab.group.id))
   assert.equal(await page.locator('#channels button[data-id]').first().getAttribute('data-id'), lab.group.id)
@@ -240,6 +270,7 @@ async function groupChat(page: import('playwright-core').Page, lab: Lab, request
   await context.setOffline(true)
   await page.waitForSelector('#offline')
   assert.equal(await page.locator('#work').isVisible(), false)
+  assert.equal(await page.locator('#feed,#work option,#notes p,#confirm p:not(:empty)').count(), 0)
   lab.team.release()
   await waitForMessage(lab, lab.group, '分段回复已抵达，喵~')
   await lab.post(lab.group, '离线期间新增消息')
@@ -389,6 +420,7 @@ async function approvals(page: import('playwright-core').Page, lab: Lab, request
   await fit(page, 'diff')
   assert.equal(await lab.content(), 'export default 1;')
   await tab(page, 'approval')
+  await fit(page, 'candidate')
   await page.locator('#approval button.primary').click()
   await page.locator('#yes').click()
   await page.waitForFunction(() => document.querySelector('#approval')?.textContent?.includes('已完成'))
@@ -425,6 +457,63 @@ async function withdrawDuringHandoff(page: import('playwright-core').Page, lab: 
     'PASS withdrawn source dismisses the pending handoff without dispatch or losing typed instructions'
   )
 }
+async function verifyPhoneRequests(page: import('playwright-core').Page, lab: Lab, requests: PhoneRequests) {
+  const calls = [...lab.team.calls]
+  const jobs = [...lab.team.work]
+  const approvals = requests.approved
+  const sent: string[] = []
+  page.on('request', (req) => {
+    const url = new URL(req.url()).pathname
+    if (url === '/request' || url === '/amend') sent.push(url)
+  })
+  await tab(page, 'request')
+  const field = page.getByRole('textbox', { name: '需求内容' })
+  const submit = page.getByRole('button', { name: '提交需求' })
+  await field.fill('整理一次发布清单')
+  assert.equal(await page.locator('#mode').inputValue(), 'request')
+  await submit.click()
+  await visible(page, '#confirm', '整理一次发布清单')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#confirm[open]', { state: 'detached' })
+  assert.deepEqual(sent, [])
+  assert.equal(await field.inputValue(), '整理一次发布清单')
+  await submit.click()
+  await page.locator('#yes').click()
+  await visible(page, '#progress h1', '整理一次发布清单')
+  const menu = page.getByRole('combobox', { name: '当前任务' })
+  await menu.waitFor()
+  assert.equal(await menu.locator('option').count(), 2)
+  const selected = await menu.inputValue()
+  assert.deepEqual(sent, ['/request'])
+  await fit(page, 'picker')
+  await tab(page, 'request')
+  assert.equal(await page.locator('#mode').inputValue(), 'amend')
+  await field.fill('仅供第二项使用的草稿')
+  await menu.selectOption({ index: 0 })
+  await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('#tasks')?.selectedIndex === 0)
+  assert.equal(await field.inputValue(), '')
+  assert.equal(await page.locator('#mode').inputValue(), 'request')
+  await menu.selectOption(selected)
+  await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('#mode')?.value === 'amend')
+  await field.fill('按准备、验收与回退分列')
+  await submit.click()
+  await visible(page, '#confirm', '更新当前要求')
+  await page.locator('#yes').click()
+  await visible(page, '#progress .hero', '计划 v2')
+  assert.deepEqual(sent, ['/request', '/amend'])
+  await tab(page, 'approval')
+  await page.locator('#approval button.primary').click()
+  await visible(page, '#confirm', 'v2')
+  await lab.amend(selected)
+  await page.waitForSelector('#confirm[open]', { state: 'detached' })
+  await visible(page, '#approval', '计划 v3')
+  assert.equal(requests.approved, approvals)
+  assert.deepEqual(lab.team.calls, calls)
+  assert.deepEqual(lab.team.work, jobs)
+  console.log(
+    'PASS explicit phone request, task switch without draft leakage, amend, and stale approval dismissal'
+  )
+}
 export async function exercisePhone(page: import('playwright-core').Page, lab: Lab) {
   await page.setViewportSize(viewport)
   page.setDefaultTimeout(16000)
@@ -441,14 +530,23 @@ export async function exercisePhone(page: import('playwright-core').Page, lab: L
     if (route === '/message') requests.sent.push(request.postDataJSON().message)
     if (route === '/approve') requests.approved++
   })
+  await page.waitForSelector('#code')
+  await fit(page, 'connect')
   await readOnly(page, lab)
   const renewed = await lab.desk({ action: 'renew' })
-  const id = await pair(page, lab, renewed.code ?? '', { chat: true, approve: true, write: true })
+  const id = await pair(page, lab, renewed.code ?? '', {
+    chat: true,
+    approve: true,
+    write: true,
+    amend: true,
+    member: 'codex',
+  })
   await groupChat(page, lab, requests)
   await directAndRelay(page, lab)
   await manualTransfer(page, lab)
   await approvals(page, lab, requests)
   await withdrawDuringHandoff(page, lab)
+  await verifyPhoneRequests(page, lab, requests)
   await page.context().setOffline(true)
   await page.waitForSelector('#offline')
   await lab.desk({ action: 'revoke', id })

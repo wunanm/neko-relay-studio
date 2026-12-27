@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Trash2, X } from 'lucide-react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 
 type Item = { id: string; kind: 'task' | 'channel'; label: string; batch: string; at: string }
 type Change = { action: 'task' | 'channel' | 'project'; ids: string[]; path?: string }
-const url = '/api/orchestration/recycle'
 export function useRecycle(online: boolean) {
   const [items, set] = useState<Item[]>([]),
     [pending, ask] = useState<{ change: Change; title: string } | null>()
@@ -14,7 +13,8 @@ export function useRecycle(online: boolean) {
   useEffect(() => {
     if (!online) return
     const count = ++version.current
-    fetchJson<{ items: Item[] }>(url, { cache: 'no-store' })
+    rpc
+      .call('recycle', { cache: 'no-store' })
       .then((data) => {
         if (count === version.current && Array.isArray(data.items)) {
           set(data.items)
@@ -34,7 +34,7 @@ export function useRecycle(online: boolean) {
     wait(true)
     warn('')
     try {
-      const data = await fetchJson<{ items: Item[] }>(url, { method: 'POST', body: JSON.stringify(change) })
+      const data = await rpc.call('changeRecycle', { body: change })
       set(data.items)
       if (change.action !== 'restore' || !data.items.length) ask(undefined)
     } catch (event) {

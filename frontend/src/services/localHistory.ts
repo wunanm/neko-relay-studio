@@ -1,3 +1,4 @@
+import { ProtocolClient, parseRequest, type Transport } from '../../../packages/protocol/index.mts'
 import { historyMarker } from './uiPreferences'
 
 // IndexedDB uses structured cloning. Never stringify entire conversations on a keystroke.
@@ -79,9 +80,7 @@ async function readLegacy<T>(key: string, migrating = false): Promise<T | undefi
   return value
 }
 
-type Request = <T>(path: string, init?: RequestInit, timeout?: number) => Promise<T>
-let backend: Request | undefined
-const endpoint = '/api/orchestration/ui-record'
+let backend: ProtocolClient | undefined
 const queue = new Map<string, Promise<void>>()
 function serial<T>(key: string, action: () => Promise<T>) {
   const next = (queue.get(key) ?? Promise.resolve()).then(action)
@@ -96,8 +95,8 @@ function serial<T>(key: string, action: () => Promise<T>) {
   return next
 }
 const supported = (key: string) => key.length <= 512 && /^(?:discussion:|neko:card:).+$/u.test(key)
-function api<T>(request: Request, body: object) {
-  return request<T>(endpoint, { method: 'POST', body: JSON.stringify(body) })
+function write(request: ProtocolClient, key: string, value: unknown, ifMissing?: boolean) {
+  return request.call('uiWrite', { body: parseRequest('uiWrite', { key, value, ifMissing }) })
 }
 
 async function clearImported(key: string, source: unknown) {
@@ -117,14 +116,19 @@ async function clearImported(key: string, source: unknown) {
     }
   })
 }
-async function readThrough<T>(key: string, request: Request, migrating = false): Promise<T | undefined> {
-  const read = () => api<{ value: T | null }>(request, { key }).then((row) => row.value ?? undefined)
+async function readThrough<T>(
+  key: string,
+  request: ProtocolClient,
+  migrating = false
+): Promise<T | undefined> {
+  const read = () =>
+    request.call('uiRead', { body: { key } }).then((row) => (row.value ?? undefined) as T | undefined)
   const stored = migrating ? await read() : await read().catch(() => undefined)
   if (stored !== undefined) return stored
   const previous = await readLegacy<T>(key, migrating)
   if (previous === undefined) return undefined
   try {
-    const { saved } = await api<{ saved: boolean }>(request, { key, value: previous, ifMissing: true })
+    const { saved } = await write(request, key, previous, true)
     if (saved) {
       await clearImported(key, previous)
       return previous
@@ -139,7 +143,7 @@ async function readThrough<T>(key: string, request: Request, migrating = false):
 export function saveRecord(key: string, value: unknown) {
   return serial(key, async () => {
     if (!backend || !supported(key)) return saveLegacy(key, value)
-    const result = await api<{ saved: boolean }>(backend, { key, value })
+    const result = await write(backend, key, value)
     if (!result.saved) throw Error('保存本机记录失败')
   })
 }
@@ -147,13 +151,13 @@ export function loadRecord<T>(key: string) {
   return serial(key, () => (backend && supported(key) ? readThrough<T>(key, backend) : readLegacy<T>(key)))
 }
 
-export function connectHistory(request: Request) {
-  backend = request
+export function connectHistory(send: Transport) {
+  backend = new ProtocolClient(send)
 }
 
 // Only migrate records owned by the desktop app. The paired phone's
 // non-exportable device identity lives in a separate browser database.
-async function migrateHistory(request: Request) {
+async function migrateHistory(request: ProtocolClient) {
   const keys = new Set<string>()
   let complete = true
   try {
@@ -184,11 +188,7 @@ async function migrateHistory(request: Request) {
       complete = false
     }
   }
-  if (complete)
-    await request('/api/orchestration/preferences', {
-      method: 'POST',
-      body: JSON.stringify({ key: historyMarker, value: '1' }),
-    })
+  if (complete) await request.call('savePreferences', { body: { key: historyMarker, value: '1' } })
 }
 
 // Start only after React has mounted. Keep synchronous connection setup

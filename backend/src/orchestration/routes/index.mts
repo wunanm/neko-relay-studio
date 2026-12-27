@@ -1,4 +1,4 @@
-import { validateRequest } from '../../../../packages/protocol/index.mts'
+import { decodeRequest } from '../../../../packages/protocol/index.mts'
 import { channelRoutes } from './channels.mts'
 import { projectRoutes } from './projects.mts'
 import { systemRoutes } from './system.mts'
@@ -24,7 +24,27 @@ export function guardedRoutes<T>(channels: (request: import('./services.mjs').Ro
     retryWrite?: { id: string; token: string }
   ) {
     const base = '/api/orchestration'
-    validateRequest(method, pathname, input)
-    return channels({ method, pathname, input, actor, checkAccess, retryWrite, base })
+    const decoded = decodeRequest(method, pathname, input)
+    const result = await channels({
+      method,
+      pathname,
+      input: decoded.input,
+      read: decoded.read,
+      actor,
+      checkAccess,
+      retryWrite,
+      base,
+    })
+    if (
+      result &&
+      typeof result === 'object' &&
+      'body' in result &&
+      'status' in result &&
+      typeof result.status === 'number' &&
+      result.status >= 200 &&
+      result.status < 300
+    )
+      decoded.check(result.body)
+    return result
   }
 }

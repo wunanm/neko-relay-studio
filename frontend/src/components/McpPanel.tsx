@@ -2,7 +2,7 @@ import { keyedRows } from '../viewValues'
 import { useCommittedCallback } from '../services/useCommittedCallback'
 import { useEffect, useRef, useState } from 'react'
 import { Server, Plus, ShieldCheck } from 'lucide-react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 import { sendPick } from './RichInput'
 import './McpPanel.css'
 
@@ -31,7 +31,7 @@ type Entry = { name: string; tool: string; at: string; ms: number; status: strin
 type Result = { text: string; error: boolean; truncated: boolean }
 type Data = { servers: Service[]; history: Entry[]; result?: Result }
 const status = { online: '已连接', offline: '未连接', connecting: '连接中' }
-const api = (body: object) => fetchJson<Data>('/api/mcp', { method: 'POST', body: JSON.stringify(body) })
+const api = (body: { op: string } & Record<string, unknown>) => rpc.call('mcp', { body })
 const message = (e: unknown) => (e instanceof Error ? e.message : '请求失败，请检查本地后端。')
 const empty = { name: '', url: '', id: '' }
 

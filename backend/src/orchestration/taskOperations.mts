@@ -11,6 +11,7 @@ import { transition } from './workflow.mts'
 import { interruptReceipt } from './cliContract.mts'
 import { confirmStopped, countedCalls } from './recovery.mts'
 import { childWorkspace, draftFiles } from './childDraft.mts'
+import { hasMemberConsent } from './memberConsent.mts'
 import { catSeat } from '../store.mts'
 
 const tools = {
@@ -279,7 +280,7 @@ export async function taskOperations({
             member.health.remaining !== 0 &&
             member.capabilities?.tags?.includes('text') &&
             member.run &&
-            (!member.explicit || s.authorizedApis?.includes(agentId)),
+            hasMemberConsent(s, member),
           'SUBTASK_MEMBER'
         )
         requireValid(
@@ -492,6 +493,8 @@ export async function taskOperations({
       launch(created, call, async (childSignal: AbortSignal) => {
         const bindAccount = ({ accountKey, quota }: import('./drivers/runtime.mts').AccountBinding) =>
           !childSignal.aborted &&
+          (!agent?.acpFiles ||
+            (accountKey === call.connection.accountKey && hasMemberConsent(initial, agent))) &&
           !!update(taskId, 'subtaskAccount', ({ orchestration: s }: { orchestration: JobState }) => {
             if (!parentActive(s)) return
             const entry = required(

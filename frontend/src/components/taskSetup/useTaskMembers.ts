@@ -97,7 +97,15 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
     }
   }, [enabled, setExcluded])
 
-  const roster: Agent[] = [...(agents ?? [])]
+  // This form can approve a local price quote, but cannot attest a cap at
+  // a remote provider. Keep consultation/relay independent of task grants.
+  const capped = agents?.filter(
+    (a) => a.requiresSpendCap && (!channelId || channelAgents?.includes(a.agentId))
+  )
+  const capNotice = capped?.length
+    ? `${capped.map((a) => a.displayName ?? nameOf(a.agentId)).join('、')} 可在会话中使用。此处无法核验费用上限，暂不参与任务。`
+    : ''
+  const roster: Agent[] = (agents ?? []).filter((a) => !a.requiresSpendCap)
   const handleSingle = () => {
     for (const agentId of channelAgents ?? []) {
       if (agentId.startsWith('neko:claude-') && !roster.some((a) => a.agentId === agentId))
@@ -213,7 +221,13 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
       request.current = undefined
     }, [setNative, selectTarget, setAutoWrite, setAcceptance, discover])
   )
-  const binding = JSON.stringify([type, workspace, external.map((a) => a.agentId), memory.selection, cost])
+  const binding = JSON.stringify([
+    type,
+    workspace,
+    external.map((a) => [a.agentId, a.modelId, a.acpBinding]),
+    memory.selection,
+    cost,
+  ])
   const hasFish = pool.some((a) => a.agentId === 'dsh')
   const mcp = useTaskMcp(native && hasFish, workspace)
   const resolvePeerChoices = () =>
@@ -313,6 +327,7 @@ export function useTaskMembers(input: TaskInputs, projectPlan: ProjectPlan) {
   const chosen = smart ? pool.filter((a) => !team.settings.alternates.includes(a.agentId)) : pool
   return {
     agents,
+    capNotice,
     coreOnly,
     peers,
     choosePeers,

@@ -3,13 +3,14 @@ import { uiPreferences } from '../services/uiPreferences'
 import { Remove } from '../channels/RecycleBin'
 import { WorkspaceServices } from './WorkspaceServices'
 import { SceneGallery, sceneFor } from '../components/SceneGallery'
-import { Search, FolderOpen, Plus, RefreshCw } from 'lucide-react'
+import { Search, FolderOpen, Plus, RefreshCw, Users } from 'lucide-react'
 import { SpeakerAvatar } from '../components/NekoIcons'
 import { rowMeta } from '../components/taskRows'
 
 import type { Workspace } from './useWorkspace'
 import { AdvancedTaskButton } from './TaskViews'
-export function TaskSidebar({ workspace }: { workspace: Workspace }) {
+type Props = { workspace: Workspace; pick?: (id: string) => void; refreshIndex?: () => void }
+export function TaskSidebar({ workspace, pick, refreshIndex }: Props) {
   const {
     worker,
     catalog,
@@ -68,7 +69,15 @@ export function TaskSidebar({ workspace }: { workspace: Workspace }) {
               ? '正在重连后端'
               : '离线预览沙盒'}
         </span>
-        <button type="button" className="icon-tiny ml-auto" onClick={refreshAll} title="重连后端并刷新任务">
+        <button
+          type="button"
+          className="icon-tiny ml-auto"
+          onClick={() => {
+            void refreshAll()
+            refreshIndex?.()
+          }}
+          title="重连后端并刷新任务"
+        >
           <RefreshCw size={12} className={checking ? 'spin' : ''} />
         </button>
       </div>
@@ -99,12 +108,16 @@ export function TaskSidebar({ workspace }: { workspace: Workspace }) {
     </div>
   )
   return (
-    <aside className="orca-sidebar">
+    <aside className={pick ? 'orca-sidebar n-project-index' : 'orca-sidebar'} aria-label="全部项目">
       <div className="sidebar-brand">
-        <div className="brand-left">
-          <img src="/sprites/star-gem.webp" alt="Logo" className="tiny-gem" />
-          <span>neko</span>
-        </div>
+        {pick ? (
+          <strong>项目</strong>
+        ) : (
+          <div className="brand-left">
+            <img src="/sprites/star-gem.webp" alt="Logo" className="tiny-gem" />
+            <span>neko</span>
+          </div>
+        )}
         <button type="button" className="btn-orca btn-orca-primary" onClick={newTask}>
           <Plus size={13} /> 新建
         </button>
@@ -127,7 +140,7 @@ export function TaskSidebar({ workspace }: { workspace: Workspace }) {
             if (e.key === 'Escape') search('')
             if (e.key === 'Enter') {
               const first = [...groups.values()][0]?.[0]
-              if (first) setSelectedId(first.id)
+              if (first) (pick ?? setSelectedId)(first.id)
             }
           }}
         />
@@ -195,6 +208,7 @@ export function TaskSidebar({ workspace }: { workspace: Workspace }) {
                       type="button"
                       className={`orca-task-row ${isSelected ? 'is-selected' : ''}`}
                       onClick={() => {
+                        if (pick) return pick(t.id)
                         setSelectedId(t.id)
                         if (match?.source === '工友群') {
                           linkConversation(t.id)
@@ -271,7 +285,18 @@ export function TaskSidebar({ workspace }: { workspace: Workspace }) {
         ))}
       </div>
 
-      <WorkspaceServices workspace={workspace} />
+      {pick ? (
+        <button
+          type="button"
+          className="ext-launch"
+          onClick={() => window.dispatchEvent(new Event('neko:setup-members'))}
+        >
+          <Users size={16} />
+          Agent 接入中心
+        </button>
+      ) : (
+        <WorkspaceServices workspace={workspace} />
+      )}
       <SceneGallery {...scenes} current={sceneFor('auto', activeTask)} />
       {renderSidebarStatusCard()}
     </aside>

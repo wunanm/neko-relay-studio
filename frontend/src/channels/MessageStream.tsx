@@ -1,5 +1,13 @@
 import { tableStage, sessionDisplay } from './collaboration'
-import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { Square } from 'lucide-react'
 import { SpeakerAvatar, SceneArt } from '../components/NekoIcons'
 import { ChatText } from '../components/ChatText'
@@ -8,6 +16,8 @@ import { stage } from './ChannelHeader'
 import { pairedQuestions } from './composer'
 import { MessageBubble } from './MessageBubble'
 import type { Chat } from './useChat'
+import { timeline } from './executionGraph'
+const ExecutionCard = lazy(() => import('./ExecutionCard'))
 // Tick only the waiting row, even when the provider has not sent a single byte.
 function ReplyStatus({ job, label }: { job: Activity; label: string }) {
   const [now, tick] = useState(Date.now)
@@ -27,17 +37,39 @@ function ReplyStatus({ job, label }: { job: Activity; label: string }) {
     </output>
   )
 }
-function StreamingReply({ chat, job }: { chat: Chat; job: Activity }) {
-  const { replies, follow, log } = chat
+function StreamingMessageBubble({ chat, job }: { chat: Chat; job: Activity }) {
+  const { replies, follow, log, thread, topic, stop, name } = chat
+  const visible = (job.thread ?? '') === thread
   const subscribe = useCallback(
     (notify: () => void) => replies.subscribe(job.key, notify),
     [replies, job.key]
   )
   const text = useSyncExternalStore(subscribe, () => replies.read(job.key))
   useLayoutEffect(() => {
-    if (text && log.current && follow.current) log.current.scrollTop = log.current.scrollHeight
-  }, [text, log, follow])
-  return text ? <div className="n-bubble n-stream">{text}</div> : null
+    if (visible && text && log.current && follow.current) log.current.scrollTop = log.current.scrollHeight
+  }, [text, log, follow, visible])
+  return (
+    <article className="n-busy">
+      <SpeakerAvatar speaker={avatar(job.target)} size={39} interactive={false} />
+      <div className="n-content">
+        <div className="n-row">
+          <ReplyStatus job={{ ...job, partial: text }} label={name(job.target)} />
+          {!visible && (
+            <button type="button" onClick={() => topic(job.thread ?? '')}>
+              查看对话
+            </button>
+          )}
+          {!job.relay && (
+            <button type="button" aria-label={`停止${name(job.target)}回复`} onClick={() => stop(job.key)}>
+              <Square size={12} />
+              停止回复
+            </button>
+          )}
+        </div>
+        {visible && text && <div className="n-bubble n-stream">{text}</div>}
+      </div>
+    </article>
+  )
 }
 export function MessageStream({ chat }: { chat: Chat }) {
   const {
@@ -56,10 +88,9 @@ export function MessageStream({ chat }: { chat: Chat }) {
     manage,
     byId,
     running,
-    topic,
-    stop,
   } = chat
   const visible = messages.filter((message) => (message.thread ?? '') === thread)
+  const rows = timeline(visible, roomChannel.tasks, thread)
   const { sibling, hidden } = pairedQuestions(visible)
   const { phases, skip, auditsOnReply } = sessionDisplay(visible, room?.receipts ?? [])
   const displayedBatches = new Set(visible.map((message) => message.batch).filter(Boolean))
@@ -79,7 +110,7 @@ export function MessageStream({ chat }: { chat: Chat }) {
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 45
       }}
     >
-      {!visible.length && !pending.some((outgoing) => outgoing.thread === thread) && (
+      {!rows.length && !pending.some((outgoing) => outgoing.thread === thread) && (
         <div className="n-empty">
           <SceneArt scene="welcome" />
           <h2>
@@ -122,8 +153,15 @@ export function MessageStream({ chat }: { chat: Chat }) {
         </div>
       )}
 
-      {visible.map((message) =>
-        hidden.has(message.id) || skip.has(message.id) ? null : (
+      {rows.map((row) => {
+        if ('task' in row)
+          return (
+            <Suspense key={`task:${row.task.id}`} fallback={<p role="status">正在同步任务…</p>}>
+              <ExecutionCard job={row.task} chat={chat} />
+            </Suspense>
+          )
+        const { message } = row
+        return hidden.has(message.id) || skip.has(message.id) ? null : (
           <MessageBubble
             key={message.id}
             chat={chat}
@@ -134,7 +172,7 @@ export function MessageStream({ chat }: { chat: Chat }) {
             replyCount={refs.get(message.id)}
           />
         )
-      )}
+      })}
       {pending
         .filter(
           (outgoing, index, all) =>
@@ -163,30 +201,7 @@ export function MessageStream({ chat }: { chat: Chat }) {
           </article>
         ))}
       {running.map((job) => (
-        <article className="n-busy" key={job.key}>
-          <SpeakerAvatar speaker={avatar(job.target)} size={39} interactive={false} />
-          <div className="n-content">
-            <div className="n-row">
-              <ReplyStatus job={job} label={name(job.target)} />
-              {(job.thread ?? '') !== thread && (
-                <button type="button" onClick={() => topic(job.thread ?? '')}>
-                  查看对话
-                </button>
-              )}
-              {!job.relay && (
-                <button
-                  type="button"
-                  aria-label={`停止${name(job.target)}回复`}
-                  onClick={() => stop(job.key)}
-                >
-                  <Square size={12} />
-                  停止回复
-                </button>
-              )}
-            </div>
-            {(job.thread ?? '') === thread && job.partial && <StreamingReply chat={chat} job={job} />}
-          </div>
-        </article>
+        <StreamingMessageBubble key={job.key} job={job} chat={chat} />
       ))}
     </div>
   )

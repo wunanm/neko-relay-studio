@@ -1,0 +1,158 @@
+.n-log article.n-exec {
+  display: block;
+  max-width: min(100%, 780px);
+  margin: 12px 0 20px;
+}
+.n-exec-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-1);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.n-exec[data-status="awaiting_merge_approval"] .n-exec-inner {
+  border-color: color-mix(in srgb, var(--mint) 52%, var(--line));
+}
+.n-exec-head,
+.n-exec-status,
+.n-exec-tier,
+.n-exec-files,
+.n-exec-sub,
+.n-exec-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.n-exec-head {
+  gap: 8px 12px;
+}
+.n-exec-head strong {
+  flex: 1 1 12em;
+  min-width: 0;
+  line-height: 1.55;
+  font-size: 14px;
+}
+.n-exec-head svg,
+.n-exec-actions svg,
+.n-exec-file svg {
+  flex: none;
+}
+.n-exec-tier,
+.n-exec-status,
+.n-exec-sub {
+  font-size: 12px;
+  color: var(--fg-1);
+}
+.n-exec-tier {
+  color: var(--lav);
+  font-variant-numeric: tabular-nums;
+}
+.n-exec-status {
+  color: var(--mint);
+}
+.n-exec:is([data-status="failed"], [data-status="blocked"], [data-status="needs_revision"]) .n-exec-status {
+  color: var(--gold);
+}
+.n-exec-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.ns5 .n-exec-actions button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.ns5 .n-exec button.n-exec-file {
+  justify-content: flex-start;
+  max-width: 100%;
+  padding: 3px 6px;
+  font: 12px / 1.5 var(--mono, monospace);
+  color: var(--lav);
+  background: var(--bg-0);
+  border: 1px solid var(--line);
+}
+.ns5 .n-exec button.n-exec-file:hover {
+  border-color: var(--lav);
+}
+.n-exec-dependencies {
+  container: exec-flow / inline-size;
+  overflow: auto;
+  max-height: 300px;
+  padding: 2px 0;
+}
+.n-exec-graph {
+  display: flex;
+  position: relative;
+  gap: 32px;
+  width: max-content;
+  min-width: 100%;
+  align-items: center;
+}
+.n-exec-graph > svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--lav);
+  opacity: 0.65;
+}
+.n-exec-lane {
+  display: grid;
+  gap: 10px;
+}
+.n-exec-step {
+  width: 172px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-2);
+  border-radius: 10px;
+  font-size: 12px;
+}
+.n-exec-step[data-status="running"] {
+  border-color: var(--mint);
+}
+.n-exec-step[data-status="succeeded"] b {
+  color: var(--mint);
+}
+.n-exec-step[data-status="failed"] b {
+  color: var(--gold);
+}
+.n-exec-step > span {
+  display: -webkit-box;
+  line-clamp: 3;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@container exec-flow (max-width: 380px) {
+  .n-exec-graph {
+    gap: 14px;
+  }
+  .n-exec-step {
+    width: clamp(118px, calc(50cqi - 7px), 172px);
+    padding: 7px;
+  }
+  .ns5 .n-exec button.n-exec-file {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+}
+@media (max-width: 720px) {
+  .n-exec-inner {
+    padding: 10px;
+    gap: 7px;
+  }
+  .n-exec-head strong {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .ns5 .n-exec-actions button,
+  .ns5 .n-exec button.n-exec-file {
+    min-height: 34px;
+  }
+}

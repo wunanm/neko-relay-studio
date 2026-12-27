@@ -16,7 +16,7 @@ import { catSeat } from '../services/models'
 import { DEFAULT_MODEL_CATALOG } from '../types/relay'
 import { reasons, registerNames } from '../services/core'
 import { SpeakerAvatar } from './NekoIcons'
-import { DriverSetup, type DriverChoice, type DriverBinding } from './DriverSetup'
+import { DriverSetup, type DriverChoice, type DriverDiscovery, type DriverBinding } from './DriverSetup'
 import './MemberCenter.css'
 
 type Member = {
@@ -38,6 +38,7 @@ type Member = {
 type Info = {
   drivers?: DriverBinding[]
   choice?: DriverChoice
+  discovery?: DriverDiscovery
   members: Member[]
   done: boolean
   encryption: boolean

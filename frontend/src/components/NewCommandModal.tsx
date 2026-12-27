@@ -1,3 +1,4 @@
+import './CommandDrawer.css'
 import { uiPreferences } from '../services/uiPreferences'
 import { taskReferences, type TaskCandidate, type TaskRelated } from '../channels/taskReferences'
 import { useCallback } from 'react'
@@ -283,7 +284,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
             onClick={() => selectType(value)}
           >
             {label}
-            {value === 'smart' ? ' · 推荐' : ''}
+            {value === 'project' && <small>赛马、接力或审查</small>}
           </button>
         ))}
     </fieldset>
@@ -388,7 +389,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
   return (
     <div
       role="presentation"
-      className="orca-modal-backdrop"
+      className="orca-modal-backdrop ns-drawer-layer"
       onPointerDown={(e) => {
         fromBackdrop.current = e.target === e.currentTarget
       }}
@@ -396,11 +397,17 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
         if (fromBackdrop.current && e.target === e.currentTarget && !submitting && !lib.busy) onClose()
       }}
     >
-      <div ref={ref} className="orca-modal" role="dialog" aria-modal="true" aria-label="新建任务">
+      <div
+        ref={ref}
+        className="orca-modal ns-command-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="高级自定义编排"
+      >
         <div className="orca-modal-head">
           <strong>
             <img src="/sprites/star-gem.webp" alt="" />
-            新建任务
+            高级自定义编排
           </strong>
           <button
             type="button"
@@ -450,7 +457,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
               <small>只交付分析或文案</small>
             </button>
           </fieldset>
-          {!window.desktopAPI?.project && taskModes}
+          {taskModes}
           {renderNsLocation()}
 
           {!!references.length && (
@@ -526,7 +533,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
               type="button"
               aria-expanded={custom}
               aria-controls="ns-custom-body"
-              aria-label="自定义设置"
+              aria-label="自定义设置 · 成员与预算"
               onClick={() => expand(!custom)}
             >
               <span className="ns-method">
@@ -535,11 +542,10 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
               </span>
               {setup.summary}
               <span>
-                自定义设置 <ChevronDown size={15} />
+                成员与预算 <ChevronDown size={15} />
               </span>
             </button>
             <div id="ns-custom-body" hidden={!custom} className="ns-custom-body">
-              {window.desktopAPI?.project && taskModes}
               {setup.launchAvailable && (
                 <label className="core-option">
                   <input

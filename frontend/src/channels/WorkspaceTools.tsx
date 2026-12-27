@@ -9,6 +9,7 @@ import { Sheet } from './Members'
 import type { Chat, Materials } from './useChat'
 import type { ModelCatalog } from '../types/relay'
 import { WorkspaceContext } from './WorkspaceContext'
+import './workspaceChannel.css'
 
 type Props = { chat: Chat; view: CoreView; select: (items?: Materials) => void; catalog: ModelCatalog }
 type ArchiveMessage = {

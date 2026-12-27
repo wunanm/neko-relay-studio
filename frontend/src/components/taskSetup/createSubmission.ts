@@ -1,4 +1,5 @@
-import { core, type Task } from '../../services/core'
+import { parseResponse } from '../../../../packages/protocol/index.mts'
+import { core } from '../../services/core'
 import { paths } from './fileScope'
 import type { TaskPlan } from './useTaskPlan'
 
@@ -93,7 +94,8 @@ export function createSubmission(plan: TaskPlan) {
   ) {
     if (!primary || !ready) throw Error(warning || '请检查团队和授权设置')
     const author = primary.agentId
-    const critic = secondary?.agentId
+    const critic = secondary?.agentId ?? ''
+    if (dual && !critic) throw Error('请先选择第二位成员。')
     const members = dual ? [author, critic] : [author]
     if (
       exploring &&
@@ -199,13 +201,14 @@ export function createSubmission(plan: TaskPlan) {
         : undefined,
     })
     const body = buildTaskRequest()
-    const signature = JSON.stringify([launch, body])
+    const signature = JSON.stringify([launch, body, binding])
     if (request.current?.signature !== signature) request.current = { signature, key: crypto.randomUUID() }
     const requestKey = request.current.key
     const applyExternal = async () => {
       if (permitted !== binding || !window.desktopAPI?.members) throw Error('请确认本次外部成员授权')
       await window.desktopAPI.members({
         action: 'permit',
+        bindings: external.flatMap((a) => (a.acpBinding ? [a.acpBinding] : [])),
         task: { ...body, idempotencyKey: requestKey },
       })
     }
@@ -214,12 +217,17 @@ export function createSubmission(plan: TaskPlan) {
     }
     async function launchDesktop() {
       if (!window.desktopAPI?.project) throw Error('桌面连接已断开，请重新打开任务。')
-      return (await window.desktopAPI.project({
-        action: 'launch',
-        body: { ...body, idempotencyKey: requestKey },
-      })) as { task: Task }
+      return parseResponse(
+        'create',
+        await window.desktopAPI.project({
+          action: 'launch',
+          body: { ...body, idempotencyKey: requestKey },
+        })
+      )
     }
-    const { task } = launch ? await launchDesktop() : await core.post('', body, requestKey)
+    const { task } = launch
+      ? await launchDesktop()
+      : await core.create({ ...body, idempotencyKey: requestKey })
     request.current = undefined
     confirm('')
     setRework(false)

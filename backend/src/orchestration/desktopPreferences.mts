@@ -9,6 +9,7 @@ const allowed = new Set([
   'neko:archived',
   'neko.scene.character',
   'neko:drawer-width',
+  'neko:pane-percent',
   'neko:last-terminal',
   'history_migrated_v63',
 ])

@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { FolderOpen, ScanSearch } from 'lucide-react'
 import { channels } from '../channels/api'
 import { smokeDriver } from './smokeDriver'
 import { reasons } from '../services/core'
@@ -11,7 +11,10 @@ export type DriverBinding = {
   model?: string
   executable?: string
   hasKey?: boolean
+  acp?: boolean
 }
+type Detected = { id: string; ticket: string; label: string; models: string[] }
+export type DriverDiscovery = { choices: Detected[]; hint: string }
 export type DriverChoice = { id: string; ticket: string; file: string }
 type DriverMember = { id: string; enabled: boolean; status: string; reason?: string; model: string }
 type Props = {
@@ -19,10 +22,12 @@ type Props = {
   members: DriverMember[]
   busy: boolean
   encryption: boolean
-  invoke: (body: Record<string, unknown>) => Promise<{ choice?: DriverChoice; members: DriverMember[] }>
+  invoke: (
+    body: Record<string, unknown>
+  ) => Promise<{ choice?: DriverChoice; discovery?: DriverDiscovery; members: DriverMember[] }>
   lock: (name: string) => void
 }
-type Action = 'saveDriver' | 'removeDriver' | 'chooseDriver' | 'smokeDriver'
+type Action = 'discoverDrivers' | 'saveDriver' | 'removeDriver' | 'chooseDriver' | 'smokeDriver'
 
 export function DriverSetup(props: Props) {
   const [id, select] = useState(props.rows[0].id)
@@ -60,6 +65,12 @@ function DriverForm({
   lock,
 }: Props & { row: DriverBinding; member?: DriverMember }) {
   const api = row.id === 'kimi'
+  const kimi = row.id === 'kimi-code'
+  const discoverable = kimi || row.id === 'claude'
+  const [found, setFound] = useState<Detected[]>([])
+  const [selected, select] = useState('')
+  const detected = found.find((value) => value.ticket === selected)
+  const [scanning, setScanning] = useState(false)
   const [choice, choose] = useState<DriverChoice>()
   const [model, setModel] = useState(row.model ?? member?.model ?? '')
   const [key, setKey] = useState('')
@@ -67,11 +78,35 @@ function DriverForm({
   const [error, fail] = useState('')
   const [confirm, setConfirm] = useState<Action>()
   const active = useRef(false)
-  const dirty = !!(choice || key || model !== (row.model ?? member?.model ?? ''))
+  const dirty = !!(choice || detected || key || model !== (row.model ?? member?.model ?? ''))
   function reset() {
     setConfirm(undefined)
     fail('')
     notify('')
+  }
+  function pickCandidate(next?: Detected) {
+    reset()
+    choose(undefined)
+    select(next?.ticket ?? '')
+    if (next) setModel(next.models.includes(model) ? model : (next.models[0] ?? ''))
+  }
+  function clearDetected() {
+    setFound([])
+    select('')
+  }
+  async function scan() {
+    setScanning(true)
+    clearDetected()
+    try {
+      const { discovery } = await invoke({ action: 'discoverDrivers', id: row.id })
+      if (!discovery) throw Error('未能读取本机安装信息，请重试。')
+      const choices = discovery.choices.filter((item) => item.id === row.id)
+      setFound(choices)
+      if (choices.length) pickCandidate(choices[0])
+      notify(discovery.hint || '已找到可用配置。请核对来源和型号，再保存连接。')
+    } finally {
+      setScanning(false)
+    }
   }
   async function checkLive(id: string) {
     if (!member?.enabled || dirty) throw Error('请先保存并启用当前连接。')
@@ -94,14 +129,19 @@ function DriverForm({
     lock(action)
     const id = row.id
     try {
-      if (action === 'chooseDriver') {
+      if (action === 'discoverDrivers') await scan()
+      else if (action === 'chooseDriver') {
         const result = await invoke({ action, id })
-        if (result.choice?.id === id) choose(result.choice)
+        if (result.choice?.id === id) {
+          clearDetected()
+          choose(result.choice)
+        }
       } else if (action === 'smokeDriver') {
         await checkLive(id)
       } else if (action === 'removeDriver') {
         await invoke({ action, id })
         choose(undefined)
+        clearDetected()
         setKey('')
         setModel('')
         notify('本机绑定已移除。启动配置中的同名连接将保持停用。')
@@ -110,10 +150,11 @@ function DriverForm({
           action,
           id,
           model,
-          ...(api ? { key } : { ticket: choice?.ticket }),
+          ...(api ? { key } : detected ? { discovery: detected.ticket } : { ticket: choice?.ticket }),
         })
         setKey('')
         choose(undefined)
+        clearDetected()
         setModel(model.trim())
         notify(
           members.find((entry) => entry.id === id)?.enabled
@@ -124,7 +165,8 @@ function DriverForm({
     } catch (e) {
       fail((e as Error).message.replace(/^.*?Error: /, ''))
     } finally {
-      if (action !== 'chooseDriver') window.dispatchEvent(new Event('neko:members-changed'))
+      if (action !== 'chooseDriver' && action !== 'discoverDrivers')
+        window.dispatchEvent(new Event('neko:members-changed'))
       lock('')
       active.current = false
     }
@@ -140,7 +182,9 @@ function DriverForm({
       <small>
         {api
           ? '使用 Moonshot API，密钥仅交给 api.moonshot.cn。'
-          : '请先在对应客户端登录，再选择可信的本机可执行文件。仅启用文本调用。'}
+          : discoverable
+            ? '先在官方客户端登录。探测只检查本机安装与配置，不启动程序或发送消息。'
+            : '请先在对应客户端登录，再选择可信的本机可执行文件。仅启用文本调用。'}
       </small>
       {!row.configured && member && <small>当前使用启动配置。保存后，本机绑定将优先使用。</small>}
       {api ? (
@@ -162,40 +206,39 @@ function DriverForm({
           />
         </label>
       ) : (
-        <div className="mc-driver-path">
-          <button
-            type="button"
-            className="btn-orca"
-            disabled={busy || !encryption}
-            onClick={() => void run('chooseDriver')}
-          >
-            <FolderOpen size={13} />
-            选择程序
-          </button>
-          <span>{choice?.file ?? row.executable ?? '尚未选择'}</span>
-        </div>
+        <ProgramSelect
+          row={row}
+          busy={busy}
+          locked={!encryption || busy}
+          scanning={scanning}
+          run={run}
+          choice={choice}
+          found={found}
+          detected={detected}
+          pickCandidate={pickCandidate}
+        />
       )}
       {!encryption && <small role="alert">系统加密不可用，本机绑定未写入。</small>}
-      <label>
-        模型 ID
-        <input
-          className="orca-input"
-          required
-          disabled={busy}
-          maxLength={241}
-          placeholder={row.id === 'opencode' ? '服务商/模型 ID' : '输入账号可用的模型 ID'}
-          value={model}
-          onChange={(event) => {
-            reset()
-            setModel(event.target.value)
-          }}
-        />
-      </label>
+      <DriverModel
+        row={row}
+        model={model}
+        busy={busy}
+        detected={detected}
+        change={(value) => {
+          reset()
+          setModel(value)
+        }}
+      />
       <div className="mc-actions">
         <button
           type="submit"
           className="btn-orca btn-neko"
-          disabled={busy || !encryption || (!api && !choice && !row.executable) || (!dirty && row.configured)}
+          disabled={
+            busy ||
+            !encryption ||
+            (!api && !choice && !detected && !row.executable && !row.acp) ||
+            (!dirty && row.configured)
+          }
         >
           保存连接
         </button>
@@ -229,5 +272,141 @@ function DriverForm({
       {error && <small role="alert">{error}</small>}
       {notice && <small role="status">{notice}</small>}
     </form>
+  )
+}
+
+type ProgramProps = {
+  row: DriverBinding
+  busy: boolean
+  locked: boolean
+  scanning: boolean
+  run: (action: Action) => Promise<void>
+  choice?: DriverChoice
+  detected?: Detected
+  found: Detected[]
+  pickCandidate: (next?: Detected) => void
+}
+function ProgramSelect({
+  row,
+  busy,
+  locked,
+  scanning,
+  run,
+  choice,
+  detected,
+  found,
+  pickCandidate,
+}: ProgramProps) {
+  const kimi = row.id === 'kimi-code'
+  const discoverable = kimi || row.id === 'claude'
+  return (
+    <>
+      <div className="mc-driver-path">
+        {discoverable && (
+          <button
+            type="button"
+            className="btn-orca"
+            disabled={locked}
+            aria-busy={scanning}
+            onClick={() => void run('discoverDrivers')}
+          >
+            <ScanSearch size={14} aria-hidden="true" />
+            {scanning ? '正在探测…' : '探测本机 ACP'}
+          </button>
+        )}
+        {!kimi && (
+          <button
+            type="button"
+            className="btn-orca"
+            disabled={locked}
+            onClick={() => void run('chooseDriver')}
+          >
+            <FolderOpen size={13} />
+            选择程序
+          </button>
+        )}
+        {!detected && (
+          <span>{choice?.file ?? (row.acp ? '已加密绑定 ACP' : (row.executable ?? '尚未选择'))}</span>
+        )}
+      </div>
+      {detected && (
+        <label>
+          程序与配置来源
+          <select
+            className="orca-input"
+            value={detected.ticket}
+            disabled={busy}
+            onChange={(event) => pickCandidate(found.find((item) => item.ticket === event.target.value))}
+          >
+            {found.map((hit) => (
+              <option key={hit.ticket} value={hit.ticket}>
+                {hit.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {(detected || (row.acp && !choice)) && (
+        <small>
+          {kimi
+            ? 'Kimi Code 支持问答与结构化接力，可能另行计费。工程任务还需核验额度和费用上限，当前桌面版未接入该核验。'
+            : '需支持会话内工具的 Claude ACP 版本。支持结构化接力，工程授权后只读写指定文件，测试由宿主执行。'}
+        </small>
+      )}
+      {choice && row.id === 'claude' && <small>手动选择将使用文本 CLI。保存后会替换原有连接。</small>}
+    </>
+  )
+}
+function DriverModel({
+  row,
+  busy,
+  model,
+  detected,
+  change,
+}: Pick<ProgramProps, 'row' | 'busy' | 'detected'> & { model: string; change: (value: string) => void }) {
+  const list = useId()
+  const kimi = row.id === 'kimi-code'
+  return kimi ? (
+    <label>
+      模型
+      <select
+        className="orca-input"
+        required
+        disabled={busy || !detected}
+        value={model}
+        onChange={(event) => change(event.target.value)}
+      >
+        {detected ? (
+          detected.models.map((id) => (
+            <option key={id} value={id}>
+              {id}
+            </option>
+          ))
+        ) : (
+          <option value={model}>{model || '先探测本机登录配置'}</option>
+        )}
+      </select>
+    </label>
+  ) : (
+    <label>
+      模型 ID
+      <input
+        list={detected ? list : undefined}
+        className="orca-input"
+        required
+        disabled={busy}
+        maxLength={241}
+        placeholder={row.id === 'opencode' ? '服务商/模型 ID' : '输入账号可用的模型 ID'}
+        value={model}
+        onChange={(event) => change(event.target.value)}
+      />
+      {detected && (
+        <datalist id={list}>
+          {detected.models.map((id) => (
+            <option key={id} value={id} />
+          ))}
+        </datalist>
+      )}
+    </label>
   )
 }

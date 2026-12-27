@@ -119,7 +119,7 @@ const errors: Array<string> = [],
 const button = (page: import('playwright-core').Page, name: string) =>
   page.getByRole('button', { name, exact: true }).first()
 const tab = (page: import('playwright-core').Page, text: string | RegExp) =>
-  page.locator('.pane-tabs button').filter({ hasText: text }).first().click()
+  page.locator('.n-workbench .n-desk-tools button').filter({ hasText: text }).first().click()
 const shot = async (page: import('playwright-core').Page, name: string) => {
   if (captures.has(name)) return
   await page.screenshot({ path: path.join(dir, `${name}.png`), timeout: 12000 })
@@ -159,7 +159,9 @@ async function pageFor(mode: string, origin = url) {
     .click({ timeout: 3000 })
     .catch(() => {})
   const board = page.locator('.lb')
-  if (!(await board.isVisible())) await page.getByText(title, { exact: true }).first().click()
+  await button(page, '全部项目').click()
+  await page.locator('.n-project-index .orca-task-row').filter({ hasText: title }).click()
+  await page.getByRole('separator', { name: '调整工作区宽度' }).press('End')
   await board.waitFor()
   if (mode === 'watch') {
     await tab(page, '终端')

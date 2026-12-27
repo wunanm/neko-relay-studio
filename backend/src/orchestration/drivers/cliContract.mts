@@ -32,7 +32,7 @@ export function cliCapabilities(agent: RuntimeMember) {
       login: 'probe',
       stream,
       usage: 'when_reported',
-      resume: !!agent.runNative,
+      resume: !!agent.runNative && !agent.acpFiles,
       workspace: !!agent.runNative,
       tools: !!agent.runNative,
       receipt: stream ? 'read_only' : 'exit_only',

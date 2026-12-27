@@ -1,10 +1,11 @@
-import { Send, X } from 'lucide-react'
+import { ExecutionControls } from './ExecutionControls'
+import { Send, Play, X } from 'lucide-react'
 import { useCallback, useEffect, useRef } from 'react'
 import { SpeakerAvatar } from '../components/NekoIcons'
 import { MessageEntry, QuoteStrip } from '../shared/ConversationView'
 import { avatar, channels, detail, option } from './api'
 import { ComposerTools } from './ComposerTools'
-import { insertMention, mentionTrigger } from './composer'
+import { insertMention, mentionTrigger, projectQuote } from './composer'
 import { sendLabel, spend, status } from './composerStatus'
 import type { Chat } from './useChat'
 export function Composer({ chat }: { chat: Chat }) {
@@ -39,6 +40,8 @@ export function Composer({ chat }: { chat: Chat }) {
     files,
     removeFile,
     send,
+    executing,
+    execution,
     disabled,
     memo,
     fallback,
@@ -46,6 +49,7 @@ export function Composer({ chat }: { chat: Chat }) {
   const { id, revision } = chat.channel
   const nextPreparation = useRef(new Map<string, number>())
   const standbyKey =
+    !executing &&
     chat.online &&
     !active &&
     room &&
@@ -143,7 +147,7 @@ export function Composer({ chat }: { chat: Chat }) {
           </button>
         </div>
       )}
-      {advice && !auto && !low && (
+      {!executing && advice && !auto && !low && (
         <small className="n-learn">
           本机学习 · 近期 {advice.rounds} 次短稿接力有 {advice.same} 次正文基本未变，建议单人直答。
         </small>
@@ -179,6 +183,7 @@ export function Composer({ chat }: { chat: Chat }) {
         />
       )}
       <ComposerTools chat={chat} />
+      {executing && <ExecutionControls chat={chat} />}
       {chat.exploration && target && (
         <small className="n-read-warning">
           仅本次 · 「{chat.channel.preferences?.project?.label}」的相关代码片段会发送给{name(target)}
@@ -205,8 +210,22 @@ export function Composer({ chat }: { chat: Chat }) {
                     ? '精简看图 · 仅查看附图'
                     : '原图可能增加用量'
                   : `${attachment.text?.length} 字`}{' '}
-                · 仅发送本次
+                · {executing && attachment[projectQuote] ? '源码引用' : '仅发送本次'}
               </small>
+              {executing && attachment[projectQuote] && (
+                <label className="n-source-consent">
+                  <input
+                    type="checkbox"
+                    aria-label={`本次附带源码 ${attachment.name}`}
+                    checked={execution.sourceConsent.checked(attachment.uploadId)}
+                    disabled={execution.pending}
+                    onChange={(event) =>
+                      execution.sourceConsent.choose(attachment.uploadId, event.target.checked)
+                    }
+                  />
+                  本次附带源码
+                </label>
+              )}
               <button
                 type="button"
                 aria-label="移除附件"
@@ -222,11 +241,17 @@ export function Composer({ chat }: { chat: Chat }) {
       <MessageEntry
         inputRef={input}
         disabled={disabled}
-        label={sendLabel(chat)}
-        hint={status(chat)}
-        details={spend(chat)}
+        pending={execution.pending}
+        label={executing ? (execution.pending ? '提交中' : '开始执行') : sendLabel(chat)}
+        hint={
+          executing
+            ? execution.problem ||
+              (execution.file ? `仅修改 ${execution.file} · 合并前确认` : '自动规划 · 合并前确认')
+            : status(chat)
+        }
+        details={executing ? '隔离执行，写回项目需要你确认' : spend(chat)}
         send={send}
-        icon={<Send size={14} />}
+        icon={executing ? <Play size={14} /> : <Send size={14} />}
         input={{
           onFocus: prepareRecipient,
           onPointerDown: prepareRecipient,
@@ -238,15 +263,18 @@ export function Composer({ chat }: { chat: Chat }) {
               void loadFile(event.clipboardData.files)
             }
           },
-          'aria-label': '消息草稿',
+          'aria-label': executing ? '工程需求' : '消息草稿',
+          readOnly: execution.pending,
           value: draft.text,
-          placeholder: direct
-            ? '输入私聊消息…'
-            : memo || (!target && !chat.addressError && !draft.handoff)
-              ? '仅本机备忘，不调用工友…'
-              : target
-                ? `发给${name(target)}，@ 可更换或添加工友…`
-                : '输入消息…',
+          placeholder: executing
+            ? '输入工程需求，例如「修改 src/menu.ts 的菜单定位」…'
+            : direct
+              ? '输入私聊消息…'
+              : memo || (!target && !chat.addressError && !draft.handoff)
+                ? '仅本机备忘，不调用工友…'
+                : target
+                  ? `发给${name(target)}，@ 可更换或添加工友…`
+                  : '输入消息…',
           onKeyDown: (event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return
             if (picker) {
@@ -262,7 +290,7 @@ export function Composer({ chat }: { chat: Chat }) {
               }
             } else if (event.key === 'Enter' && !event.shiftKey) {
               event.preventDefault()
-              void send()
+              if (!disabled && !execution.pending) void send()
             }
           },
           onChange: (event) => {
@@ -279,6 +307,7 @@ export function Composer({ chat }: { chat: Chat }) {
               pick(true)
             } else pick(false)
             const pinDefault =
+              !executing &&
               !direct &&
               !memo &&
               !draft.handoff &&

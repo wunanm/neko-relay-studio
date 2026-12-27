@@ -1,4 +1,5 @@
 import { ensureValue, keyedRows } from '../viewValues'
+import { nativePermissions } from './nativePermissions'
 import ProjectReport from './ProjectReport'
 import { createContext, useContext } from 'react'
 import { Boxes, CheckCircle2, CircleAlert, Hammer } from 'lucide-react'
@@ -24,6 +25,11 @@ const operations: Record<string, string> = {
 }
 
 function NativeActivity({ state }: { state: State }) {
+  const writers =
+    state.plan?.nodes.flatMap((node) => {
+      const id = state.handoffs?.[node.id]?.to ?? state.assignments?.[node.id] ?? node.selection?.pinned
+      return id && node.writeScope.length ? [id] : []
+    }) ?? []
   const meters = new Map(
     state.invocations
       .filter((c) => c.integrationBudget)
@@ -44,18 +50,16 @@ function NativeActivity({ state }: { state: State }) {
     .slice(-10)
   return (
     <section aria-label="原生工程活动">
-      <strong>原生工作区 · Codex / 猫猫 / 大肥鱼</strong>
+      <strong>原生工作区</strong>
       {state.status === 'awaiting_approval' && (
         <p>
           确认后成员可读写项目副本。
-          {state.project?.projectTests
-            ? 'Neko 将在干净副本中统一构建和测试，大肥鱼只使用文件工具及单独授权的 MCP。'
-            : state.project?.pytest
-              ? 'Codex 可调用自测命令，猫猫使用文件工具，由 Neko 代为编译。大肥鱼可调用 pytest 工具。'
-              : state.project?.python
-                ? 'Codex 和猫猫可运行本地命令，大肥鱼可用函数工具读写代码。'
-                : 'Codex 和猫猫可运行本地命令，大肥鱼可用函数工具读写代码、试构建和运行指定 Node 测试。'}
-          百炼直连大肥鱼每轮请求单独计费。相关内容可能发送给模型。请先移除敏感资料，仅授权可信项目。交付时仍需确认。
+          {nativePermissions(writers, state.acpFileMembers ?? [], {
+            projectTests: !!state.project?.projectTests,
+            pytest: !!state.project?.pytest,
+            python: !!state.project?.python,
+          })}
+          相关内容可能发送给模型。请先移除敏感资料，仅授权可信项目。交付时仍需确认。
         </p>
       )}
       {state.planning?.mcp && (

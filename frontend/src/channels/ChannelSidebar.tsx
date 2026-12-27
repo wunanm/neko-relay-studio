@@ -69,7 +69,7 @@ export function ChannelSidebar({
         </button>
       )}
       <hr />
-      <h3>{job ? '当前任务' : '群项目'}</h3>
+      <h3>{job ? '当前任务' : channel.kind === 'direct' ? '私聊项目' : '群项目'}</h3>
       {job ? (
         <>
           <button
@@ -97,13 +97,11 @@ export function ChannelSidebar({
             ))}
           </div>
         </>
-      ) : channel.kind === 'group' ? (
+      ) : (
         <button type="button" className="n-btn" onClick={openFiles}>
           <Files size={15} />
           {channel.preferences?.project?.label ?? '绑定只读目录'}
         </button>
-      ) : (
-        <p className="n-hint">可从对话创建任务。</p>
       )}
       <hr />
       <h3>本会话咨询</h3>

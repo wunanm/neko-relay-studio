@@ -1,3 +1,4 @@
+import type { RequestOf, RoomRequest } from '../../../packages/protocol/index.mts'
 import type { ChatBody } from '../contracts.mjs'
 import type { ChannelDirectory } from './drivers/channelMembers.mts'
 import type { RouteServices } from './routes/services.mjs'
@@ -9,21 +10,27 @@ type ChannelContext = Pick<RouteServices['host'], 'cardsAllowed' | 'options' | '
     runtime: RouteServices['runtime']
     fail: typeof import('./taskDefinition.mts').fail
   }
-type ChannelInput = ChatBody &
-  Parameters<StoreHandle['preferences']>[1] &
-  Parameters<StoreHandle['changeChannel']>[0] & {
-    taskDirectory?: boolean
-    binding?: string
-    id: string
-    query: string
-    path: string
-    taskId: string
+type Read = import('./routes/services.mjs').RouteRequest['read']
+
+function chatInput(input: RoomRequest): ChatBody {
+  const { key, message, optionKey, regenerate, batch, attachments } = input
+  if (!key || (!input.action && typeof message !== 'string'))
+    throw Object.assign(Error('消息编号或正文无效。'), { status: 400, code: 'INVALID_CHANNEL' })
+  return {
+    ...input,
+    key,
+    message: message ?? '',
+    optionKey: optionKey ?? undefined,
+    regenerate: regenerate ?? undefined,
+    batch: batch ?? undefined,
+    attachments: attachments ?? undefined,
   }
+}
 
 import type { StoreHandle } from '../contracts.mjs'
 import { channelFiles } from './channelFiles.mts'
 import { detectRegistration } from './drivers/detectRegistration.mts'
-function prepareSeat(ctx: ChannelContext, id: string, input: ChannelInput) {
+function prepareSeat(ctx: ChannelContext, id: string, input: RequestOf<'standby'>) {
   const channel = ctx.store.channel(id)
   const seat = channel.members.find((member) => member.key === input?.optionKey)
   const route = seat && ctx.directoryForChat().routes.get(seat.key)
@@ -47,32 +54,35 @@ export async function channelRoute(
   ctx: ChannelContext,
   method: string,
   pathname: string,
-  input: ChannelInput,
+  read: Read,
   actor: string
 ) {
   const { store, open, options, legacyTask, directoryForChat, fail } = ctx
   if (!['desktop', 'local-user'].includes(actor)) fail(403, 'LOCAL_ONLY', '会话仅供本机使用。')
   const base = '/api/orchestration'
   if (method === 'POST' && pathname === `${base}/channels/detect`) {
-    if (typeof input?.id !== 'string') fail(400, 'INVALID_CHANNEL', '请选择接入')
+    const input = read('detect')
     return { status: 200, body: await detectRegistration(input.id, ctx.env ?? process.env) }
   }
   const standby = pathname.match(/^\/api\/orchestration\/channels\/([\w-]+)\/standby$/)
   if (standby && method === 'POST') {
     await open()
-    return { status: 200, body: { started: prepareSeat(ctx, standby[1], input) } }
+    return { status: 200, body: { started: prepareSeat(ctx, standby[1], read('standby')) } }
   }
   const prefs = pathname.match(/^\/api\/orchestration\/channels\/([\w-]+)\/preferences$/)
   if (prefs) {
     if (method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED', '请求方法不支持')
     await open()
-    return { status: 200, body: await store.preferences(prefs[1], input, options) }
+    return {
+      status: 200,
+      body: await store.preferences(prefs[1], read('channelPreferences', 'draft', 'saveDraft'), options),
+    }
   }
   const files = pathname.match(/^\/api\/orchestration\/channels\/([\w-]+)\/files$/)
   if (files) {
     if (method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED', '请求方法不支持')
     await open()
-    return filesResponse(ctx, files[1], input)
+    return filesResponse(ctx, files[1], read('files', 'taskDirectory'))
   }
   const activity = pathname.match(/^\/api\/orchestration\/channels\/([\w-]+)\/activity$/)
   if (activity && method === 'GET') {
@@ -81,6 +91,7 @@ export async function channelRoute(
   }
   if (pathname === `${base}/recycle` && ['GET', 'POST'].includes(method)) {
     await open()
+    const input = method === 'POST' ? read('changeRecycle') : undefined
     const archive =
       method === 'POST' &&
       Array.isArray(input?.ids) &&
@@ -101,21 +112,26 @@ export async function channelRoute(
     return { status: 200, body: { channels: store.channels(), people: directoryForChat().people } }
   }
   if (pathname === `${base}/channels/search` && method === 'POST') {
+    const input = read('channelSearch')
     if (typeof input?.query !== 'string' || !input.query.trim() || input.query.length > 128)
       fail(400, 'INVALID_QUERY', '请输入搜索内容')
     await open()
     return { status: 200, body: { hits: store.channelSearch(input.query.trim()) } }
   }
-  return roomRequest(ctx, method, pathname, input)
+  return roomRequest(ctx, method, pathname, read)
 }
-async function filesResponse({ store, options, fail, get }: ChannelContext, id: string, input: ChannelInput) {
+async function filesResponse(
+  { store, options, fail, get }: ChannelContext,
+  id: string,
+  input: RequestOf<'files'>
+) {
   if (input?.taskDirectory === true) {
     const group = store.channel(id)
     const root = store.boundRoot(id)
     if (
       !root ||
       !input.binding ||
-      group.kind !== 'group' ||
+      !['group', 'direct'].includes(group.kind) ||
       group.preferences.project?.id !== input.binding ||
       input.taskId
     )
@@ -127,12 +143,12 @@ async function filesResponse({ store, options, fail, get }: ChannelContext, id: 
     body: await channelFiles(store.channel(id), input, get, options, store.boundRoot(id)),
   }
 }
-async function roomRequest(ctx: ChannelContext, method: string, pathname: string, input: ChannelInput) {
+async function roomRequest(ctx: ChannelContext, method: string, pathname: string, read: Read) {
   const { store, open, directoryForChat, fail, isClosed } = ctx
   const channels = pathname.match(/^\/api\/orchestration\/channels(?:\/([\w-]+)\/room)?$/)
   if (channels) {
     if (!['GET', 'POST'].includes(method)) fail(405, 'METHOD_NOT_ALLOWED', '请求方法不支持')
-    if (method === 'POST' && (!input || typeof input !== 'object')) fail(400, 'INVALID_CHANNEL', '无效请求')
+    const input = channels[1] && method === 'POST' ? chatInput(read('message', 'send')) : undefined
     await open()
     const { cards, library } = await prepareRequest(ctx, method, channels[1], input)
     if (isClosed()) fail(503, 'CLOSING', '服务正在关闭。')
@@ -147,24 +163,25 @@ async function roomRequest(ctx: ChannelContext, method: string, pathname: string
         ctx.options,
         library
       )
-      if (method === 'POST' && input.incremental === true) return { status: 200, body: { accepted: true } }
+      if (method === 'POST' && input?.incremental === true) return { status: 200, body: { accepted: true } }
       return {
         status: 200,
         body: { ...data, channel: store.channel(channels[1]), receipts: store.channelReceipts(channels[1]) },
       }
     }
-    if (method === 'POST') return { status: 200, body: { channel: store.changeChannel(input, directory) } }
+    if (method === 'POST')
+      return { status: 200, body: { channel: store.changeChannel(read('saveChannel'), directory) } }
     return channelIndex(store, directory)
   }
 
   fail(404, 'CHANNEL_ROUTE', '未知会话请求')
 }
 
-async function prepareRequest(ctx: ChannelContext, method: string, id: string, input: ChannelInput) {
+async function prepareRequest(ctx: ChannelContext, method: string, id: string, input?: ChatBody) {
   const { preparing, runtime, cardsAllowed, fail } = ctx
-  const send = method === 'POST' && id && input.target
+  const send = method === 'POST' && id && input?.target
   const requestKey = JSON.stringify([id, input?.key])
-  if (method === 'POST' && id && input.action === 'cancel') {
+  if (method === 'POST' && id && input?.action === 'cancel') {
     const waiting = preparing.get(requestKey)
     if (waiting) waiting.cancelled = true
   }

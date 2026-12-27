@@ -165,6 +165,17 @@ export async function phoneFixture(folder: string) {
       advance: (ms: number) => {
         offset += ms
       },
+      async amend(id: string) {
+        const route = `tasks/${id}`
+        const { task } = await local(route)
+        assert.equal(task.orchestration.status, 'awaiting_approval')
+        await local(`${route}/amend`, {
+          idempotencyKey: randomUUID(),
+          expectedUpdatedAt: task.updatedAt,
+          maxCalls: task.orchestration.policy.budgets.maxCalls,
+          note: '在清单中补充交接人',
+        })
+      },
       status: async () => (await local(`tasks/${task.id}`)).task.orchestration.status,
       content: () => readFile(file, 'utf8'),
     }

@@ -113,12 +113,14 @@ export function createTaskRuntime({
       .map((a) => a.agentId)
   }
   function participants(task: import('./engine/services.mjs').ParticipantScope) {
-    if (!task?.channelSeats || task.orchestration.project || task.orchestration.planning) return agents
+    if (!task?.channelSeats) return agents
+    const engineering = !!(task.orchestration.project || task.orchestration.planning)
     const directory = directoryForChat()
     return task.channelSeats.flatMap((m) => {
       const route = directory.routes.get(m.key)
       if (!route || route.profile.memberId !== m.id || route.profile.agentId !== m.agentId) return []
       const a = bindMember(directory, m, false)
+      if (engineering) return route.option.canExecute ? [a] : []
       return [{ ...a, runNative: undefined }]
     })
   }

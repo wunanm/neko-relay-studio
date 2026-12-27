@@ -38,7 +38,13 @@ import { SpeakerAvatar } from './NekoIcons'
 import './LiveBoard.css'
 
 type Transform = { x: number; y: number; k: number }
-export type Camera = { version?: number; selected?: string; transform?: Transform; w?: number; h?: number }
+export type Camera = {
+  version?: number
+  selected?: string
+  transform?: Transform | 'fit'
+  w?: number
+  h?: number
+}
 type Props = { camera: Camera; task: Task; online: boolean; jump: Jump }
 const Data = createContext<Props | null>(null)
 const good = (s: string) => ['completed', 'succeeded', 'passed'].includes(s)
@@ -77,7 +83,7 @@ function Board() {
   const { width, height, positions } = arrange(points)
   const restored = camera.version === s.planVersion
   const [selected, select] = useState(restored ? (camera.selected ?? '') : '')
-  const [transform, setTransform] = useState<Transform | undefined>(restored ? camera.transform : undefined)
+  const [transform, setTransform] = useState<Camera['transform']>(restored ? camera.transform : undefined)
   const viewport = useRef<HTMLDivElement>(null)
   const [{ w, h }, size] = useState({ w: 0, h: 0 })
   const drag = useRef<{ x: number; y: number }>()
@@ -113,12 +119,16 @@ function Board() {
     },
     [width, height, w, h, focus.x, focus.y]
   )
-  const t = transform ?? center(k0)
+  // Fit is a mode. Resizing a split pane must not freeze the previous scale.
+  const t =
+    transform === 'fit'
+      ? center(Math.max(0.1, Math.min(1.12, (w - 44) / width, (h - 36) / height)))
+      : (transform ?? center(k0))
   useLayoutEffect(() => {
     if (!w || !h) return
     const changed = camera.w !== w || camera.h !== h
     Object.assign(camera, { version: s.planVersion, selected, transform, w, h })
-    if (changed && transform) setTransform(center(transform.k))
+    if (changed && transform && transform !== 'fit') setTransform(center(transform.k))
   }, [center, camera, s.planVersion, selected, transform, w, h])
   const move = useCallback(
     (x: number, y: number, k = t.k) =>
@@ -228,9 +238,8 @@ function Board() {
             type="button"
             title="适应画布"
             aria-label="适应画布"
-            onClick={() =>
-              setTransform(center(Math.max(0.1, Math.min(1.12, (w - 44) / width, (h - 36) / height))))
-            }
+            aria-pressed={transform === 'fit'}
+            onClick={() => setTransform('fit')}
           >
             <Scan size={15} />
           </button>

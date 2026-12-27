@@ -132,14 +132,25 @@ async function testEstimate({ js, check, win }: WorkspaceTools, mode: string) {
     'Escape restores focus to the context trigger'
   )
 }
+async function openTaskPane(js: WorkspaceTools['js'], check: WorkspaceTools['check'], label: string) {
+  const text = JSON.stringify(label)
+  if (!(await js("!!q('.n-workbench')"))) await js("q('.n-top button:last-child').click()")
+  await check(
+    `all('.n-workbench .n-desk-tools button').some(b=>b.textContent.includes(${text}))`,
+    `panel action available · ${label}`
+  )
+  await js(`all('.n-workbench .n-desk-tools button').find(b=>b.textContent.includes(${text})).click()`)
+  if (label === '项目咨询')
+    await check("!!q('.n-task-tools')&&!q('.n-workbench')", 'project consultation and tools ready')
+}
 async function testConsultation(tools: WorkspaceTools, task: { id: string }) {
   const { js, check } = tools
   await js(
     `localStorage.setItem('discussion:${task.id}',JSON.stringify([{name:'旧工友',text:'只留本机旧记录',at:'2026-01-01'}]))`
   )
-  await js("tab('项目咨询')")
+  await openTaskPane(js, check, '项目咨询')
   await check(
-    "q('.n-workspace-channel .n-top')?.innerText.includes('研发讨论') && !!q('.n-compose textarea')",
+    "q('.n-app[data-projects=true] .n-top')?.innerText.includes('研发讨论') && !!q('.n-compose textarea')",
     'consultation opens the task owner channel'
   )
   await check("q('.n-task-tools')?.innerText.includes('本机旧记录')", 'local archive restored')
@@ -228,12 +239,12 @@ async function testTaskSwitching({ js, check }: WorkspaceTools, origin: string) 
   await js("key('k',{ctrlKey:true})")
   await check("document.activeElement===q('.nav-search input')", 'Ctrl+K focuses task search')
   await js("key('b',{ctrlKey:true})")
-  await check("!q('.orca-ide.compact-nav')", 'Ctrl+B leaves text entry alone')
+  await check("!q('.n-app[data-collapsed=true]')", 'Ctrl+B leaves text entry alone')
   await js("document.activeElement.blur();key('b',{ctrlKey:true})")
-  await check("!!q('.orca-ide.compact-nav')", 'Ctrl+B collapses the sidebar outside text inputs')
+  await check("!!q('.n-app[data-collapsed=true]')", 'Ctrl+B collapses the sidebar outside text inputs')
   await js("key('b',{ctrlKey:true})")
-  await check("!q('.orca-ide.compact-nav')", 'Ctrl+B restores the sidebar')
-  await js("tab('项目咨询')")
+  await check("!q('.n-app[data-collapsed=true]')", 'Ctrl+B restores the sidebar')
+  await openTaskPane(js, check, '项目咨询')
   await check(
     "!!q('.n-compose textarea') && !q('.n-compose textarea').value",
     'submitted amendment cleared the original draft'
@@ -256,6 +267,10 @@ async function testTaskSwitching({ js, check }: WorkspaceTools, origin: string) 
     "all('.n-compose label').find(l=>l.textContent.includes('附当前任务')).querySelector('input').click()"
   )
   await check("!!q('.n-compose .n-primary:enabled')", 'explicitly removing old task context restores send')
+  await check(
+    "!!q('.n-task-tools') && q('.orca-task-row.is-selected')?.textContent.includes('同群新任务')",
+    'tools bound to the new task'
+  )
   await js("click('.n-task-tools button','资料库')")
   await check("!!q('.n-task-library input[type=file]')", 'second task library opens')
   await js(
@@ -276,7 +291,7 @@ async function testTaskSwitching({ js, check }: WorkspaceTools, origin: string) 
   )
   await js("q('.ns5-sheet [aria-label=关闭]').click()")
   await check(
-    "!q('.n-task-tools').innerText.includes('取消本次资料')",
+    "!!q('.n-task-tools') && !q('.n-task-tools').innerText.includes('取消本次资料')",
     'closing a changed selection revokes the prior material authorization'
   )
   await js("click('.n-task-tools button','资料库')")
@@ -292,18 +307,18 @@ async function testTaskSwitching({ js, check }: WorkspaceTools, origin: string) 
   await check("q('.n-task-tools').innerText.includes('取消本次资料')", 'fresh material authorization visible')
   await js("click('.orca-task-row','其他任务')")
   await check(
-    "q('.n-workspace-channel .n-top')?.innerText.includes('产品讨论') && q('.n-compose textarea')?.value==='' && !q('.n-task-tools').innerText.includes('取消本次资料')",
+    "q('.n-app[data-projects=true] .n-top')?.innerText.includes('产品讨论') && q('.n-compose textarea')?.value==='' && !!q('.n-task-tools') && !q('.n-task-tools').innerText.includes('取消本次资料')",
     'draft and material authorization do not cross channels'
   )
   await js("click('.orca-task-row','同群新任务')")
   await check(
-    "q('.n-compose textarea')?.value==='@小龙 等待复核' && !q('.n-task-tools').innerText.includes('取消本次资料')",
+    "q('.n-compose textarea')?.value==='@小龙 等待复核' && !!q('.n-task-tools') && !q('.n-task-tools').innerText.includes('取消本次资料')",
     'switching back restores text without stale library consent'
   )
   assert.equal(calls.length, 3)
 }
 async function testPeerDelivery({ js, check }: WorkspaceTools, origin: string) {
-  await js("tab('进度')")
+  await openTaskPane(js, check, '进度')
   await check("!!q('.pinned-approval .core-primary:enabled')", 'sibling task plan awaits approval')
   await js("q('.pinned-approval .core-primary').click()")
   await check(
@@ -314,7 +329,7 @@ async function testPeerDelivery({ js, check }: WorkspaceTools, origin: string) {
   await check("!!q('.text-result') && !q('[data-step=actions] .core-primary')", 'approved sibling output')
   await js("click('.orca-task-row','演示任务')")
   await check("!!q('.pinned-approval .core-primary')", 'original task still awaits plan approval')
-  await js("tab('项目咨询')")
+  await openTaskPane(js, check, '项目咨询')
   await check(
     "all('.n-job option').length===2 && q('.n-delivered')?.innerText.includes('同群新任务') && !!q('.n-delivered button:enabled')",
     'another task in the same room keeps its delivery link'
@@ -329,9 +344,9 @@ async function testPeerDelivery({ js, check }: WorkspaceTools, origin: string) {
   await check("all('.orca-task-row').length===4", 'private task available')
   await js("click('.orca-task-row','私聊任务')")
   await check("!!q('.pinned-approval .core-primary')", 'private task ready')
-  await js("tab('项目咨询')")
+  await openTaskPane(js, check, '项目咨询')
   await check(
-    "q('.n-workspace-channel .n-top')?.innerText.includes('私聊')",
+    "q('.n-app[data-projects=true] .n-top')?.innerText.includes('私聊')",
     'private task uses a direct channel'
   )
   await js("click('.n-task-tools button','资料库')")
@@ -343,7 +358,7 @@ async function testPeerDelivery({ js, check }: WorkspaceTools, origin: string) {
   assert.equal(calls.length, 4)
 }
 async function testReconnect({ js, check, win }: WorkspaceTools, scene: (id: string) => Promise<void>) {
-  await js("tab('预览')")
+  await openTaskPane(js, check, '预览')
   await check("!!q('.url-input')", 'preview opens')
   const target = createServer((_req, res) => res.end('reconnected'))
   await new Promise((resolve) => target.listen(0, '127.0.0.1', () => resolve(undefined)))
@@ -360,7 +375,7 @@ async function testReconnect({ js, check, win }: WorkspaceTools, scene: (id: str
   if (!win.webContents.mainFrame.frames.some((frame) => frame.url === `http://127.0.0.1:${port}/`))
     throw Error('preview retry did not connect')
   await log('PASS recovered preview')
-  await js("tab('终端')")
+  await openTaskPane(js, check, '终端')
   target.close()
 }
 
@@ -404,20 +419,20 @@ async function exercise() {
   try {
     await win.loadURL(origin)
     await js(
-      "window.q=s=>document.querySelector(s);window.all=s=>[...document.querySelectorAll(s)];window.click=(s,t)=>all(s).find(b=>b.textContent.trim().startsWith(t)).click();window.tab=t=>all('.pane-tabs button').find(b=>b.textContent.includes(t)).click();window.fill=(s,v)=>{const e=q(s);Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,v);e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))};window.key=(k,o={})=>{document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true,...o}));};void 0;"
+      "window.q=s=>document.querySelector(s);window.all=s=>[...document.querySelectorAll(s)];window.click=(s,t)=>all(s).find(b=>b.textContent.trim().startsWith(t)).click();window.fill=(s,v)=>{const e=q(s);Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,v);e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))};window.key=(k,o={})=>{document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true,...o}));};void 0;"
     )
     const scene = async (id: string) => {
-      await check(`!!q('.orca-main [data-scene=${id}] img')`, `state ${id}`)
+      await check(`!!q('.n-app [data-scene=${id}] img')`, `state ${id}`)
       await check(
-        "q('.orca-main [data-scene=" +
+        "q('.n-app [data-scene=" +
           id +
-          "] img').naturalWidth > 0 && !q('.orca-main [data-scene=" +
+          "] img').naturalWidth > 0 && !q('.n-app [data-scene=" +
           id +
           "] img').hidden",
         `image ${id}`
       )
       if (process.env.NEKO_SCENE_OUTPUT) {
-        await js(`q('.orca-main [data-scene=${id}] img').decode()`)
+        await js(`q('.n-app [data-scene=${id}] img').decode()`)
         await wait(850)
         win.webContents.invalidate()
         await wait(180)
@@ -431,13 +446,16 @@ async function exercise() {
     await check("!!q('.n-rail .n-bottom') && !q('.orca-ide')", 'desktop opens in messages')
     assert.equal(
       await js(
-        "performance.getEntriesByType('resource').some(row=>/(ProjectView|ChatTaskPane)-/.test(row.name))"
+        "performance.getEntriesByType('resource').some(row=>/(TaskSidebar|ChatTaskPane)-/.test(row.name))"
       ),
       false,
       'project and task panes should not load until opened'
     )
     await js("q('.n-rail .n-bottom').click()")
-    await check("q('.orca-ide')?.offsetWidth>0 && !q('.n-app')", 'workbench opens from messages')
+    await check(
+      "q('.n-app .n-project-index')?.offsetWidth>0 && !q('.orca-ide')",
+      'workbench opens from messages'
+    )
     await scene('welcome')
     const tools = { js, check, win, log }
     await testMembers(tools, getChecks)

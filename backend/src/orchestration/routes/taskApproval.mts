@@ -8,6 +8,8 @@ import { requireEnvironment } from '../environment.mts'
 import { checkDiscovery, discoveryAccess } from '../exploration.mts'
 import { checkOperations, checkOpsBase } from '../fileOps.mts'
 import { recordWriteback } from '../incremental.mts'
+import { hasMemberConsent, incompatibleAcpWrite } from '../memberConsent.mts'
+import { assignedTo } from '../scheduler.mts'
 import { integratedFiles, verifyContributors } from '../merge.mts'
 import { authorizeNative, verifyNativeProject } from '../native.mts'
 import { planDigest } from '../planner.mts'
@@ -121,21 +123,29 @@ export function taskApproval(
     if (approvedEnvironment) state.environment = approvedEnvironment
   }
 
+  function checkNativeWriters(state: JobState) {
+    const writers = state.plan.nodes
+      .filter((n) => n.writeScope.length)
+      .map((node) => {
+        const id = assignedTo(state, node)
+        const writer = agents.find((a) => a.agentId === id)
+        if ((!writer && id && state.acpBindings?.[id]) || (writer && !hasMemberConsent(state, writer)))
+          fail(409, 'MEMBER_CONSENT', '开发成员的连接或账号已变更。请重新创建任务并确认授权。')
+        if (writer && incompatibleAcpWrite(state, writer))
+          fail(
+            400,
+            'NATIVE_UNAVAILABLE',
+            'ACP 文件工具不支持删除、重命名或额外 MCP。请调整范围或更换开发成员。'
+          )
+        return writer
+      })
+    if (!writers.some((a) => a?.runNative))
+      fail(400, 'NATIVE_UNAVAILABLE', '请至少给一名支持原生工作区的成员分配开发步骤。')
+    if ((state.project.shared || state.project.fileOps) && writers.some((a) => !a?.runNative))
+      fail(400, 'NATIVE_UNAVAILABLE', '同文件协作或文件操作的全部写入者都需要原生工作区。')
+  }
+
   async function applyStatePlanningNative(state: JobState, current: JobRecord) {
-    if (
-      !state.plan.nodes.some(
-        (n) => n.writeScope.length && agents.some((a) => a.agentId === state.assignments[n.id] && a.runNative)
-      )
-    )
-      fail(400, 'NATIVE_UNAVAILABLE', '请给 Codex、猫猫或百炼直连大肥鱼分配开发步骤。')
-    if (
-      (state.project.shared || state.project.fileOps) &&
-      state.plan.nodes.some(
-        (n) =>
-          n.writeScope.length && !agents.some((a) => a.agentId === state.assignments[n.id] && a.runNative)
-      )
-    )
-      fail(400, 'NATIVE_UNAVAILABLE', '同文件协作的全部写入者都需要原生工作区。')
     const source = required(sources, 'sources')
     source.nativeBase = await authorizeNative(nativeHome, current, source, options)
     async function applyStateProjectPytest() {
@@ -162,6 +172,7 @@ export function taskApproval(
         fail(403, 'PROJECT_CONSENT', '请在 Neko 主窗口授权运行项目脚本。')
     }
     checkDesktopConsent()
+    if (state.planning?.native) checkNativeWriters(state)
 
     async function applyStatePlanningMcp() {
       if (!mcp) fail(409, 'MCP_OFFLINE', 'MCP 服务未连接。')
@@ -240,7 +251,7 @@ export function taskApproval(
     merged = await applyProject(current, options, transaction, {
       store,
       actor,
-      input,
+      input: { ...input, expectedUpdatedAt: input.expectedUpdatedAt },
       retry: retryWrite,
       onWriteback,
     })
@@ -259,7 +270,7 @@ export function taskApproval(
       actor,
     }
     transition(state, { ...input, type: 'approval' }, context)
-    checkExtras(state, input.reviewedExtras, actor, input.gate === 'plan')
+    checkExtras(state, input.reviewedExtras ?? [], actor, input.gate === 'plan')
     if (state.project.reviewedExtras && state.planHash !== context.planHash)
       fail(409, 'ORCHESTRATION_CONFLICT', '补充文件授权已变化。')
     function applyStateProjectFileOps() {

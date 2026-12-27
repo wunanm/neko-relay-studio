@@ -368,6 +368,7 @@ export function createApiStore(
     },
     channel: (id: string) => channel(connectionForStore(), id),
     boundRoot: (id: string) => boundRoot(connectionForStore(), id),
+    channelMessages: (id: string, keys: string[]) => room.executionContext(connectionForStore(), id, keys),
     async preferences(
       id: string,
       body: Parameters<typeof preferenceChange>[2],

@@ -19,7 +19,14 @@ export type HeaderInput = Pick<JobRecord, 'id'> &
   Partial<
     Pick<
       JobRecord,
-      'updatedAt' | 'createdAt' | 'channelSeats' | 'channelId' | 'title' | 'workspacePath' | 'stage'
+      | 'updatedAt'
+      | 'createdAt'
+      | 'channelSeats'
+      | 'channelId'
+      | 'executionThread'
+      | 'title'
+      | 'workspacePath'
+      | 'stage'
     >
   > & {
     orchestration: Partial<Pick<JobState, Control>> & { project?: unknown; planning?: unknown }
@@ -36,6 +43,7 @@ export function taskHeader(task: HeaderInput, root?: string, length = 0) {
     createdAt,
     updatedAt,
     channelId,
+    executionThread,
     channelSeats,
     orchestration: s,
   } = task
@@ -62,6 +70,7 @@ export function taskHeader(task: HeaderInput, root?: string, length = 0) {
     createdAt,
     updatedAt,
     channelId,
+    executionThread,
     _storage: root ? { format: 2, root, length } : undefined,
   }
   const control = {

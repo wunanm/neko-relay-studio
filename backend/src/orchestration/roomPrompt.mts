@@ -1,3 +1,4 @@
+import { validAttachmentName } from '../../../packages/protocol/index.mts'
 import type { ChatBody, JobRecord, RuntimeMember, SqlStore } from '../contracts.mjs'
 import { chatInstructions } from '../extensions.mts'
 import { decodeImage } from '../media.mts'
@@ -188,14 +189,7 @@ function readAttachment(
   let picture: Buffer | undefined
   if (input.attachment != null) {
     const { name, text, image } = input.attachment
-    if (
-      typeof name !== 'string' ||
-      !name ||
-      name.length > 120 ||
-      /^[.]|[\\/]|secret|credential|id_rsa|\.env|[.](pem|key|pfx|p12|kdbx)$/i.test(name) ||
-      Array.from(name).some((character) => character.charCodeAt(0) < 32)
-    )
-      fail(400, '不支持该文件名或敏感附件。')
+    if (!validAttachmentName(name)) fail(400, '不支持该文件名或敏感附件。')
     if (
       typeof image === 'string' &&
       text === undefined &&

@@ -35,6 +35,7 @@ export function TaskExecution({ chat }: { chat: Chat }) {
         <ClipboardList size={16} aria-hidden="true" />
         <select
           aria-label="当前任务"
+          title={job.title}
           className="n-fill"
           value={job.id}
           onChange={(event) => {
@@ -62,7 +63,8 @@ export function TaskExecution({ chat }: { chat: Chat }) {
           }}
         >
           <span aria-live="polite">
-            {coreLabel(job.status)} · v{job.version}
+            {coreLabel(job.status)}
+            {job.version > 0 && ` · v${job.version}`}
           </span>
           <ChevronDown size={14} aria-hidden="true" />
         </button>

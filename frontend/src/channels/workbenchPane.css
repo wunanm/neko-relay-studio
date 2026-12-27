@@ -1,0 +1,297 @@
+.n-project-index {
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+}
+.n-project-index .sidebar-brand {
+  gap: 6px;
+}
+.n-project-index .sidebar-brand strong {
+  flex: 1;
+}
+.n-consult-pending {
+  max-height: 100px;
+  overflow: auto;
+}
+.n-archive-view {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  grid-column: 3 / -1;
+}
+.n-archive-view > .orca-main {
+  height: 100%;
+}
+.n-app[data-projects="true"]:has(.n-workbench) .n-project-index {
+  padding: 12px 10px;
+}
+@media (min-width: 1211px) {
+  .n-app[data-projects="true"]:has(.n-workbench) {
+    grid-template-columns: 62px 246px minmax(0, 1fr);
+  }
+}
+@media (min-width: 751px) {
+  .n-app[data-projects="true"][data-collapsed="true"] > :is(.n-project-index, .n-side) {
+    display: none;
+  }
+  .n-app[data-projects="true"][data-collapsed="true"] > .n-archive-view {
+    grid-column: 2 / -1;
+  }
+  .ns5.n-app[data-projects="true"][data-collapsed="true"] {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+  .ns5.n-app[data-collapsed="true"] button.n-mobile {
+    display: flex;
+  }
+}
+@media (max-width: 750px) {
+  .n-archive-view {
+    grid-column: 1 / -1;
+  }
+}
+.n-conversation-zone {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.n-conversation-zone > .n-chat {
+  flex: 1 1 0;
+  container: conversation / inline-size;
+}
+.n-workbench {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+  border-left: 1px solid var(--line-strong);
+  background: var(--bg-1);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px 14px;
+  container: workbench / inline-size;
+}
+.ns5 .n-workbench:focus {
+  outline: 0;
+}
+.ns5 .n-workbench:focus-visible {
+  outline: 2px solid var(--lav);
+  outline-offset: -2px;
+}
+.ns5 .n-work-title h2 {
+  font-size: 15px;
+}
+.ns5 .n-work-title button {
+  flex: none;
+}
+.n-work-grip {
+  display: none;
+  position: absolute;
+  inset: 0 auto 0 -7px;
+  border: 0;
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  cursor: ew-resize;
+  z-index: 3;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  width: 14px;
+}
+.ns5 .n-work-grip:focus-visible {
+  outline: 0;
+}
+.n-work-grip:focus-visible::before {
+  box-shadow:
+    0 0 0 3px var(--bg-1),
+    0 0 0 5px var(--lav);
+}
+.n-work-grip::before {
+  content: "";
+  width: 4px;
+  height: 48px;
+  background: var(--line-strong);
+  border-radius: 4px;
+}
+.n-work-grip:hover::before,
+.n-work-grip:focus-visible::before,
+.n-work-grip:active::before {
+  background: var(--lav);
+}
+.n-conversation-zone:has(.n-work-grip:active) {
+  cursor: ew-resize;
+  user-select: none;
+}
+.n-conversation-zone:has(.n-work-grip:active) iframe {
+  pointer-events: none;
+}
+.n-app:has(.n-workbench) > .n-side {
+  display: none;
+}
+@media (min-width: 901px) {
+  .n-work-grip {
+    display: flex;
+  }
+  .n-app:has(.n-workbench) {
+    grid-template-columns: 62px 214px minmax(0, 1fr);
+  }
+}
+@media (min-width: 901px) and (max-width: 1210px) {
+  .n-workbench {
+    padding-inline: 9px 7px;
+    gap: 7px;
+  }
+  .n-app:has(.n-workbench) {
+    grid-template-columns: 62px minmax(0, 1fr);
+    position: relative;
+  }
+  .n-app:has(.n-workbench) > :is(.n-index, .n-project-index) {
+    position: absolute;
+    inset: 0 auto 0 62px;
+    width: min(270px, 34vw);
+    z-index: 8;
+    box-shadow: 6px 0 24px #08061044;
+  }
+  .n-app[data-list="false"]:has(.n-workbench) > :is(.n-index, .n-project-index) {
+    display: none;
+  }
+  .ns5.n-app:has(.n-workbench) button.n-mobile {
+    display: flex;
+  }
+}
+@media (max-width: 900px) {
+  .n-conversation-zone:has(.n-workbench) > .n-chat {
+    display: none;
+  }
+  .n-workbench {
+    flex-grow: 1;
+    border: 0;
+    padding: 8px;
+    gap: 6px;
+  }
+}
+@container conversation (max-width: 520px) {
+  .ns5 .n-top {
+    padding: 8px;
+    gap: 4px;
+  }
+  .ns5 .n-top button {
+    padding: 6px 5px;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .n-top h2 {
+    font-size: 16px;
+  }
+  .n-log {
+    padding: 10px;
+  }
+  .n-compose {
+    padding: 7px;
+  }
+  .ns5 .n-compose > .n-row {
+    gap: 4px;
+  }
+  .n-empty {
+    padding: 8px;
+  }
+  .ns5 .n-relay {
+    padding: 6px;
+    gap: 4px;
+  }
+  .ns5 .n-relay button {
+    padding: 4px;
+    font-size: 12px;
+  }
+}
+@container conversation (max-width: 365px) {
+  .n-top .n-btn svg {
+    display: none;
+  }
+  .n-top small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@container workbench (max-width: 433px) {
+  .ns5 .n-workbench .n-desk-tools {
+    gap: 4px;
+  }
+  .ns5 .n-workbench .n-desk-tools button {
+    padding: 6px 7px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .n-workbench {
+    animation: n-reveal-workspace 0.19s cubic-bezier(0.18, 0.72, 0.28, 1);
+  }
+  @keyframes n-reveal-workspace {
+    from {
+      transform: translateX(32px);
+      opacity: 0.55;
+    }
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  .n-workbench .n-desk-tools button[aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.n-observation {
+  display: flex;
+  flex-direction: column;
+}
+.n-observation-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.n-observation-body > * {
+  height: 100%;
+  min-width: 0;
+}
+.n-observation .core-pulse {
+  padding: 5px 2px;
+  gap: 4px 10px;
+  max-height: min(21vh, 125px);
+  overflow: auto;
+}
+.n-observation .core-pulse .cp-now {
+  min-width: min(106px, 100%);
+  gap: 2px 6px;
+}
+.n-observation .core-pulse .cp-cost {
+  min-height: 30px;
+  padding: 3px 4px;
+  max-width: 100%;
+  gap: 4px 7px;
+  overflow-wrap: anywhere;
+}
+.n-observation .core-pulse .cp-members {
+  max-width: min(33%, 150px);
+  max-height: 66px;
+  overflow: auto;
+  padding: 3px;
+}
+@container workbench (max-width: 600px) {
+  .n-observation .core-pulse {
+    font-size: 11px;
+    gap: 3px 6px;
+  }
+  .n-observation .core-pulse[data-observation="live"] .cp-now span,
+  .n-observation .core-pulse .cp-cost:not(.cp-receipt) span:nth-child(2) {
+    display: none;
+  }
+  .n-observation .core-pulse .cp-cost span:first-child {
+    display: inline;
+  }
+}

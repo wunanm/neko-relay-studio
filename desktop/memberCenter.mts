@@ -27,6 +27,7 @@ type MemberInput = {
   action: string
   id?: string
   task?: unknown
+  bindings?: string[]
   key?: string
   name?: string
   model?: string
@@ -35,6 +36,7 @@ type MemberInput = {
   enabled?: boolean
   allTiers?: boolean
   ticket?: string
+  discovery?: string
   executable?: string
   path?: string
 }
@@ -62,7 +64,7 @@ export function secureVault(encryption: Vault) {
 export function memberCenter(
   profile: string,
   encryption: Vault,
-  { pickExecutable, execute }: DriverOptions = {}
+  { pickExecutable, execute, roots }: DriverOptions = {}
 ) {
   const file = path.join(profile, 'members.json')
   let config: MemberConfig = { done: false, disabled: [], profiles: [], options: {} }
@@ -79,7 +81,7 @@ export function memberCenter(
   } catch {
     unreadable = true
   }
-  const pending = new Map()
+  const pending = new Map<string, { deadline: number; bindings: string }>()
   const checks = new Map()
   type Runtime = typeof import('../backend/src/orchestration/drivers/runtime.mts')
   type Hub = NonNullable<Parameters<Runtime['driverRuntime']>[0]['memberHub']>
@@ -104,6 +106,7 @@ export function memberCenter(
     writeFileSync(`${file}.tmp`, JSON.stringify(next), { encoding: 'utf8', mode: 0o600 })
     renameSync(`${file}.tmp`, file)
     config = next
+    pending.clear()
     sync()
   }
   async function open(secret: string | undefined) {
@@ -116,7 +119,7 @@ export function memberCenter(
     const encrypted = await encryption.encryptString(value)
     return Buffer.from(encrypted).toString('base64')
   }
-  const drivers = memberDrivers({ config: () => config, save, open, seal, pickExecutable, execute })
+  const drivers = memberDrivers({ config: () => config, save, open, seal, pickExecutable, execute, roots })
   const key = (row: Profile) => open(row.secret)
   function adapter(row: Profile) {
     const { id, model, label, base, effort } = row
@@ -296,12 +299,22 @@ export function memberCenter(
       return await handleEnvironment()
     }
     function handlePermit() {
-      for (const [k, deadline] of pending) if (deadline < Date.now()) pending.delete(k)
-      pending.set(hash(body.task), Date.now() + 60000)
+      for (const [k, grant] of pending) if (grant.deadline < Date.now()) pending.delete(k)
+      const bindings = body.bindings ?? []
+      if (
+        !Array.isArray(bindings) ||
+        bindings.some((id) => typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))
+      )
+        throw Error('请重新确认工友连接。')
+      pending.set(hash(body.task), { deadline: Date.now() + 60000, bindings: hash([...bindings].sort()) })
       return
     }
     if (action === 'permit') {
       return handlePermit()
+    }
+    if (action === 'discoverDrivers') {
+      const discovery = await drivers.discover(id)
+      return { ...snapshot(), discovery }
     }
     if (action === 'chooseDriver') {
       const choice = await drivers.choose(id)
@@ -425,11 +438,11 @@ export function memberCenter(
       core = api
       sync()
     },
-    consume(input: unknown) {
+    consume(input: unknown, bindings: string[] = []) {
       const key = hash(input),
-        deadline = pending.get(key)
+        grant = pending.get(key)
       pending.delete(key)
-      return deadline > Date.now()
+      return !!grant && grant.deadline > Date.now() && grant.bindings === hash([...bindings].sort())
     },
   }
 }

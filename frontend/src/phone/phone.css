@@ -10,6 +10,9 @@
   --green: #81dfc1;
   --panel: #201b28;
 }
+#phone-root {
+  display: contents;
+}
 body {
   background: radial-gradient(ellipse 430px 330px at 84% 0%, #30203e, transparent), #120f17;
   background-repeat: no-repeat;

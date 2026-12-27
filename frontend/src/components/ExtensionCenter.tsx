@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { ChartNoAxesColumn, ChevronRight, Puzzle, ShieldCheck, X, MessageSquare } from 'lucide-react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 import './ExtensionCenter.css'
 import { CardMetrics } from './ChatCards'
 import type { SkillProjects } from './SkillManager'
@@ -22,7 +22,6 @@ type Entry = {
 }
 type Summary = { total: number; running: number; waiting: number; failed: number }
 type Change = { id: string; op: 'enable' | 'disable' | 'grant' | 'revoke'; permission?: string }
-const endpoint = '/api/extensions'
 const labels = new Map([
   ['tasks.count', '读取本机各阶段任务数量'],
   ['chat.cards', '生成和显示交互卡片'],
@@ -49,20 +48,14 @@ export function ExtensionCenter(
     setError('')
     setSummary(undefined)
     try {
-      const data = await fetchJson<Entry[]>(
-        endpoint,
-        change ? { method: 'POST', body: JSON.stringify(change) } : { cache: 'no-store' }
-      )
+      const data = change
+        ? await rpc.call('extension', { body: change })
+        : await rpc.call('extensions', { cache: 'no-store' })
       setEntries(data)
       if (change?.id === 'openui') window.dispatchEvent(new Event('neko:extensions'))
       const overview = data.find((item) => item.id === 'task-overview')
       if (overview?.enabled && overview.grants.includes('tasks.count')) {
-        setSummary(
-          await fetchJson<Summary>(endpoint, {
-            method: 'POST',
-            body: JSON.stringify({ id: overview.id, op: 'run', action: 'summary' }),
-          })
-        )
+        setSummary(await rpc.call('overview', { body: { id: overview.id, op: 'run', action: 'summary' } }))
       }
     } catch (e) {
       setEntries([])

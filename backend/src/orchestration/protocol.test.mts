@@ -87,6 +87,11 @@ test('session streaming only accepts valid snapshots, contiguous chunk coordinat
     validGlobalEvent('orchestration_snapshot', { taskId: 'id', status: 'oops', updatedAt: 'now' }),
     false
   )
+  const approved = { taskId: 'id', status: 'awaiting_approval', updatedAt: 'now', planVersion: 1 }
+  assert(validGlobalEvent('orchestration_snapshot', approved))
+  assert(!validGlobalEvent('orchestration_snapshot', { ...approved, planVersion: -1 }))
+  assert(!validGlobalEvent('orchestration_snapshot', { ...approved, members: { teamIds: 'not an array' } }))
+  assert(!validGlobalEvent('orchestration_snapshot', { ...approved, members: { id: 'another task' } }))
   assert.equal(validGlobalEvent('__proto__', {}), false)
 })
 test('front and back use the same role-independent workflow guard', () => {

@@ -61,8 +61,13 @@ const agents = ids.map((agentId, i) => ({
       }),
     }
   },
-  async runNative({ native }: { native: { workspacePath: string; onThread: (id: string) => void } }) {
+  async runNative({
+    native,
+  }: import('../../backend/src/orchestration/drivers/shared/driver.d.mts').NativeRequest) {
     native.onThread(`demo-${agentId}`)
+    // Leave two public terminal histories for the process restart acceptance.
+    native.output?.message(`已核对配送配置 · ${agentId}\n`)
+    native.output?.messageEnd()
     if (!i) {
       await unlink(path.join(native.workspacePath, legacy))
       await rename(path.join(native.workspacePath, from), path.join(native.workspacePath, to))
@@ -208,10 +213,10 @@ try {
     .click({ timeout: 4500 })
     .catch(() => {})
   await button('全部项目').click()
-  await page.locator('.orca-main').waitFor()
+  await page.locator('aside.n-project-index').waitFor()
   page.setDefaultTimeout(15000)
   const panel = page.getByRole('region', { name: '共享文件合并' })
-  if (!(await panel.isVisible())) await page.getByText('配送规则 · 合并核对', { exact: true }).first().click()
+  await page.locator('.n-project-index .orca-task-row').filter({ hasText: '配送规则 · 合并核对' }).click()
   await panel.waitFor()
   const choose = button('确认裁决并继续')
   assert(await choose.isDisabled())
@@ -248,6 +253,15 @@ try {
       e.getBoundingClientRect().right <= innerWidth + 1,
     ])
     assert.deepEqual(fits, [true, true])
+    const welcome = page.locator('.n-log .n-empty .neko-scene')
+    if (width === 960) {
+      const bounds = await welcome.evaluate((el) => {
+        const box = el.getBoundingClientRect(),
+          region = el.closest('.n-log')?.getBoundingClientRect()
+        return !!region && box.height > 0 && box.top >= region.top - 1 && box.bottom <= region.bottom + 1
+      })
+      assert(bounds, 'The compact chat should fit its empty state alongside a review')
+    }
     await capture(`conflict-${width}`)
   }
   await panel.getByRole('radio', { name: '采纳 warehouse' }).focus()
@@ -288,7 +302,7 @@ try {
     mobile: false,
   })
   const tab = (text: string) =>
-    activePage.locator('.pane-tabs button').filter({ hasText: text }).first().click()
+    activePage.locator('.n-workbench .n-desk-tools button').filter({ hasText: text }).first().click()
   await tab('Diff')
   await page.locator('.merge-notice').filter({ hasText: '无冲突融合' }).first().waitFor()
   await capture('external-clean')
@@ -344,8 +358,9 @@ try {
       url,
       completed: true,
     })
-  await button('高级新建任务').click()
-  const modal = page.getByRole('dialog', { name: '新建任务' })
+  await button('全部项目').click()
+  await page.locator('.n-project-index').getByRole('button', { name: '高级自定义编排' }).click()
+  const modal = page.getByRole('dialog', { name: '高级自定义编排' })
   const setup = modal.getByRole('button', { name: '自定义设置' })
   if ((await setup.getAttribute('aria-expanded')) === 'false') await setup.click()
   await modal.getByRole('checkbox', { name: '自主工程', exact: true }).check({ timeout: 10000 })

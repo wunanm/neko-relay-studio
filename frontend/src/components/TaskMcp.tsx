@@ -2,18 +2,8 @@ import { useCallback } from 'react'
 import { useOnChange } from '../useOnChange'
 import { keyedRows } from '../viewValues'
 import { useState } from 'react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 
-type Server = {
-  name: string
-  id: string
-  connection?: string
-  status: string
-  grants: string[]
-  manifest?: { hash: string }
-  pin?: { hash: string }
-  tools: { name: string; repeatedRead?: boolean; description?: string; schema: { required?: string[] } }[]
-}
 type Choice = {
   name: string
   id: string
@@ -40,7 +30,8 @@ export function useTaskMcp(enabled: boolean, workspace: string) {
       if (!enabled) return
       let disposed = false
       show('正在读取授权…')
-      fetchJson<{ servers: Server[] }>('/api/mcp', { method: 'POST', body: JSON.stringify({ op: 'list' }) })
+      rpc
+        .call('mcp', { body: { op: 'list' } })
         .then(({ servers }) => {
           if (disposed) return
           const choices = servers.flatMap((s) => {

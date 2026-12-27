@@ -1,3 +1,4 @@
+import { nativePermissions } from '../nativePermissions'
 import { EnvironmentPreview } from '../EnvironmentPanel'
 import { paths } from './fileScope'
 import { FileFields } from './FileFields'
@@ -34,7 +35,7 @@ export function WorkspaceSelector({ plan }: { plan: TaskPlan }) {
     hasTest,
     adapterProblem,
   } = plan.projectPlan
-  const { integrationLimit, setIntegrationLimit, confirm, mcp } = plan.membership
+  const { integrationLimit, setIntegrationLimit, confirm, mcp, chosen } = plan.membership
   return (
     <>
       <div className="ne-switch">
@@ -105,7 +106,7 @@ export function WorkspaceSelector({ plan }: { plan: TaskPlan }) {
                 if (e.target.checked && acceptance === 'deliver') setAcceptance('repair')
               }}
             />
-            原生工作区 · Codex / 猫猫 / 大肥鱼
+            原生工作区
           </label>
         )}
         {(native || exploring) && engineering && window.desktopAPI?.project && (
@@ -171,15 +172,13 @@ export function WorkspaceSelector({ plan }: { plan: TaskPlan }) {
             )}
             {native && (
               <small>
-                请给 Codex、猫猫或百炼直连大肥鱼分配开发步骤。成员可读写项目副本。
-                {projectTests
-                  ? 'Neko 负责集成后的构建和项目测试。'
-                  : pytest
-                    ? 'Codex 和大肥鱼可自测，Neko 代猫猫编译，集成后统一运行 pytest。'
-                    : python
-                      ? 'Neko 在独立副本中编译并运行函数用例。'
-                      : 'Codex 和猫猫可执行命令，大肥鱼可试构建并运行指定 Node 测试。'}
-                大肥鱼每轮请求单独计费。同一文件可以分给多人，Neko
+                请至少给一名支持原生工作区的成员分配开发步骤。成员可读写项目副本。
+                {nativePermissions(
+                  chosen.map((a) => a.agentId),
+                  chosen.filter((a) => a.acpBinding).map((a) => a.agentId),
+                  { projectTests: !!projectTests, pytest: !!pytest, python: !!python }
+                )}
+                同一文件可以分给多人，Neko
                 会按基线合并。需要自动裁决时，请在需求中指定集成成员也负责该文件。仅对可信项目启用，写回前再次确认。
               </small>
             )}

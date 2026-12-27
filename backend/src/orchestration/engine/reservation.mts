@@ -8,7 +8,8 @@ import { fishExchange } from '../fishTools.mts'
 import { integrationMeter } from '../integration.mts'
 import { quote, toolQuote, validRates } from '../ledger.mts'
 import { lessonPrompt } from '../lessons.mts'
-import { nativeKey, nativePrompt } from '../native.mts'
+import { hasMemberConsent, incompatibleAcpWrite } from '../memberConsent.mts'
+import { acpReferences, nativeKey, nativePrompt } from '../native.mts'
 import { isPlanning, planDigest } from '../planner.mts'
 import { candidateIds } from '../planValidator.mts'
 import { reviewText } from '../project.mts'
@@ -129,7 +130,7 @@ export function createReservation({
         return { ...state, status: 'blocked', blockedReason: 'AGENT_NOT_REGISTERED' }
       const agent = selected
 
-      if (agent.explicit && !state.authorizedApis?.includes(agentId))
+      if (!hasMemberConsent(state, agent))
         return { ...state, status: 'blocked', blockedReason: 'MEMBER_CONSENT' }
 
       return { agentId, agent }
@@ -197,8 +198,12 @@ export function createReservation({
     }
     const { retryReason, writing, ceiling, roundsLeft, required } = estimateRounds()
 
-    if (writing && (state.project.shared || state.project.fileOps) && !agent.runNative)
-      return { ...state, status: 'blocked', blockedReason: 'NATIVE_UNAVAILABLE' }
+    function supportsWrites() {
+      if (!writing) return true
+      if (incompatibleAcpWrite(state, agent)) return false
+      return !!agent.runNative || !(state.project.shared || state.project.fileOps)
+    }
+    if (!supportsWrites()) return { ...state, status: 'blocked', blockedReason: 'NATIVE_UNAVAILABLE' }
     function estimateInputs() {
       const fish = agent.functionCalling && writing && state.planning?.native && state.project.nativeBase
       // Snapshot once for the first draft. Pricing and execution must use the same
@@ -332,20 +337,24 @@ export function createReservation({
       function resolveExecNativeReadScopes() {
         return {
           exec: 'native',
-          readScopes: ['workspace'],
+          readScopes: agent.acpFiles
+            ? [...new Set([...node.writeScope, ...acpReferences(state, node)])]
+            : ['workspace'],
           writeScopes: node.writeScope,
-          toolClasses: fish
-            ? [
-                'list',
-                'read',
-                'search',
-                'edit',
-                'check_js',
-                'test',
-                'build',
-                ...(state.planning.mcp ? ['mcp'] : []),
-              ]
-            : ['read', 'search', 'edit', 'command', 'test'],
+          toolClasses: agent.acpFiles
+            ? ['read', 'edit']
+            : fish
+              ? [
+                  'list',
+                  'read',
+                  'search',
+                  'edit',
+                  'check_js',
+                  'test',
+                  'build',
+                  ...(state.planning.mcp ? ['mcp'] : []),
+                ]
+              : ['read', 'search', 'edit', 'command', 'test'],
         }
       }
       if (state.planning?.native && state.project?.nativeBase && node.writeScope.length && agent.runNative)
@@ -436,11 +445,13 @@ export function createReservation({
           status: 'pending',
           providerCallState: 'not_started',
           idempotencyKey: id,
-          connection: agent.connection ?? {
-            connectionId: agentId,
-            configVersion: (agent.configVersion as string | number | undefined) ?? 1,
-            accountKey: 'offline',
-          },
+          connection: agent.connection
+            ? { ...agent.connection }
+            : {
+                connectionId: agentId,
+                configVersion: (agent.configVersion as string | number | undefined) ?? 1,
+                accountKey: 'offline',
+              },
           grantIds: grants.map((g: { id: string }) => g.id),
           resourceReservationIds: [reservationId],
           executionLeaseIds: [leaseId],

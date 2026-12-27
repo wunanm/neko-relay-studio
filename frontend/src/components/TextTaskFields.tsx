@@ -124,11 +124,12 @@ export function useTaskSetup(
   const matchesAlert = () =>
     warning ||
     (costLabel && (!Number.isFinite(Number(cost)) || Number(cost) <= 0)
-      ? `请在自定义设置中填写${costLabel}费用上限。`
+      ? `请在「成员与预算」中填写${costLabel}费用上限。`
       : '') ||
     adapterProblem ||
-    (smart && (team.problem || (engineering && !runtime.ready ? '请在自定义设置中检查项目脚本。' : ''))) ||
-    (project && !ready && !external.length ? '请在自定义设置中填写交付文件和分工。' : '')
+    (smart &&
+      (team.problem || (engineering && !runtime.ready ? '请在「成员与预算」中检查项目脚本。' : ''))) ||
+    (project && !ready && !external.length ? '请在「成员与预算」中填写交付文件和分工。' : '')
   const alert = matchesAlert()
   const renderCoreOptionNs = () => (
     <>

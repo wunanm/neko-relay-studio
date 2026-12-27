@@ -168,7 +168,7 @@ export async function testExtensions({ js, check }: WorkspaceTools) {
   })
   await new Promise((resolve) => mcpDemo.listen(0, '127.0.0.1', () => resolve(undefined)))
   try {
-    await js("click('.ext-launch','扩展中心')")
+    await js("q('.n-rail button[aria-label=扩展中心]').click()")
     await check(
       "q('.ext-dialog[open] article button')?.textContent.trim()==='启用'",
       'extension initially disabled'

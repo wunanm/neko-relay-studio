@@ -1,3 +1,4 @@
+import { validAttachmentName } from '../../../packages/protocol/index.mts'
 import type { Channel, Option } from './api'
 import type { Draft } from './drafts'
 
@@ -11,13 +12,7 @@ export type Attachment = { name: string; image?: string; text?: string; [project
 
 export async function readAttachment(file: File): Promise<Attachment> {
   const name = file.name
-  if (
-    !name ||
-    name.length > 120 ||
-    /^[.]|[\\/]|secret|credential|id_rsa|\.env|[.](pem|key|pfx|p12|kdbx)$/i.test(name) ||
-    Array.from(name).some((character) => character.charCodeAt(0) < 32)
-  )
-    throw Error('不支持隐藏文件或敏感附件')
+  if (!validAttachmentName(name)) throw Error('不支持隐藏文件或敏感附件')
   if (/^image\/(png|jpeg|webp)$/.test(file.type)) {
     if (file.size > 2 * 1024 * 1024) throw Error('图片最大 2 MiB')
     const image = await new Promise<string>((resolve, reject) => {

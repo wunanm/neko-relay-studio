@@ -13,7 +13,7 @@ export function WorkspaceServices({
   workspace: Workspace
   compact?: boolean
 }) {
-  const { rows, backendOnline, checking, setStarter, setModalOpen, setPluginDraft, setInbox, selected } =
+  const { rows, backendOnline, checking, setStarter, setModalOpen, setPluginDraft, inbox, selected } =
     workspace
   return (
     <>
@@ -24,7 +24,6 @@ export function WorkspaceServices({
             ready={backendOnline && !checking}
             empty={!rows.length}
             start={(id, page) => {
-              setInbox(false)
               setStarter({ id, page })
               setModalOpen(true)
             }}
@@ -34,9 +33,8 @@ export function WorkspaceServices({
       <ExtensionCenter
         compact={compact}
         tasks={rows}
-        activeId={compact ? undefined : selected?.id}
+        activeId={compact && inbox ? undefined : selected?.id}
         draft={(text) => {
-          setInbox(false)
           setPluginDraft(text)
           setModalOpen(true)
         }}

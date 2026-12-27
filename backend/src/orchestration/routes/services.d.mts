@@ -10,48 +10,21 @@ export type RouteConnection = {
   configVersion?: string | number
   accountKey?: string | null
 }
-export type CommandBody = DraftInput & {
-  invocationIds?: string[]
-  confirmedStopped?: boolean
-  invocationId?: string
-  reference?: string
-  outcome?: string
-  scope?: string
-  maxCalls?: number
-  conflictId?: string
-  digest?: string
-  kind?: string
-  limits?: import('../../contracts.mjs').ResourceGrant['limits']
-  expiresAt?: string
-  connection?: object
-  providerId?: string
-  resourceKeys?: string[]
-  idempotencyKey: string
-  launch?: string
-  channelId?: string
-  channelRevision?: number
-  memory?: { version: number; ids: string[] }
-  decision: string
-  expectedUpdatedAt: string
-  subjectHash: string
-  planHash: string
-  planVersion: number
-  gate: string
-  note: string
-  reason: string
-  reviewer: string
-  nodeId: string
-  reviewedBatches: string[]
-  reviewedWriteback?: import('../incremental.mts').WritebackReview
-  reviewedExtras: { path: string; hash: string }[]
-  confirmFileOps: boolean
-  [field: string]: unknown
-}
+type Input = import('../../../../packages/protocol/index.mts').RequestOf<'pause'>
+export type CommandBody = Input &
+  Partial<DraftInput> & {
+    launch?: string
+    channelId?: string
+    channelRevision?: number
+    conversation?: import('../../../../packages/protocol/index.mts').RequestOf<'create'>['conversation']
+    memory?: { version: number; ids: string[] }
+  }
 export type TaskCommand = {
   id: string
   actor: string
   action: string
   input: CommandBody
+  read: RouteRequest['read']
   scope: string
   retryWrite?: RouteRequest['retryWrite']
   checkAccess?: () => void
@@ -136,6 +109,7 @@ export interface RouteRequest {
   method: string
   pathname: string
   input?: Record<string, unknown>
+  read: ReturnType<typeof import('../../../../packages/protocol/index.mts').decodeRequest>['read']
   actor: string
   base: string
   checkAccess?: () => void

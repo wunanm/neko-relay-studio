@@ -1,3 +1,5 @@
+import { type TrustedAcp, nativeAcpTurn, relayRequested, relayPrompt } from '../shared/acpTurns.mts'
+import type { NativeRequest } from '../shared/driver.d.mts'
 import { acpHelp } from '../shared/acpDiscovery.mts'
 import { acpTransport, type Transcript } from '../shared/acpTransport.mts'
 import { hash } from '../shared/cliResult.mts'
@@ -20,7 +22,8 @@ const connectionId = 'kimi-code-acp'
 export function kimiCliAgents(
   env: NodeJS.ProcessEnv,
   check: typeof acpHelp = acpHelp,
-  launch: typeof prepareKimi = prepareKimi
+  launch: typeof prepareKimi = prepareKimi,
+  trusted?: TrustedAcp
 ) {
   const installation = configuredKimi(env)
   if (!installation) return []
@@ -28,15 +31,24 @@ export function kimiCliAgents(
   const accountKey = loginVersion(installation)
   // No API key, automatic login, fallthrough to another provider or silent
   // account substitution. A changed login needs a fresh host binding.
-  const current = () => !!accountKey && loginVersion(installation) === accountKey
+  const current = () =>
+    (trusted?.current() ?? true) && !!accountKey && loginVersion(installation) === accountKey
   const acp = acpTransport({
     source: 'native',
     discover: async () => {
       if (!current()) return
+      await trusted?.verify()
       const help = await check(file, (cwd) => kimiEnvironment(env, cwd))
       if (!/\bkimi(?:\.exe)?\s+acp\b/i.test(help)) return
       const config = await isolatedConfig(installation)
-      return { prepare: (cwd: string) => launch(installation, env, cwd, config) }
+      return {
+        modes: trusted?.files ? (['relay', 'native'] as const) : trusted ? (['relay'] as const) : undefined,
+        async prepare(cwd: string, mode?: 'relay' | 'native') {
+          await trusted?.verify()
+          if (!current()) throw Error('ACP 授权已变化。')
+          return launch(installation, env, cwd, mode ? await isolatedConfig(installation, mode) : config)
+        },
+      }
     },
   })
   const health: { status: string; reason?: string; checkedAt?: string } = { status: 'checking' }
@@ -61,12 +73,13 @@ export function kimiCliAgents(
       onDelta,
       bindAccount,
     } = request
+    const relay = !!trusted && relayRequested(tools)
     if (
       kind !== 'consultation' ||
       !conversationScope ||
       !signal ||
       images?.length ||
-      tools?.length ||
+      (tools?.length && !relay) ||
       effectivePermissions?.toolClasses?.length
     )
       return notStarted('KIMI_ACP_TEXT_ONLY')
@@ -75,9 +88,11 @@ export function kimiCliAgents(
       model,
       scope: conversationScope,
       account: accountKey,
-      chain: conversationChain,
+      chain: relay ? undefined : conversationChain,
       signal,
-      prompt,
+      current,
+      ...(relay && { tools: { mode: 'relay' } }),
+      prompt: relay ? relayPrompt(prompt) : prompt,
       onDelta,
       canSubmit: () => current() && !!accountKey && bindAccount({ accountKey }),
     })
@@ -95,6 +110,12 @@ export function kimiCliAgents(
       connectionId,
       accessMode: 'cli_session',
       explicit: true,
+      structuredConversation: !!trusted,
+      acpRelay: !!trusted,
+      ...(trusted?.files && {
+        acpFiles: true,
+        runNative: (request: NativeRequest) => nativeAcpTurn(acp, request, model, accountKey, current),
+      }),
       metered: true,
       connection: {
         connectionId,
@@ -105,7 +126,7 @@ export function kimiCliAgents(
         acp: acp.status,
         tags: ['text'],
         inputTypes: ['text'],
-        tools: [],
+        tools: trusted?.files ? ['read', 'edit'] : [],
         skills: [],
         cancelMode: 'best_effort',
       },

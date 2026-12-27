@@ -1,9 +1,11 @@
+import { commandNames } from '../../../../packages/protocol/index.mts'
 import path from 'node:path'
 import type { JobRecord, JobState, SqlStore } from '../../contracts.mjs'
+import { required } from '../../required.mts'
 import { errorInfo } from '../../errorInfo.mts'
 import { collaborationRecords } from '../consultation.mts'
 import { changeGrant, fail, hash, publicTask } from '../taskDefinition.mts'
-import type { CommandBody, RouteRequest, TransactionEntry } from './services.mjs'
+import type { RouteRequest, TransactionEntry } from './services.mjs'
 import { taskActions } from './taskActions.mts'
 import { taskApproval } from './taskApproval.mts'
 import { taskCreation } from './taskCreation.mts'
@@ -21,7 +23,7 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
     const { ensureWorkspace, workspaceInput, prepareNewTask, createBoundTask } = taskCreation(services, {
       id,
       actor,
-      input: request.input as CommandBody,
+      input: request.read(...commandNames),
       retryWrite,
     })
 
@@ -30,7 +32,7 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
 
     const scope = JSON.stringify([
       actor,
-      id ?? path.resolve(input.workspacePath),
+      id ?? path.resolve(required(input.workspacePath, 'workspace')),
       action ?? 'create',
       input.idempotencyKey,
     ])
@@ -39,7 +41,7 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
     const prepared = await prepareNewTask(scope)
 
     const transaction: TransactionEntry[] = []
-    const command = { id, actor, action, input, scope, retryWrite, checkAccess }
+    const command = { id, actor, action, input, read: request.read, scope, retryWrite, checkAccess }
     const { approveProject, applyTaskTransition, checked, firstPlan } = taskApproval(
       services,
       command,
@@ -139,7 +141,7 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
           current = createBoundTask(ctx)
           if (firstPlan) current.orchestration = firstPlan.approve(current, now, db)
         } else if (action.startsWith('grants')) {
-          changeGrant(current, action, input as Parameters<typeof changeGrant>[2], ctx, resources, db)
+          changeGrant(current, action, request.read('grants', 'revoke'), ctx, resources, db)
         } else {
           const modifyExistingTaskResult = modifyExistingTask(current, prev, ctx, now, db)
           if (modifyExistingTaskResult) return modifyExistingTaskResult

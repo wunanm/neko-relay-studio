@@ -87,8 +87,13 @@ export function useTaskSnapshot({ id, online, stream, updatedAt, onSync }: DeskP
         setReadError('')
         if (link.ready && latest.current.stream.ready) setSynced(link.epoch)
         if (r.task.updatedAt > known) {
-          const { author, reviewer, teamIds } = taskSummary(r.task)
-          onSync(id, r.task.orchestration.status, r.task.updatedAt, { author, reviewer, teamIds })
+          const { author, reviewer, teamIds, planVersion } = taskSummary(r.task)
+          onSync(id, r.task.orchestration.status, r.task.updatedAt, {
+            author,
+            reviewer,
+            teamIds,
+            planVersion,
+          })
         }
       } catch (e) {
         if (!disposed && latest.current.stream.epoch === link.epoch) setReadError(note(e))

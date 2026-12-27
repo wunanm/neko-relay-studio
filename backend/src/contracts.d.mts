@@ -279,6 +279,7 @@ export interface JobState {
   >
   teamIds?: string[]
   authorizedApis?: string[]
+  acpBindings?: Record<string, string>
   policy: RuntimePolicy
   nodeStates: Record<string, WorkNode>
   planning: PlanningSettings
@@ -413,6 +414,7 @@ export interface JobState {
     startedAt?: string
     reason?: string
     channelRevision?: number
+    binding?: string
     consentHash?: string
     billing?: {
       agentId: string
@@ -457,6 +459,7 @@ export interface JobRecord {
   stage: string
   orchestration: JobState
   channelId?: string
+  executionThread?: string
   channelSeats?: { id: string; key: string; agentId: string; modelId?: string }[]
   collaborationRecords?: string[][]
   attachmentIds?: string[]
@@ -750,7 +753,7 @@ export type DraftInput = {
   budgets?: Partial<RuntimePolicy['budgets']>
   automation?: Partial<NonNullable<RuntimePolicy['automation']>>
   context?: { images?: string[] }
-  team?: PlanningSettings['team']
+  team?: Partial<PlanningSettings['team']>
   planning?: Partial<Omit<PlanningSettings, 'fileOps' | 'directoryOps' | 'live'>> & {
     live?: Parameters<typeof import('./orchestration/projectScripts.mts').resolveScripts>[1]
     fileOps?: ProjectSettings['fileOps']
@@ -764,7 +767,7 @@ export type DraftInput = {
     batchReview?: PlanningSettings['batchReview']
     secondFiles?: string[]
     references?: string[]
-    test: string
+    test?: string
   }
 }
 export type ChatBody = {

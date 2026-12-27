@@ -8,7 +8,7 @@ import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chatInstructions } from '../../backend/src/extensions.mts'
+import { chatInstructions, createExtensions } from '../../backend/src/extensions.mts'
 
 const base = fileURLToPath(new URL('../', import.meta.url))
 const folder = mkdtempSync(path.join(tmpdir(), 'neko-cards-'))
@@ -39,7 +39,6 @@ const legacy = (title: string, items = ['本机', '共享']) =>
 const modes = ['legacy', 'off', 'auto', 'smart', 'rich']
 const submitted = [],
   unexpected: Array<string> = []
-let granted = true
 const fixture = [
   'import * as historyFixture from "./src/services/localHistory";window.historyFixture=historyFixture;',
   'import React from "react";import {createRoot} from "react-dom/client";',
@@ -60,6 +59,13 @@ const fixture = [
   'return {first,elapsed:performance.now()-start,valid:blocks.filter(p=>p.widget).length,invalid:blocks.filter(p=>p.invalid).length}};',
 ].join('\n')
 async function main() {
+  // Keep the successful HTTP response identical to the desktop registry, including metadata.
+  const extensions = createExtensions({ dataFile: path.join(folder, 'tasks.json'), stageCounts: () => ({}) })
+  const cards = { id: 'openui', permission: 'chat.cards' }
+  await extensions.execute({ id: cards.id, op: 'enable' })
+  await extensions.execute({ ...cards, op: 'grant' })
+  assert.equal(await extensions.cardsAllowed(), true)
+  let incomplete = false
   const bundle = await build({
     absWorkingDir: base,
     bundle: true,
@@ -93,14 +99,17 @@ async function main() {
     if (url === '/api/extensions')
       return send(
         'application/json',
-        JSON.stringify([{ id: 'openui', enabled: true, grants: granted ? ['chat.cards'] : [] }])
+        JSON.stringify(
+          incomplete ? [{ id: cards.id, enabled: true, grants: [cards.permission] }] : await extensions.list()
+        )
       )
     if (url === '/fixture' && req.method === 'POST') {
       let raw = ''
       for await (const body of req) raw += body
       const { mode, question } = JSON.parse(raw)
       submitted.push([mode, question])
-      const spec = granted && chatInstructions(mode === 'legacy' ? undefined : mode, question)
+      const spec =
+        (await extensions.cardsAllowed()) && chatInstructions(mode === 'legacy' ? undefined : mode, question)
       const i = cases.indexOf(question)
       return send(
         'text/plain; charset=utf-8',
@@ -290,17 +299,27 @@ async function main() {
         (await wc.capturePage()).toPNG()
       )
     await draw(card(0) + legacy('归档'), false, 'history')
-    granted = false
+    // A partial record cannot authorize controls even if the advertised grant looks valid.
+    incomplete = true
+    await js('window.dispatchEvent(new Event("neko:extensions"))')
+    await wait('document.querySelector("main").dataset.ready==="false"')
+    assert.equal(await js('document.querySelectorAll("button,input").length'), 0)
+    incomplete = false
+    await js('window.dispatchEvent(new Event("neko:extensions"))')
+    await wait('document.querySelector("main").dataset.ready==="true"')
+    await extensions.execute({ ...cards, op: 'revoke' })
+    assert.equal(await extensions.cardsAllowed(), false)
     await js('window.dispatchEvent(new Event("neko:extensions"))')
     await wait('document.querySelector("main").dataset.ready==="false"')
     assert.equal(await js('document.querySelectorAll("button,input").length'), 0)
     assert.ok(
       await js('document.body.innerText.includes("归档")&&!document.body.innerText.includes("<neko")')
     )
-    granted = true
+    await extensions.execute({ ...cards, op: 'grant' })
+    assert.equal(await extensions.cardsAllowed(), true)
     await js('window.dispatchEvent(new Event("neko:extensions"))')
     await wait('document.querySelector("main").dataset.ready==="true"')
-    log('PASS keyboard, recovery, revocation, chart and task navigation', width)
+    log('PASS keyboard, recovery, incomplete grant rejection, revocation, chart and task navigation', width)
   }
   assert.equal(submitted.length, 40)
   assert.deepEqual(unexpected, [])

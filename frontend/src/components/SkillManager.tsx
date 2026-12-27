@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BookOpen, FileUp } from 'lucide-react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 import type { RelayTask } from '../types/relay'
 
 export type SkillProjects = { tasks: Pick<RelayTask, 'id' | 'workspacePath'>[]; activeId?: string }
@@ -22,8 +22,6 @@ const labels: Record<string, string> = {
   kimi: 'Kimi',
   acp: 'ACP',
 }
-const request = <T,>(body: object) =>
-  fetchJson<T>('/api/skills', { method: 'POST', body: JSON.stringify(body) })
 const failure = (e: unknown) =>
   e instanceof Error && e.message !== 'HTTP 404' ? e.message : '请重启 Neko 后端后再试。'
 
@@ -45,7 +43,8 @@ export function SkillManager({ tasks, activeId }: SkillProjects) {
   const [notice, setNotice] = useState('')
   useEffect(() => {
     let current = true
-    request<Skill[]>({ op: 'list' })
+    rpc
+      .call('skills', { body: { op: 'list' } })
       .then((rows) => {
         if (current) setItems(rows)
       })
@@ -85,7 +84,7 @@ export function SkillManager({ tasks, activeId }: SkillProjects) {
           throw Error('请选择不超过 16 KiB 的 SKILL.md。')
         const raw = file ? await file.text() : source
         setSource(raw)
-        setPreview(await request<Preview>({ op, source: raw }))
+        setPreview(await rpc.call('skillPreview', { body: { op, source: raw } }))
         return
       }
       const body =
@@ -107,7 +106,7 @@ export function SkillManager({ tasks, activeId }: SkillProjects) {
               expected,
               current: items.find((s) => s.id === id)?.sha256,
             }
-      setItems(await request<Skill[]>(body))
+      setItems(await rpc.call('skills', { body }))
       setAdding(false)
       setRemoveId('')
       setNotice(

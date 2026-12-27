@@ -219,6 +219,7 @@
   gap: 8px;
   margin-top: 12px;
 }
+.mc .mc-drivers select:focus-visible,
 .mc .mc-start select:focus-visible {
   outline: 2px solid #d2b0fb;
   outline-offset: 3px;
@@ -237,7 +238,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: 6px;
   }
-  .mc-actions {
+  .mc-member .mc-actions {
     grid-column: 2;
   }
   .mc-antigravity #mc-models {
@@ -283,8 +284,21 @@
   margin-top: 12px;
   flex-wrap: wrap;
 }
+.mc-drivers .mc-form,
+.mc-drivers .mc-form label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mc-drivers .mc-form select {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--bg-2);
+  color: var(--fg-0);
+  padding-inline: 9px;
+}
 .mc-driver-path {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -301,8 +315,23 @@
   flex-wrap: wrap;
 }
 .mc-drivers .mc-form small[role="alert"] {
-  color: #fcb3c6;
+  color: var(--danger, #fcb3c6);
 }
 .mc-drivers .mc-form small[role="status"] {
   color: var(--teal);
+}
+
+@media (max-width: 540px) {
+  .mc-drivers .btn-orca,
+  .mc-drivers .ct-filters button,
+  .mc-drivers .orca-input {
+    min-height: 40px;
+  }
+  .mc-drivers .mc-form small {
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .mc-drivers summary small {
+    display: none;
+  }
 }

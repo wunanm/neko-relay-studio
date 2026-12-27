@@ -10,17 +10,9 @@ type SW = {
     ) => void)
 }
 const worker = self as unknown as SW
-const version = 'neko-shell-v7-contrast'
-const shell = [
-  '/',
-  '/phone.css',
-  '/phone.js',
-  '/phoneChat.js',
-  '/phoneStream.js',
-  '/phoneTask.js',
-  '/phone.svg',
-  '/phone.webmanifest',
-]
+declare const __NEKO_SHELL_BUILD__: string
+const version = `neko-shell-v8-${__NEKO_SHELL_BUILD__}`
+const shell = ['/', '/phone.css', '/phone.js', '/phone.svg', '/phone.webmanifest']
 worker.addEventListener('install', (event) =>
   event.waitUntil(caches.open(version).then((cache) => cache.addAll(shell)))
 )

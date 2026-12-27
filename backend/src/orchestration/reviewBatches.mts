@@ -1,7 +1,8 @@
 import type { JobState } from '../contracts.mjs'
 import { createHash } from 'node:crypto'
 
-export const singleFileLimit = 256 * 1024
+import { singleFileLimit } from '../workspaceFilePolicy.mts'
+export { singleFileLimit } from '../workspaceFilePolicy.mts'
 export const pathLimit = (batches: boolean | { paths: number; kib: number }) => (batches ? 96 : 32)
 export const byteLimit = (batches: boolean | { paths: number; kib: number }) =>
   batches ? 1024 * 1024 : singleFileLimit

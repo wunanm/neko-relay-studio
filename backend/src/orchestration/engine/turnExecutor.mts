@@ -18,6 +18,7 @@ import { fishExchange } from '../fishTools.mts'
 import { assemblyPrompt, compilePage, integrationMeter } from '../integration.mts'
 import type { reproduceReview } from '../isolatedJs.mts'
 import { lessonPrompt } from '../lessons.mts'
+import { hasMemberConsent } from '../memberConsent.mts'
 import { sharedWriter } from '../merge.mts'
 import { dependencies, nativeKey, nativePrompt, runNativeStep } from '../native.mts'
 import { appendTerminal } from '../nativeConsole.mts'
@@ -31,6 +32,7 @@ import { leafModulePrompt, markupPacket } from '../staticContext.mts'
 import { taskOperations } from '../taskOperations.mts'
 import { triagePrompt } from '../tieredPlan.mts'
 import { compareImages, comparisonSchema, visualNode } from '../visualComparison.mts'
+import { contextText } from '../projectContext.mts'
 import { previousFeedback, promptFor } from './promptBuilder.mts'
 import type { Services } from './services.mjs'
 
@@ -172,6 +174,8 @@ export function createTurnExecutor({
       const bindAccount = ({ accountKey, quota }: import('../drivers/runtime.mts').AccountBinding) =>
         !lifecycle.closed &&
         !controller.signal.aborted &&
+        (!agent?.acpFiles ||
+          (accountKey === call.connection.accountKey && hasMemberConsent(task.orchestration, agent))) &&
         Boolean(
           update(id, 'accountVerified', (current: JobRecord) => {
             const state = current.orchestration
@@ -324,11 +328,15 @@ export function createTurnExecutor({
           )
         }
         function requestPrompt() {
-          return recovering
-            ? recoveryPrompt(task)
-            : triage
-              ? triagePrompt(task)
-              : (skills?.text || '') + reminder + matchesPrompt()
+          if (recovering) return recoveryPrompt(task)
+          if (triage) return triagePrompt(task)
+          // Native steps use their own prompt builders. Give them the same bounded,
+          // non-authoritative conversation references as file-block workers.
+          const references =
+            native && task.orchestration.context?.conversation
+              ? contextText(task.orchestration, node, context)
+              : ''
+          return (skills?.text || '') + reminder + matchesPrompt() + references
         }
         const prompt = requestPrompt()
         if (skills?.names.length) context.skills = skills.names
@@ -475,11 +483,7 @@ export function createTurnExecutor({
         result = comparing ? await compareImages(task, images, readImage, run) : await run(images)
       }
       if (pickup) result = await follow()
-      else if (
-        !agent ||
-        agent.modelId !== call.modelId ||
-        (agent.explicit && !task.orchestration.authorizedApis?.includes(call.agentId))
-      )
+      else if (!agent || agent.modelId !== call.modelId || !hasMemberConsent(task.orchestration, agent))
         result = { status: 'not_started', reason: 'CONNECTION_CHANGED' }
       else {
         await runBoundAgent(agent)

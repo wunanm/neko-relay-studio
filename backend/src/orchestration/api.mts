@@ -155,7 +155,13 @@ export function createOrchestrationApi({
             reviewer: plan.nodes.length > 1 ? member(plan.nodes[plan.nodes.length - 1]) : null,
           }
         : undefined
-    broadcast('orchestration_snapshot', { taskId: task.id, updatedAt: task.updatedAt, status, members })
+    broadcast('orchestration_snapshot', {
+      taskId: task.id,
+      updatedAt: task.updatedAt,
+      status,
+      planVersion: task.orchestration.planVersion,
+      members,
+    })
   }
 
   function update(id: string, kind: string, step: import('./engine/services.mjs').TransitionStep) {

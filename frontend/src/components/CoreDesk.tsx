@@ -125,5 +125,7 @@ export function CoreDesk(props: DeskProps) {
           refresh()
         },
       })
-    : progress(() => {})
+    : props.pending
+      ? props.pending(progress(() => {}))
+      : progress(() => {})
 }

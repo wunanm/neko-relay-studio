@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { GitBranch } from 'lucide-react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 
 type Preview = {
   files: string[]
@@ -28,15 +28,15 @@ export function GitDelivery({ id }: { id: string }) {
     lock(true)
     fail('')
     try {
-      const result = await fetchJson<Preview>(`/api/orchestration/tasks/${encodeURIComponent(id)}/git`, {
-        method: 'POST',
-        body: JSON.stringify({
+      const result = await rpc.call('git', {
+        params: { id },
+        body: {
           action,
           files: view ? files : undefined,
           digest: view?.digest,
           confirmed: action !== 'preview',
           confirmRepo: action === 'draft' ? view?.repo : undefined,
-        }),
+        },
       })
       show(result)
       select(result.files)

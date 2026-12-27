@@ -23,8 +23,8 @@ export function ComposerTools({ chat }: { chat: Chat }) {
     at,
     fileInput,
     loadFile,
-    loadingFile,
-    fromComposer,
+    executing,
+    execution,
     attachment,
     memo,
     setMemo,
@@ -58,7 +58,7 @@ export function ComposerTools({ chat }: { chat: Chat }) {
           {target ? name(target) : '点名'}
         </button>
       )}
-      {target && (
+      {target && (!executing || direct) && (
         <button
           type="button"
           className="n-current-model"
@@ -90,65 +90,83 @@ export function ComposerTools({ chat }: { chat: Chat }) {
         type="button"
         aria-label="附加文本文件或图片，最多六个"
         title="仅本次发送，可拖放文件"
-        disabled={!!chat.exploration}
+        disabled={!!chat.exploration || execution.pending}
         onClick={() => fileInput.current?.click()}
       >
         <Paperclip size={15} />
       </button>
 
       <fieldset className="n-modes" aria-label="消息模式">
-        {!direct && (
-          <button
-            type="button"
-            aria-pressed={!memo && !chat.exploration}
-            onClick={() => {
-              if (memo) setMemo(false)
-              chat.allowRead(false)
-            }}
-          >
-            讨论
-          </button>
-        )}
-        {!direct && (!!chat.progressPanel || !!chat.channel.preferences?.project) && (
+        <button
+          type="button"
+          disabled={execution.pending}
+          aria-pressed={!executing && !memo && !chat.exploration}
+          onClick={() => {
+            if (memo) setMemo(false)
+            execution.toggle(false)
+          }}
+        >
+          讨论
+        </button>
+        {!direct && !executing && (!!chat.progressPanel || !!chat.channel.preferences?.project) && (
           <ExplorationToggle chat={chat} />
         )}
         <button
           type="button"
-          disabled={loadingFile || multiple}
-          title={attachment ? '转任务，带入本轮附件' : '转任务，先核对需求与项目'}
-          onClick={() => fromComposer()}
+          disabled={execution.pending || !!chat.materials}
+          aria-pressed={executing}
+          title="在当前会话输入需求，按回车启动工程任务。合并改动前需确认。"
+          onClick={() => execution.toggle(true)}
         >
           执行
         </button>
         {!direct && (
           <button
             type="button"
-            disabled={!!(draft.handoff || draft.resolveRound || chat.materials || attachment)}
-            aria-pressed={memo}
+            disabled={
+              execution.pending || !!(draft.handoff || draft.resolveRound || chat.materials || attachment)
+            }
+            aria-pressed={!executing && memo}
             title="只记在本机，不调用工友"
-            onClick={() => setMemo(!memo)}
+            onClick={() => {
+              execution.toggle(false)
+              setMemo(!memo)
+            }}
           >
             备忘
           </button>
         )}
       </fieldset>
-      <details
-        className="n-compose-more"
-        ref={details}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.currentTarget.open = false
-            input.current?.focus()
-          }
-        }}
-      >
-        <summary title="更多选项" aria-label="更多选项">
-          <SlidersHorizontal size={15} />
-        </summary>
-        <div className="n-extra-tools">
-          <ExtraTools chat={chat} />
-        </div>
-      </details>
+      {executing ? (
+        <button
+          type="button"
+          className="n-last"
+          aria-label="高级自定义编排"
+          title="高级自定义编排 · 固定模板、赛马或自定义预算"
+          disabled={execution.pending || chat.loadingFile}
+          onClick={() => chat.fromComposer(execution.path)}
+        >
+          <SlidersHorizontal size={14} /> 高级编排
+        </button>
+      ) : (
+        <details
+          className="n-compose-more"
+          ref={details}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.currentTarget.open = false
+              input.current?.focus()
+            }
+          }}
+        >
+          <summary title="更多选项" aria-label="更多选项">
+            <SlidersHorizontal size={15} />
+          </summary>
+          <div className="n-extra-tools">
+            <ExtraTools chat={chat} />
+          </div>
+        </details>
+      )}
     </div>
   )
 }

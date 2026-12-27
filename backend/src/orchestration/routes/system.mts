@@ -18,14 +18,18 @@ export function systemRoutes(
       if (!['desktop', 'local-user'].includes(actor)) fail(403, 'LOCAL_ONLY', '桌面偏好仅限本机')
       if (method === 'POST' && !input) fail(400, 'INVALID_PREFERENCES', '请提供偏好设置')
       await open()
-      return { status: 200, body: store.uiPreferences(method === 'POST' ? input : undefined) }
+      return {
+        status: 200,
+        body: store.uiPreferences(method === 'POST' ? request.read('savePreferences') : undefined),
+      }
     }
     if (pathname === `${base}/ui-record` && method === 'POST') {
       if (!['desktop', 'local-user'].includes(actor)) fail(403, 'LOCAL_ONLY', '仅限本机')
       await open()
-      return { status: 200, body: store.uiRecord(input) }
+      return { status: 200, body: store.uiRecord(request.read('uiRead', 'uiWrite')) }
     }
     async function serveSearch() {
+      const input = request.read('search')
       if (!['desktop', 'local-user'].includes(actor)) fail(403, 'LOCAL_ONLY', '正文搜索仅供本机使用')
       if (!text(input?.query) || input.query.length > 256) fail(400, 'INVALID_QUERY', '请输入 1 到 256 字')
       await open()
@@ -51,7 +55,7 @@ export function systemRoutes(
       return {
         status: 200,
         body: store.budgets(
-          method === 'POST' ? input : null,
+          method === 'POST' ? request.read('saveBudgets') : null,
           agents.map((a) => catSeat(a.agentId))
         ),
       }

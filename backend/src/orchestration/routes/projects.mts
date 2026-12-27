@@ -3,12 +3,6 @@ import type { RouteServices } from './services.mjs'
 
 type Book = ReturnType<typeof import('../../projects.mts').projects>
 type MemoryRequest = Parameters<Book['memory']>[1] & { taskId?: string }
-type ProjectRequest = MemoryRequest & {
-  workspacePath: string
-  query: string
-  version: number
-  planning?: DraftInput['planning']
-}
 
 import { statSync } from 'node:fs'
 import path from 'node:path'
@@ -287,25 +281,25 @@ export function projectRoutes(
   } = services
   return async function dispatchProjects(request: import('./services.mjs').RouteRequest) {
     const { method, pathname, actor, base } = request
-    const input = request.input as ProjectRequest
 
     async function serveProjectEnvironment() {
       if (actor !== 'local-user' && actor !== 'desktop') fail(403, 'LOCAL_ONLY', '环境检查只允许本机使用。')
-      return { status: 200, body: await preview(input?.workspacePath, input?.planning) }
+      const input = request.read('environment')
+      return { status: 200, body: await preview(input.workspacePath, input.planning) }
     }
     if (pathname === `${base}/project/environment` && method === 'POST') {
       return await serveProjectEnvironment()
     }
     async function serveProjectInspect() {
       if (actor !== 'local-user' && actor !== 'desktop') fail(403, 'LOCAL_ONLY', '工程识别只允许本机使用。')
-      return { status: 200, body: await inspect(input?.workspacePath) }
+      return { status: 200, body: await inspect(request.read('inspect').workspacePath) }
     }
     if (pathname === `${base}/project/inspect` && method === 'POST') {
       return await serveProjectInspect()
     }
     async function serveMemorySearch() {
       if (!['desktop', 'local-user'].includes(actor)) fail(403, 'LOCAL_ONLY', '语义检索仅限本机。')
-      const { workspacePath, query, version } = input
+      const { workspacePath, query, version } = request.read('recall')
       if (!text(query) || query.length > 4000 || !Number.isSafeInteger(version))
         fail(400, 'INVALID_QUERY', '请输入检索内容和记忆版本。')
       await validateRoot(workspacePath)
@@ -327,6 +321,7 @@ export function projectRoutes(
       return await serveMemorySearch()
     }
     async function serveMemory() {
+      const input = request.read('memory')
       await validateRoot(input.workspacePath)
       const book = await memory(input.workspacePath, input)
       if (book.notes.length || input.action !== 'list') {
@@ -348,16 +343,13 @@ export function projectRoutes(
     }
     async function contextRoute() {
       if (pathname === `${base}/context` && method === 'POST')
-        return { status: 200, body: await explore(input as Parameters<typeof explore>[0], options) }
+        return { status: 200, body: await explore(request.read('context'), options) }
       if (pathname === `${base}/experience` && ['GET', 'POST'].includes(method)) {
         await open()
         const learning = required(store.experience, 'experience')
         return {
           status: 200,
-          body:
-            method === 'GET'
-              ? learning.report()
-              : learning.change(request.input as Parameters<typeof learning.change>[0]),
+          body: method === 'GET' ? learning.report() : learning.change(request.read('changeExperience')),
         }
       }
     }

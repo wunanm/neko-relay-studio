@@ -1,18 +1,8 @@
 import { useState } from 'react'
 import { detail, option, type Person, type Room, type Seat } from './api'
 import { Sheet } from './Members'
-export type Grant = {
-  extended?: boolean
-  format: string
-  reworks: number
-  compact: boolean
-  reviewer?: string
-  maxChars?: number
-  members: { id: string; key: string }[]
-  limit: number
-  revision: number
-  first: string
-}
+import type { Grant } from '../../../packages/protocol/chat.mts'
+export type { Grant } from '../../../packages/protocol/chat.mts'
 
 type Props = {
   target?: string

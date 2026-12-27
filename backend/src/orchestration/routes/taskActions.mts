@@ -16,7 +16,7 @@ import type { RunContext, TaskCommand } from './services.mjs'
 
 export function taskActions(
   services: import('./services.mjs').RouteServices,
-  { id, actor, action, input, scope }: TaskCommand,
+  { id, actor, action, input, read, scope }: TaskCommand,
   applyTaskTransition: ReturnType<typeof import('./taskApproval.mts').taskApproval>['applyTaskTransition']
 ) {
   const {
@@ -43,7 +43,7 @@ export function taskActions(
     ) {
       current.orchestration = restore(prev, actor, now)
     } else {
-      acknowledge(prev, input as Parameters<typeof acknowledge>[1], actor, now)
+      acknowledge(prev, read('recover'), actor, now)
       current.orchestration =
         prev.status === 'cancelling'
           ? transition(prev, { type: 'cancelProgress' })
@@ -174,7 +174,7 @@ export function taskActions(
       scopeDecision = await resolveScope(
         nativeHome,
         get(id),
-        input as TaskCommand['input'] & Parameters<typeof resolveScope>[2],
+        read('scope'),
         hash,
         options,
         new Date().toISOString()
@@ -206,13 +206,13 @@ export function taskActions(
   ) {
     switch (action) {
       case 'reconcile': {
-        const revised = reconcile(prev, input as Parameters<typeof reconcile>[1], db, now)
+        const revised = reconcile(prev, read('reconcile'), db, now)
         if (!revised) return current
         current.orchestration = revised
         break
       }
       case 'amend': {
-        current.orchestration = amendTask(current, input as Parameters<typeof amendTask>[1], hash, now, actor)
+        current.orchestration = amendTask(current, read('amend'), hash, now, actor)
         break
       }
       case 'replan': {
@@ -230,16 +230,12 @@ export function taskActions(
         break
       }
       case 'resolve': {
-        current.orchestration = resolveMerge(
-          prev,
-          input as TaskCommand['input'] & Parameters<typeof resolveMerge>[1],
-          now
-        )
+        current.orchestration = resolveMerge(prev, read('resolve'), now)
         break
       }
       case 'select': {
         if (prev.status !== 'awaiting_selection') fail(409, 'INVALID_TRANSITION', '当前不能选择方案')
-        current.orchestration = selectWinner(prev, input.nodeId)
+        current.orchestration = selectWinner(prev, read('select').nodeId)
         break
       }
       case 'test': {

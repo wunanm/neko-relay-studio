@@ -1,3 +1,4 @@
+import { ProtocolClient, type Transport } from '../../../packages/protocol/index.mts'
 // Boot from the current workspace before mounting. Old browser values are
 // imported once, never sent as a generic dump of the origin's storage.
 const keys = [
@@ -9,17 +10,16 @@ const keys = [
   'neko:archived',
   'neko.scene.character',
   'neko:drawer-width',
+  'neko:pane-percent',
 ] as const
 export type UIKey = (typeof keys)[number] | `neko:history:${string}`
-type Request = <T>(path: string, init?: RequestInit, timeout?: number) => Promise<T>
-const url = '/api/orchestration/preferences'
 export const historyMarker = 'history_migrated_v63'
 
 export function createPreferences(storage: () => Storage) {
   const memory = new Map<UIKey, string | null>()
   const queues = new Map<UIKey, Promise<void>>()
   let historyMigrated = false
-  let request: Request | undefined
+  let request: ProtocolClient | undefined
   function legacy(key: UIKey) {
     try {
       return storage().getItem(key)
@@ -38,15 +38,15 @@ export function createPreferences(storage: () => Storage) {
     const previous = legacy(key)
     const run = async () => {
       try {
-        const { saved } = await api<{ saved: boolean }>(
-          url,
-          { method: 'POST', keepalive: true, body: JSON.stringify({ key, value, ifMissing }) },
-          4000
-        )
+        const { saved } = await api.call('savePreferences', {
+          body: { key, value, ifMissing },
+          keepalive: true,
+          timeout: 4000,
+        })
         if (saved) forget(key, previous)
         // A racing import in another window has priority over this browser.
         else if (ifMissing && memory.get(key) === value) {
-          const data = await api<{ values: Record<string, string> }>(url)
+          const data = await api.call('preferences')
           const current = data.values[key]
           if (typeof current === 'string' && memory.get(key) === value) {
             memory.set(key, current)
@@ -89,9 +89,10 @@ export function createPreferences(storage: () => Storage) {
       } catch {}
   }
   return {
-    async preload(api: Request) {
+    async preload(send: Transport) {
+      const api = new ProtocolClient(send)
       try {
-        const { values } = await api<{ values: Record<string, string> }>(url, {}, 1600)
+        const { values } = await api.call('preferences', { timeout: 1600 })
         // Never import this marker from browser storage.
         historyMigrated = values[historyMarker] === '1'
         for (const [name, value] of Object.entries(values)) {

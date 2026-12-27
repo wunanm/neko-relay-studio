@@ -1,5 +1,5 @@
 import React from 'react'
-import type { DrawerTab } from '../channels/api'
+import type { OpenPane, PaneTarget } from '../channels/api'
 import type { CoreView } from '../components/CoreDesk'
 import { CoreTerminal, discussionTask } from '../components/CoreWorkbench'
 import { sendPick } from '../components/RichInput'
@@ -18,7 +18,7 @@ export function renderPaneContent(
   laneId: string | null,
   setLaneId: (id: string | null) => void,
   view?: CoreView,
-  drawer?: { go: (tab: DrawerTab) => void; discuss: (text: string, image?: string) => void }
+  drawer?: { go: OpenPane; target?: PaneTarget; discuss: (text: string, image?: string) => void }
 ) {
   const {
     backendOnline,
@@ -42,6 +42,7 @@ export function renderPaneContent(
       const go = drawer?.go ?? (splitOpen && setLaneId === setLeftLaneId ? setRightTab : setLeftTab)
       view.selectMember(who)
       if (file) {
+        if (drawer) return drawer.go('diff', file, attempt)
         focusFile({ task: view.task.id, lane: null, path: file, attemptId: attempt })
         go('diff')
       } else {
@@ -58,15 +59,8 @@ export function renderPaneContent(
         key={view.position.request}
         view={view}
         online={backendOnline}
-        openDiff={
-          drawer
-            ? (path, attemptId) => {
-                focusFile({ task: view.task.id, lane: null, path, attemptId })
-                drawer.go('diff')
-              }
-            : openCoreDiff
-        }
-        openFile={(path) => (drawer ? drawer.go('files') : openCoreDiff(path, undefined, 'files'))}
+        openDiff={drawer ? (path, attemptId) => drawer.go('diff', path, attemptId) : openCoreDiff}
+        openFile={(path) => (drawer ? drawer.go('files', path) : openCoreDiff(path, undefined, 'files'))}
         openEvidence={() => {
           if (drawer) {
             drawer.go('relay')
@@ -112,7 +106,23 @@ export function renderPaneContent(
         updatedAt={activeTask.updatedAt}
         coreTask={view?.task}
         writeback={view?.writeback}
-        coreMember={view?.member}
+        coreMember={drawer && !drawer.target?.attemptId ? '' : view?.member}
+        review={
+          drawer &&
+          view.task.orchestration.project &&
+          view.task.orchestration.status === 'awaiting_merge_approval'
+            ? () => {
+                drawer.go('relay')
+                requestAnimationFrame(() => {
+                  const desk = document.querySelector<HTMLElement>('.n-workbench .core-desk')
+                  if (desk?.dataset.task !== view.task.id) return
+                  const actions = desk.querySelector<HTMLElement>('[data-step="actions"]')
+                  actions?.focus({ preventScroll: true })
+                  actions?.scrollIntoView({ block: 'nearest' })
+                })
+              }
+            : undefined
+        }
         onDiscuss={
           drawer
             ? drawer.discuss
@@ -124,7 +134,13 @@ export function renderPaneContent(
                 }
               : undefined
         }
-        target={fileTarget?.task === activeTask.id && fileTarget.lane === laneId ? fileTarget : undefined}
+        target={
+          drawer
+            ? drawer.target
+            : fileTarget?.task === activeTask.id && fileTarget.lane === laneId
+              ? fileTarget
+              : undefined
+        }
         stage={
           view && activeTask.stage !== 'APPROVED'
             ? 'CORE'
@@ -201,6 +217,7 @@ export function renderPaneContent(
       key={JSON.stringify([activeTask.id, laneId])}
       discuss={drawer?.discuss}
       showChat={() => {
+        if (drawer) return drawer.go()
         if (view && window.matchMedia('(max-width: 760px)').matches) {
           setLeftTab('chat')
           return

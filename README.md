@@ -2,30 +2,36 @@
 
 <img src="frontend/public/sprites/star-gem.webp" width="76" alt="Neko"/>
 
-# Neko 1.3
+# Neko 2.0
 
-**让几位 AI 工友在同一个群里读代码、讨论方案、互相复核。你来决定哪些修改可以写回。**
+**在会话里和 AI 工友讨论，按回车发起修改，在右侧看清差异，再决定是否写回。**
 
-[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.3.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
+[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.0.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
 
-[![开源版本 1.3.0](https://img.shields.io/badge/Neko-1.3.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.3.0)
+[![开源版本 2.0.0](https://img.shields.io/badge/Neko-2.0.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.0.0)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-3577b8)](#下载与升级)
 [![代码许可 MIT](https://img.shields.io/badge/code-MIT-427965)](LICENSE)
 
 </div>
 
-![在任务详情中核对外部修改和工友的修改，选择要保留的内容](docs/workspace-review.png)
+![左侧会话显示运费修改任务，右侧差异把每箱运费从 4 改为 8，尚未写回](docs/conversation-review.png)
 
-*Neko 1.3 桌面端 · 两处修改碰到同一行时，在写回前逐段核对。截图使用演示数据。*
+*桌面构建 7.0.0 · 工友已完成修改，原文件还没变。右侧可以审阅差异，左侧保留未发送的草稿与附件。截图使用演示数据。*
 
-## 1.3 有哪些变化
+## 2.0 有哪些变化
 
-- **保留同时发生的修改。** 你在另一个编辑器里改了无关文件，工友仍能交付。同一文件中互不重叠的改动会合并成新候选，等你看过最终差异再写回。冲突可逐段选择。
-- **工友只拿到获准的快照。** 每个工作区有独立的文件和 Git 元数据，不接入原仓对象库或历史。大批小文件可提前准备，交付前再核验。
-- **任务记录按需读取。** 查看列表时先读摘要，打开任务再载入明细。过去的操作回执继续保留所引用的内容。
-- **更容易核对发出的材料。** 转任务时，主动上传的文本和项目源码引用分开选择。窄窗口下仍可返回会话和断开手机。长差异可以分段浏览。
+- **在聊天框里发起工程任务。** 群聊和私聊都可以切到「执行」。确认目录、工友和本轮材料，写下需求，按 Enter 发出。用 Shift+Enter 换行，输入法选字时按回车不会发出需求。需要指定赛马、团队或预算时再打开「高级编排」。
+- **在执行卡上看进度。** 短任务显示当前文件和验收结果，多步骤计划显示分工、依赖和并行状态。点文件名或「审阅 Diff」打开右侧工作台，在进度、终端、文件和预览之间切换。宽屏下拖动分隔线可把工作台调到 35%–65%。
+- **发出前看清上下文。** 点「查看本轮问答」核对将附带的历史。项目源码需要单独勾选。后台逐条核对有效范围，已隐藏或撤回的消息不能通过旧草稿重新带入。[查看材料和调用上限](docs/ORCHESTRATION.md#会话执行)
+- **桌面探测本机 ACP。** Claude Code 和 Kimi Code 可从接入中心选择已安装的程序、配置与型号。两者支持结构化接力。Claude ACP 还可以在单独授权后修改指定文本文件。当前桌面版无法核验 Kimi Code 费用上限，暂不分配工程任务。[接入与权限说明](docs/ACP.md#在桌面启用-acp)
+- **手机协作沿用原来的配对方式。** 手机端统一了配对、任务切换和审批界面。常用设备仍按已授权的范围恢复操作权限，写回需单独确认。
 
-**5,000 个文件实测**　Linux 内存文件系统从零创建工作区用时 80.50–118.38 毫秒。Windows 11 的 NTFS 从零创建用时 **3,520.78 毫秒**。提前建好后，重新核验并交给另一进程用时 59.92–67.99 毫秒。预建尚未完成时，工友仍需等待。安装后另做的 24 次调度复验有一次用时 354.34 毫秒。 [了解测试条件和限制](docs/PERFORMANCE.md#工作区耗时)
+<details>
+<summary>查看多步骤计划和分工</summary>
+
+![私聊里的两个相依步骤与工作台中的完整协作路径](docs/execution-plan.png)
+
+</details>
 
 ## 怎样分工和审批
 
@@ -33,6 +39,10 @@
 - 在桌面确认本轮成员、权限和预算后，符合条件的任务可以直接在隔离工作区开始。修改不会直接写回原项目。已有授权不够或需要运行项目脚本时，应用会要求核对计划。
 - 局部错误可以在原工作区续修。需要换人时只用已授权的工友。新增路径或调整计划须重新确认。上次调用是否执行还不明确时，先核对回执。
 - 常用手机可以单独记住 7 天的会话和计划审批权限。文件写回始终需要另行授权。[查看手机协作说明](#手机协作)
+
+隔离工作区只接收获准的快照，Git 元数据与原仓历史分开。无关文件的改动可以保留，冲突时请逐段核对。[查看写回规则](docs/WORKSPACE.md#合并外部修改)
+
+**7.0.0 实测**　5,000 个真实文件在 Linux 内存文件系统从零创建用时 125.19–146.41 毫秒。Windows 11 NTFS 从零创建用时 **4,129.57 毫秒**。提前建好后，重新核验并交给另一进程用时 71.62–126.68 毫秒。预建尚未完成时仍需等待。[测试条件和限制](docs/PERFORMANCE.md#工作区耗时)
 
 关于自动分流、测试和费用边界，见[智能编排说明](docs/ORCHESTRATION.md)。启动优化、备份和临时文件清理见[桌面维护说明](docs/PERFORMANCE.md)。
 
@@ -42,14 +52,14 @@
 
 1. **把工友请进群。** 在「工友」检查本机接入，在「消息」点 ＋ 建群。可以让小龙用 Codex，让猫猫和小克通过 Antigravity 使用 Gemini 和 Claude，让大肥鱼通过百炼使用 DeepSeek。接入一位就能开始私聊。
 2. **先查一遍代码。** 在「群项目」关联目录，选一位支持只读查阅的工友，勾选「探索」，再发送「从提交订单到扣库存，哪些地方可能重试？请列出文件和函数」。发出后只授权本次查阅，回复里可以展开阅读记录。
-3. **再决定改哪里。** 引用发现，请另一位工友核对。选中合适的回复点「转任务」，写清验收条件，例如「同一订单重复提交两次，库存只减少一次」。在右侧「任务详情」里查看进度、差异、终端和预览，确认后再写回。
+3. **在同一会话执行。** 点「执行」，确认目录和收件人，输入「修改 src/orders.ts，让同一订单重复提交两次只扣一次库存」。确认本轮附带的内容后按 Enter。点执行卡上的文件核对差异，在「进度与审批」确认写入。请将示例路径换成自己项目中的相对路径。
 
 <details>
-<summary>查看转任务时的资料选择和授权示例</summary>
+<summary>已有一条回复想用作需求</summary>
 
-示例选中了工友原稿和本轮文本附件。展开「预览提交的需求和参考资料」可以核对本轮提交的文字。还需在底部确认授权范围、调用上限和时限。
+选中回复点「转任务」，在「预览提交的需求和参考资料」中核对原稿、附件和项目源码。只勾选需要的资料。执行工程任务前还要选好本地工作区，再确认权限、次数和时限。
 
-![新建工程任务，四份参考资料中选择两份，底部显示权限和预算](docs/task-consent.png)
+![把会话转为工程任务，选中讨论结论和定位文件清单，尚未生成计划](docs/task-consent.png)
 
 </details>
 
@@ -99,20 +109,20 @@
 
 ## 下载与升级
 
-**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v1.3.0/Neko-Relay-Studio-6.4.0-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v1.3.0/Neko-Relay-Studio-6.4.0-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v1.3.0/Neko-Relay-Studio-6.4.0-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.3.0)
+**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.0.0/Neko-Relay-Studio-7.0.0-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.0.0/Neko-Relay-Studio-7.0.0-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.0.0/Neko-Relay-Studio-7.0.0-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.0.0)
 
-**GitHub 上的 Neko 1.3.0 对应桌面构建 6.4.0。** 从 1.2.0 升级时，应用内版本会从 6.3.1 变成 6.4.0。
+**GitHub 上的 Neko 2.0.0 对应桌面构建 7.0.0。** 从 1.3.0 升级时，应用内版本会从 6.4.0 变成 7.0.0。
 
-**这次升级会迁移任务库。** 先在「版本与数据」创建备份。退出 Neko 后另存一份完整应用资料，独立备份项目，再安装到原目录。旧版不能直接打开迁移后的任务库。回退时请恢复升级前的整套应用和资料。[查看升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
+**请先在「版本与数据」创建备份。** 等正在执行的任务结束或安全暂停，退出 Neko，另存完整应用资料，独立备份项目，再安装到原目录。1.3.0 的任务库格式继续使用。从桌面构建 6.3.1 或更早版本升级时，首次打开会迁移任务库。回退请恢复升级前的整套应用和资料。[查看升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
 
 在下载目录打开 PowerShell，计算哈希并与下方完整值核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-6.4.0-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.0.0-win-x64.exe
 ```
 
 ```text
-e1ef342f22da11568d80bf2162abe4ac515aef8c73ae15688e85b8459edff3dc
+15868cd0ea923a34db05c0468b24be45d93bc5081648cea6a1a7c80c2527b93e
 ```
 
 这个构建使用本机测试签名，尚无 Windows 受信任发布者签名。哈希可用来核对文件是否一致。哈希不符或系统拦截时请停止安装，保留系统防护，不要导入测试签名证书。
@@ -121,7 +131,7 @@ e1ef342f22da11568d80bf2162abe4ac515aef8c73ae15688e85b8459edff3dc
 
 - 会话、任务和学习记录默认保存在电脑。使用外部工友时，问题、勾选的附件、相关历史或经授权查阅的代码可能发送给对应服务。只读探索允许读取代码，选目录前请确认这些内容可以交给所选服务。
 - 建群和本机备忘不调用模型。多人提问、圆桌、接力和重新生成可能消耗多次额度。安装包不含账号或额度，费用以服务商账单为准。若回执未确认，先核对记录再决定是否重试。
-- 单独接入的 **Claude Code、Moonshot Kimi、OpenCode** 仍属实验性支持。通过 Antigravity 使用 Claude 与独立 Claude Code 是两条接入路径。
+- 单独接入的 **Claude Code、Kimi Code、Moonshot Kimi、OpenCode** 仍属实验性支持。通过 Antigravity 使用 Claude 与独立 Claude Code 是两条接入路径。
 
 ## 从源码运行
 

@@ -92,7 +92,7 @@ export function MessageBubble({
                   复制候选稿
                 </button>
               )}
-              <button type="button" onClick={() => promote(quote)}>
+              <button type="button" title="转任务 · 打开高级自定义编排" onClick={() => promote(quote)}>
                 转任务
               </button>
             </div>
@@ -131,7 +131,7 @@ export function MessageBubble({
                 </button>
               )}
               <MessageActions chat={chat} message={message} paired={paired} />
-              <button type="button" onClick={() => promote(message)}>
+              <button type="button" title="转任务 · 打开高级自定义编排" onClick={() => promote(message)}>
                 转任务
               </button>
               <MessageProfile message={message} />

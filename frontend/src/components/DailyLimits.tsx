@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 import { core, nameOf } from '../services/core'
 import { catSeat } from '../services/models'
 type Cap = { calls?: number; cny?: number }
@@ -8,7 +8,6 @@ type Report = {
   policy: { version: number; day: Cap; members: Record<string, Cap> }
   usage: { day: Usage; members: Record<string, Usage>; date: string }
 }
-const route = '/api/orchestration/budgets'
 export function DailyLimits() {
   const [data, set] = useState<Report>()
   const [ids, list] = useState<string[]>([])
@@ -16,7 +15,7 @@ export function DailyLimits() {
   const [saving, lock] = useState(false)
   useEffect(() => {
     let live = true
-    Promise.all([fetchJson<Report>(route), core.registry()])
+    Promise.all([rpc.call('budgets'), core.registry()])
       .then(([value, registry]) => {
         if (!live) return
         set(value)
@@ -87,7 +86,7 @@ export function DailyLimits() {
         onClick={async () => {
           lock(true)
           try {
-            set(await fetchJson<Report>(route, { method: 'POST', body: JSON.stringify(policy) }))
+            set(await rpc.call('saveBudgets', { body: policy }))
             note('已保存。新预留按此上限核对。')
           } catch (e) {
             note((e as Error).message)

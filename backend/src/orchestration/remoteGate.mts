@@ -79,9 +79,6 @@ const assets = new Map([
   ['/phone.webmanifest', ['phone.webmanifest', 'application/manifest+json']],
   ['/phone.svg', ['phone.svg', 'image/svg+xml']],
   ['/phone.sw.js', ['phone.sw.js', 'text/javascript']],
-  ['/phoneTask.js', ['phoneTask.js', 'text/javascript']],
-  ['/phoneChat.js', ['phoneChat.js', 'text/javascript']],
-  ['/phoneStream.js', ['phoneStream.js', 'text/javascript']],
   ['/phone.js', ['phone.js', 'text/javascript']],
 ])
 const headers = {

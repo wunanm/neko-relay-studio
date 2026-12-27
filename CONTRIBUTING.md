@@ -19,6 +19,7 @@
 | 改动 | 源码入口 | 建议覆盖的情形 |
 | --- | --- | --- |
 | 桌面和手机会话 | [群聊](frontend/src/channels) · [共享组件](frontend/src/shared) · [手机](frontend/src/phone) | 长消息、窄屏、键盘、触屏、断线补收、撤权后禁止访问 |
+| 会话执行与工作台 | [执行卡](frontend/src/channels/ExecutionCard.tsx) · [执行范围](packages/protocol/execution.mts) · [服务端复核](backend/src/orchestration/routes/conversationLaunch.mts) | 话题切换、撤回、附件授权、键盘调宽、审批前原文件不变 |
 | 工友接入 | [驱动目录](backend/src/orchestration/drivers) · [成员清单](backend/src/orchestration/drivers/catalog.mts) | 未安装、未登录、可派单、提交前失败、提交后结果未知 |
 | 圆桌与接力 | [编排层](backend/src/orchestration) · [共享协议](packages/protocol) | 正常交付、返工、停止、超限、重启恢复、用量缺失 |
 | 桌面与升级 | [主进程](desktop/main.mts) · [安装与维护脚本](desktop/scripts) | 初装、原位升级、回退、文件占用、用户资料保留 |
@@ -46,6 +47,19 @@ node --experimental-transform-types --test backend/scripts/*.test.mts desktop/sc
 - `npm run verify` 检查共享协议、Biome、前后端 TypeScript、构建产物和体积。Biome 从 Git 工作区枚举文件，请使用 Git 克隆的副本。
 - `npm test` 运行后端核心和集成测试。最后一条命令单独覆盖桌面、前端和维护脚本。部分平台测试需要 PowerShell 7 或额外工具链。
 - 界面改动请检查桌面与手机宽度下的布局、焦点、滚动和关键操作。记录测试使用的设备或模拟视口。真实账号测试会消耗额度，请与离线回归分开记录。
+
+## 复验会话执行与协议
+
+在 Windows x64 上先完成 README 的开发构建，确保本地 Electron 已安装并有图形会话。下面的测试使用合成会话、本机回环服务和临时项目，无需配置付费工友。
+
+```powershell
+node --experimental-transform-types --test backend/src/orchestration/protocol.test.mts backend/src/orchestration/rpc.test.mts backend/src/orchestration/conversationLaunch.test.mts backend/src/orchestration/acpTools.test.mts frontend/tests/layers.test.mts
+node --experimental-transform-types desktop/scripts/verify-conversation-ui.mts
+```
+
+桌面脚本会在仓库的同级 `Verification` 目录创建独立资料，记录流式渲染次数，并验证输入法选字不发送、Shift+Enter 换行、连续回车只建一项任务、调节分栏、检查差异、人工批准写回和多步骤计划。实测已安装的同一构建时，可向脚本传入受信的 `neko.exe` 绝对路径。不要用日用资料替换测试目录。
+
+[共享协议](packages/protocol/rpc.mts)按操作声明请求和响应。增加操作时同步检验参数、成功回执和错误路径。前端通过 `ProtocolClient` 获取类型，上传和流式通道保留各自的传输方式。协议校验之外，服务端仍须检查会话身份、成员授权、预算和文件范围。请求结果不明时保留原幂等键，先核对回执。
 
 ## 提交 Pull Request
 

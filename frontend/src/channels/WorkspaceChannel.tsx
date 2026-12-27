@@ -1,3 +1,4 @@
+import { taskSummary } from '../services/core'
 import { useState, useEffect } from 'react'
 import type { CoreView } from '../components/CoreDesk'
 import type { Summary } from '../services/core'
@@ -132,6 +133,7 @@ export default function WorkspaceChannel({
         report={ignore}
         showList={openList}
         initialJob={id}
+        executed={(task) => created(taskSummary(task))}
         pin={switchTask}
         manage={(initial) => edit({ initial })}
         openDrawer={(tab) => {

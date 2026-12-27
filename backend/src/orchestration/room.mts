@@ -279,6 +279,24 @@ export function createRoom(
     },
     snapshotFor,
     changed,
+    executionContext(db: SqlStore, channelId: string, keys: string[]) {
+      const records = readMessages(db, null, channelId, true, keys)
+      // A partial query cannot infer that an earlier send completed from
+      // just the requested rows. Match the same receipts as a room restore.
+      const asks = records.filter(
+        (row) => row.kind === 'ask' && row.target && running.get(row.id)?.channelId !== channelId
+      )
+      if (asks.length) {
+        const confirmed = db
+          .prepare(`SELECT DISTINCT quote FROM core_room
+        WHERE channel_id=? AND peer='' AND kind IN ('reply','notice')
+        AND quote IN (SELECT value FROM json_each(?))`)
+          .all(channelId, JSON.stringify(asks.map((row) => row.id)))
+        const settled = new Set(confirmed.map((row) => row.quote))
+        for (const row of asks) if (!settled.has(row.id)) row.unconfirmed = true
+      }
+      return records
+    },
     patch(db: SqlStore, channelId: string, keys: string[]) {
       const rows = readMessages(db, null, channelId, true, keys)
       if (rows.some((entry) => entry.kind === 'notice' && entry.id.endsWith('-end'))) {

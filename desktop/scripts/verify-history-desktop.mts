@@ -149,9 +149,10 @@ for (const phase of budget ? [0] : [0, 1, 2]) {
       await button('稍后设置')
         .click({ timeout: 6000 })
         .catch(() => {})
+      await button('全部项目').click()
       if (budget) {
         const cdp = await page.context().newCDPSession(page)
-        await page.locator('.pane-tabs button').filter({ hasText: '进度' }).first().click()
+        await page.locator('.n-workbench .n-desk-tools button').filter({ hasText: '进度' }).first().click()
         const block = page.locator('.receipt-budget').first()
         await block.waitFor()
         const displayed = await block.locator('dd').allTextContents()
@@ -198,7 +199,7 @@ for (const phase of budget ? [0] : [0, 1, 2]) {
         report.boots.push({ pid: child.pid, url, toVisibleMs: Date.now() - start })
         continue
       }
-      await page.locator('.pane-tabs button').filter({ hasText: '终端' }).first().click()
+      await page.locator('.n-workbench .n-desk-tools button').filter({ hasText: '终端' }).first().click()
       await button('终端历史').click()
       await chooser.selectOption(choice)
     } else {

@@ -103,7 +103,7 @@ export function confirmStopped(
 // The exact set of unacknowledged calls is bound to the displayed task version.
 export function acknowledge(
   state: JobState,
-  input: { invocationIds: unknown; confirmedStopped: boolean; decision: unknown },
+  input: { invocationIds?: unknown; confirmedStopped?: boolean; decision?: unknown },
   actor: string,
   now: string
 ) {

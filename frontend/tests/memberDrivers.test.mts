@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, rm, readFile, writeFile, realpath } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile, realpath, mkdir, link, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
+import { parseResponse } from '../../packages/protocol/index.mts'
 import { memberCenter } from '../../desktop/memberCenter.mts'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
@@ -78,6 +79,7 @@ async function createHub(t: import('node:test').TestContext, opts = {}) {
   }
   return {
     hub: await init(),
+    currentHost: () => host,
     init,
     folder,
     program,
@@ -274,4 +276,180 @@ test('desktop binding rejects a modified row, missing secure storage and arbitra
     unencrypted.invoke({ action: 'saveDriver', id: 'kimi', key: 'fixture', model: 'fixture' }),
     /加密不可用/
   )
+})
+
+async function installFixtures(t: import('node:test').TestContext) {
+  const home = await realpath(await mkdtemp(path.join(tmpdir(), 'neko-discovery-')))
+  t.after(() => rm(home, { recursive: true, force: true, maxRetries: 4 }))
+  const roots = {
+    home,
+    programFiles: path.join(home, 'Program Files'),
+    local: path.join(home, 'Local'),
+    roaming: path.join(home, 'Roaming'),
+  }
+  const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name)
+  const bin = path.join(home, '.local', 'bin')
+  const profile = path.join(home, '.kimi')
+  const npm = path.join(roots.roaming, 'npm')
+  const pkg = path.join(npm, 'node_modules', '@agentclientprotocol', 'claude-agent-acp')
+  async function put(file: string, value = 'fixture program') {
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, value)
+    return file
+  }
+  return { home, roots, exe, bin, profile, npm, pkg, put }
+}
+async function detect(hub: ReturnType<typeof memberCenter>, id: string) {
+  const result = await hub.invoke({ action: 'discoverDrivers', id })
+  assert(result && 'discovery' in result)
+  return result.discovery
+}
+test('Kimi Code discovery / only login models, redacted previews, one-use tickets and sealed profiles', async (t) => {
+  const { roots, home, profile, bin, exe, put } = await installFixtures(t)
+  const { hub, init } = await createHub(t, { roots })
+  const id = 'kimi-code'
+  assert.match((await detect(hub, id)).hint, /CLI/)
+  await put(path.join(bin, exe('kimi')))
+  assert.match((await detect(hub, id)).hint, /登录/)
+  const oauth = await put(path.join(profile, 'credentials', 'kimi-code.json'), 'do-not-open-token')
+  await put(
+    path.join(profile, 'config.toml'),
+    [
+      'default_model = "kimi-code/fast"',
+      '[models."kimi-code/foreign"]',
+      'provider = "thirdparty"',
+      'model = "foreign"',
+      'max_context_size = 5000',
+      '[models."kimi-code/fast"]',
+      'provider = "managed:kimi-code"',
+      'model = "fast"',
+      'max_context_size = 10000',
+      '[providers.thirdparty]',
+      'api_key = "do-not-export-this-secret"',
+    ].join('\n')
+  )
+  const found = await detect(hub, id)
+  assert.equal(found.choices.length, 1)
+  const choice = found.choices[0]
+  assert.deepEqual(choice.models, ['kimi-code/fast'])
+  assert(!JSON.stringify(found).includes(home))
+  assert.doesNotMatch(JSON.stringify(found), /do-not-|foreign|config\.toml|credentials/)
+  const model = choice.models[0],
+    save = { action: 'saveDriver', id, model, discovery: choice.ticket }
+  await assert.rejects(hub.invoke({ ...save, path: home }))
+  await assert.rejects(hub.invoke({ ...save, model: 'kimi-code/foreign' }))
+  await assert.rejects(hub.invoke(save))
+  const valid = { ...save, discovery: (await detect(hub, id)).choices[0].ticket }
+  const result = await hub.invoke(valid)
+  assert(result && 'drivers' in result && result.drivers.find((d) => d.id === id)?.acp)
+  await assert.rejects(hub.invoke(valid))
+  const stored = await readFile(hub.file, 'utf8')
+  assert.doesNotMatch(stored, /do-not-|foreign|\.kimi|\.local|credentials|kimi\.exe/)
+  assert(!stored.includes(valid.discovery))
+  const reloaded = await init()
+  const snapshot = await reloaded.invoke({ action: 'list' })
+  assert(snapshot && 'members' in snapshot && snapshot.members.some((m) => m.id === id && m.model === model))
+  await writeFile(oauth, 'rotated')
+  const changed = await reloaded.invoke({ action: 'test', id })
+  assert(changed && 'members' in changed)
+  assert.equal(changed.members.find((m) => m.id === id)?.reason, 'ACP_BINDING_CHANGED')
+})
+test('Claude ACP discovery / official npm entry with an absolute runtime, no shim or automatic execution', async (t) => {
+  const { roots, bin, exe, put, npm, pkg } = await installFixtures(t)
+  const id = 'claude'
+  const client = await put(path.join(roots.local, 'Programs', 'Claude', exe('claude')))
+  await put(path.join(npm, 'claude-agent-acp.cmd'))
+  const calls: string[][] = []
+  const { hub, init, currentHost } = await createHub(t, {
+    roots,
+    async execute(file: string, args: string[]) {
+      assert.equal(file, client)
+      calls.push(args)
+      if (args.includes('--help'))
+        return {
+          exitCode: 0,
+          stdout:
+            '--safe-mode --tools --model --strict-mcp-config --no-session-persistence --disable-slash-commands --output-format --max-turns',
+        }
+      assert(args.includes('auth'))
+      return { exitCode: 0, stdout: JSON.stringify({ loggedIn: true, accountId: 'local-user' }) }
+    },
+  })
+  assert.equal((await detect(hub, id)).choices.length, 0)
+  await put(path.join(roots.programFiles, 'nodejs', exe('node')))
+  const entry = await put(path.join(pkg, 'dist', 'index.js'), 'throw Error("not executed by detection")')
+  const meta = await put(path.join(pkg, 'package.json'), '{}')
+  assert.equal((await detect(hub, id)).choices.length, 0)
+  await put(
+    meta,
+    JSON.stringify({
+      name: '@agentclientprotocol/claude-agent-acp',
+      bin: { 'claude-agent-acp': 'dist/index.js' },
+    })
+  )
+  const [choice] = (await detect(hub, id)).choices
+  assert.match(choice.label, /npm/)
+  const save = { action: 'saveDriver', id, discovery: choice.ticket, model: 'sonnet' }
+  await assert.rejects(hub.invoke({ ...save, id: 'kimi-code', model: 'kimi-code/test' }))
+  await assert.rejects(hub.invoke(save))
+  const fresh = (await detect(hub, id)).choices[0]
+  await hub.invoke({ ...save, discovery: fresh.ticket })
+  assert.equal(calls.length, 0)
+  const restarted = await init()
+  const first = await restarted.invoke({ action: 'test', id })
+  assert(first && 'members' in first)
+  assert.equal(first.members.find((m) => m.id === id)?.status, 'available')
+  assert.equal(calls.length, 2)
+  const host = currentHost()
+  const cached = await host.handle('GET', '/api/orchestration/registry/cached')
+  const binding = parseResponse('cachedRegistry', cached.body).agents.find(
+    (agent) => agent.agentId === id
+  )?.acpBinding
+  assert(binding && /^[a-f0-9]{64}$/.test(binding))
+  const task = {
+    title: '确认连接',
+    command: 'summarize',
+    workspacePath: '',
+    mode: 'single',
+    singleAgent: id,
+    approvalPolicy: { plan: 'required', merge: 'required' },
+    idempotencyKey: 'bound',
+  }
+  const create = () => host.handle('POST', '/api/orchestration/tasks', structuredClone(task))
+  await restarted.invoke({ action: 'permit', task, bindings: ['0'.repeat(64)] })
+  assert.equal((await create()).body.code, 'MEMBER_CONSENT')
+  await restarted.invoke({ action: 'permit', task, bindings: [binding] })
+  const created = await create()
+  assert.equal(created.status, 201, JSON.stringify(created.body))
+  const pending = parseResponse('create', created.body).task
+  assert.equal(pending.orchestration.status, 'awaiting_approval')
+  assert.deepEqual(pending.orchestration.acpFileMembers, [id])
+  assert(!JSON.stringify(created.body).includes(binding))
+  assert.equal(calls.length, 2, 'manual approval must not spend a request')
+  await put(entry, 'tampered after consent')
+  const after = await restarted.invoke({ action: 'test', id })
+  assert(after && 'members' in after)
+  assert.equal(after.members.find((m) => m.id === id)?.status, 'unavailable')
+  assert.equal(calls.length, 2)
+  await put(path.join(bin, exe('claude-agent-acp')))
+  assert((await detect(hub, id)).choices.some((hit) => hit.label.includes('.local/bin')))
+})
+test('desktop ACP discovery ignores junctions, hardlinks and stale choices', async (t) => {
+  const { roots, bin, exe, put, home } = await installFixtures(t)
+  const { hub } = await createHub(t, { roots })
+  const id = 'claude'
+  await put(path.join(bin, exe('claude')))
+  const untrusted = await put(path.join(home, 'other', exe('claude-agent-acp')))
+  await link(untrusted, path.join(bin, exe('claude-agent-acp')))
+  await mkdir(roots.local)
+  await symlink(
+    path.dirname(untrusted),
+    path.join(roots.local, 'bin'),
+    process.platform === 'win32' ? 'junction' : 'dir'
+  )
+  assert.equal((await detect(hub, id)).choices.length, 0)
+  const real = await put(path.join(roots.local, exe('claude-agent-acp')))
+  const ticket = (await detect(hub, id)).choices[0].ticket
+  await put(real, 'replaced')
+  await assert.rejects(hub.invoke({ action: 'saveDriver', id, model: 'sonnet', discovery: ticket }), /已变化/)
 })

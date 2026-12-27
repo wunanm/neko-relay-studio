@@ -210,19 +210,19 @@ async function exercise() {
       await snap(`crew-card-${width}`)
       await js("q('.n-job button[aria-expanded=true]').click()")
       await js("q('.n-top button:last-child').click()")
-      await until("!!q('.n-drawer .core-desk')")
-      await until("!!q('.n-drawer .core-desk [data-step=actions]')")
-      await until("q('.n-drawer').getBoundingClientRect().right<=innerWidth+1")
+      await until("!!q('.n-workbench .core-desk')")
+      await until("!!q('.n-workbench .core-desk [data-step=actions]')")
+      await until("q('.n-workbench').getBoundingClientRect().right<=innerWidth+1")
       assert.deepEqual(
         await js(
-          "(()=>{const el=q('.n-drawer .core-member .chibi-avatar-frame');return [el.offsetWidth,el.offsetHeight]})()"
+          "(()=>{const el=q('.n-workbench .core-member .chibi-avatar-frame');return [el.offsetWidth,el.offsetHeight]})()"
         ),
         [36, 36],
         `member portrait remains square at ${width}`
       )
       await snap(`crew-drawer-${width}`)
-      await js("q('.n-drawer [aria-label=关闭]').click()")
-      await until("!q('.n-drawer')")
+      await js("q('.n-workbench [aria-label=关闭工作区]').click()")
+      await until("!q('.n-workbench')")
     }
     assert.equal(calls.length, 3)
     log('PASS 105 messages, pinned approval, desktop, 960 and 390, three directed calls only')

@@ -695,7 +695,7 @@ export function revise(
 // existing test suite and authorization limits for money, tokens and files.
 export function amendTask(
   task: JobRecord,
-  input: { note: string; subjectHash: string; scope: string; maxCalls: number },
+  input: { note: string; subjectHash?: string; scope?: string; maxCalls: number },
   hash: (value: unknown) => string,
   now: string,
   actor = 'local-user'

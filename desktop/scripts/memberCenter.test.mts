@@ -116,6 +116,13 @@ test('接入中心只验证模型目录，授权与任务绑定，更换地址�
   assert.equal(second.consume({ ...task, command: 'other' }), false)
   assert.equal(second.consume(task), true)
   assert.equal(second.consume(task), false)
+  const binding = 'b'.repeat(64)
+  await second.invoke({ action: 'permit', task, bindings: [binding] })
+  assert.equal(second.consume(task, ['a'.repeat(64)]), false)
+  assert.equal(second.consume(task, [binding]), false)
+  await second.invoke({ action: 'permit', task, bindings: [binding] })
+  assert.equal(second.consume(task, [binding]), true)
+  await second.invoke({ action: 'permit', task })
   const old = members[0]
   const run = old.run
   assert(run)
@@ -126,6 +133,7 @@ test('接入中心只验证模型目录，授权与任务绑定，更换地址�
   await assert.rejects(second.invoke({ ...input, id, base: `${base}/next`, key: '' }), /重新输入/)
   await second.invoke({ ...input, id, base: `${base}/next` })
   assert.notEqual(members[0].agentId, id)
+  assert.equal(second.consume(task), false)
   const stale = await run(request)
   assert('status' in stale)
   assert.equal(stale.status, 'not_started')

@@ -12,7 +12,8 @@ export async function shellTargets({
   url: _url,
   completed,
 }: import('./verify-workbench.mts').WorkbenchFixture & { completed: boolean }) {
-  const tab = (text: string) => page.locator('.pane-tabs button').filter({ hasText: text }).first().click()
+  const tab = (text: string) =>
+    page.locator('.n-workbench .n-desk-tools button').filter({ hasText: text }).first().click()
   await tab('终端')
   const buttons = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
   await buttons('交互终端').first().click()

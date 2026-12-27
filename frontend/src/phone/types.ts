@@ -59,7 +59,7 @@ export type Rights = {
   planOnly?: boolean
   write?: boolean
   amend?: boolean
-  member?: string
+  member?: string | null
 }
 export type TaskRef = { id: string; status: string; title: string }
 export type Task = TaskRef & {
@@ -84,7 +84,7 @@ export type Task = TaskRef & {
 export type Snapshot = {
   channels?: Channel[]
   rights: Rights
-  task?: Task
+  task?: Task | null
   tasks: TaskRef[]
   until: number
   revision: string

@@ -64,7 +64,7 @@ function requiresPlanning(input: Request) {
     input.customPlan ||
     input.collaboration ||
     input.project ||
-    (input.team && input.team.mode !== 'auto' && input.team.size > 1) ||
+    (input.team && input.team.mode !== 'auto' && (input.team.size === undefined || input.team.size > 1)) ||
     p?.directoryOps ||
     p?.fileOps ||
     p?.visual ||

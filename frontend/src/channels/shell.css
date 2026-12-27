@@ -17,14 +17,14 @@
 .ns5.n-app button.n-mobile {
   display: none;
 }
-.ns5 :is(h2, h3, p) {
+.ns5 :is(h2, h3, p):not(:where(.n-native-pane *, .n-project-index *)) {
   margin: 0;
 }
-.ns5 h2 {
+.ns5 h2:not(:where(.n-native-pane *, .n-project-index *)) {
   font-size: 18px;
   font-weight: 650;
 }
-.ns5 h3 {
+.ns5 h3:not(:where(.n-native-pane *, .n-project-index *)) {
   font-size: 14px;
   font-weight: 650;
 }
@@ -32,18 +32,19 @@
 .n-sub {
   margin: 12px 0;
 }
-.ns5 small,
+.ns5 small:not(:where(.n-native-pane *, .n-project-index *)),
 .ns5 .n-hint,
 .ns5 .n-sub {
   color: var(--fg-1);
   font-size: 12px;
 }
-.ns5 :is(button, input, select, textarea):not(.orca-modal *) {
+.ns5
+  :is(button, input, select, textarea):not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)) {
   font: inherit;
   color: inherit;
   min-width: 0;
 }
-.ns5 button:not(.orca-modal *) {
+.ns5 button:not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)) {
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -56,7 +57,7 @@
   font-size: 13px;
   line-height: 1.45;
 }
-.ns5 button:not(.orca-modal *):hover {
+.ns5 button:not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)):hover {
   background: var(--bg-hover);
 }
 .ns5 button:disabled {
@@ -408,10 +409,26 @@
 .n-empty h2 {
   color: var(--fg-0);
 }
-.n-empty img {
-  max-width: 148px;
-  max-height: 156px;
-  object-fit: contain;
+.n-empty .neko-scene[data-scene="welcome"] {
+  width: min(156px, 52cqw, 25vh);
+  flex: none;
+}
+.n-log:has(> .n-empty) {
+  container: empty-log / size;
+}
+.n-log .n-empty .neko-scene[data-scene="welcome"] {
+  width: min(156px, 54cqw, max(60px, 100cqh - 178px));
+}
+@container empty-log (max-height: 325px) {
+  .n-log .n-empty {
+    padding: 4px;
+    gap: 7px;
+  }
+}
+@container empty-log (max-height: 198px) {
+  .n-log .n-empty .neko-scene[data-scene="welcome"] {
+    display: none;
+  }
 }
 .n-empty .n-row {
   flex-wrap: wrap;
@@ -429,7 +446,14 @@
   border: 1px solid var(--line-strong);
   border-radius: 10px;
 }
+/* Keep the native arrow within the one-line title even at 320 px. */
+.ns5 .n-job select.n-fill,
+.ns5 .n-job select.n-fill::picker(select) {
+  appearance: auto;
+}
 .n-job select {
+  white-space: nowrap;
+  overflow: hidden;
   background: var(--bg-2);
   border: 0;
   text-overflow: ellipsis;
@@ -449,6 +473,9 @@
   background: none;
   padding: 8px 4px;
   display: block;
+}
+#root .ns5 .n-compose textarea:focus-visible {
+  outline-offset: -2px;
 }
 .n-compose .n-tools {
   gap: 3px;
@@ -635,9 +662,6 @@
   .n-log {
     padding-top: 8px;
   }
-  .n-empty img {
-    max-height: 100px;
-  }
 }
 @media (max-width: 750px) {
   .n-app {
@@ -646,8 +670,8 @@
   .ns5.n-app button.n-mobile {
     display: flex;
   }
-  .n-app[data-list="true"] :is(.n-chat, .n-welcome),
-  .n-app[data-list="false"] :is(.n-rail, .n-index) {
+  .n-app[data-list="true"] :is(.n-conversation-zone, .n-welcome, .n-archive-view),
+  .n-app[data-list="false"] > :is(.n-rail, .n-index, .n-project-index) {
     display: none;
   }
   .n-chat {
@@ -1177,16 +1201,16 @@
   overflow: auto;
 }
 .n-inline-progress .core-folder,
-.n-drawer .core-folder {
+.n-workbench .core-folder {
   display: none;
 }
-.n-drawer .n-desk-tools {
+.n-workbench .n-desk-tools {
   gap: 6px;
 }
-.n-drawer .n-desk-tools button {
+.n-workbench .n-desk-tools button {
   padding: 6px 10px;
 }
-.n-drawer .n-desk-panel .orca-pane {
+.n-workbench .n-desk-panel .orca-pane {
   min-width: 0;
 }
 
@@ -1255,7 +1279,7 @@
   max-width: 100%;
   flex-wrap: wrap;
 }
-.ns5 .n-modes button:not(.orca-modal *),
+.ns5 .n-modes button:not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)),
 .n-modes label {
   font-size: 12px;
   display: inline-flex;
@@ -1335,55 +1359,12 @@
   background: var(--bg-hover);
 }
 
-.ns5.n-drawer button.n-drawer-grip {
-  display: none;
-}
-@media (min-width: 1060px) {
-  .n-app:has(.n-drawer[open]) {
-    --panel-size: clamp(360px, var(--panel-width, 44vw), calc(100vw - 660px));
-    grid-template-columns: 62px 208px minmax(0, 1fr) var(--panel-size);
-  }
-  .n-app:has(.n-drawer[open]) .n-side {
-    display: none;
-  }
-  .n-app .ns5-sheet.n-drawer[open] {
-    position: fixed;
-    inset: 0 0 0 auto;
-    z-index: 6;
-    width: var(--panel-size);
-    border-radius: 0;
-    border: 0;
-    border-left: 1px solid var(--line-strong);
-    padding: 14px;
-    box-shadow: none;
-  }
-  .ns5.n-drawer button.n-drawer-grip {
-    display: flex;
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 10px;
-    padding: 0;
-    cursor: ew-resize;
-    touch-action: none;
-    border-radius: 0;
-  }
-  .n-drawer-grip::before {
-    content: "";
-    background: var(--line-strong);
-    border-radius: 4px;
-    height: 42px;
-    width: 3px;
-  }
-  .n-drawer-grip:hover::before,
-  .n-drawer-grip:focus-visible::before {
-    background: var(--lav);
-  }
-}
-
 .n-job[data-attention="true"] {
   border-color: color-mix(in srgb, var(--lav) 44%, var(--line-strong));
 }
 .n-job > .n-row > button[aria-expanded] {
+  flex: none;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 4px;

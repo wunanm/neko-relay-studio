@@ -12,6 +12,10 @@ type ContextReference = {
   full?: boolean
 }
 type PreparedContext = {
+  conversation?: {
+    history: { sender: string; text: string }[]
+    attachments: { name: string; text: string }[]
+  }
   refs: ContextReference[]
   library: string
   receipts: object[]
@@ -369,6 +373,7 @@ export function contextText(state: JobState, node: StepSpec, stats?: { saved: nu
     JSON.stringify({
       references: compactRefs(refs, stats),
       library: ctx.library,
+      conversation: ctx.conversation,
       images: ctx.attachments.length || undefined,
     })
   )

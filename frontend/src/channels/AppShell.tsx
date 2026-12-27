@@ -7,7 +7,12 @@ import { ChannelSidebar, Portrait } from './ChannelSidebar'
 import { TaskList } from './TaskList'
 import type { Bin } from './RecycleBin'
 import { Pin, PinOff } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { rememberTerminal } from '../services/terminalPosition'
+import { useProjectNavigation } from './useProjectNavigation'
+import type { Workspace } from '../workbench/useWorkspace'
+import { channelSessionStore } from './channelSessionStore'
+import { workbenchPaneStore } from './workbenchPaneStore'
 import {
   AtSign,
   ChevronRight,
@@ -21,7 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { SpeakerAvatar, SceneArt } from '../components/NekoIcons'
-import { coreLabel, type Summary } from '../services/core'
+import { coreLabel, taskSummary, type Summary } from '../services/core'
 import {
   channels,
   memberName,
@@ -33,13 +38,14 @@ import {
   type Hit,
   type Desk,
   type Seat,
-  type DrawerTab,
   type Panel,
-  type Guide,
 } from './api'
 import { ExperimentalBadge, Members } from './Members'
 import { Conversation, type Consultations } from './Conversation'
 import './shell.css'
+
+const ProjectIndex = lazy(() => import('../workbench/TaskSidebar').then((m) => ({ default: m.TaskSidebar })))
+const ProjectRecord = lazy(() => import('../workbench/TaskPanel').then((m) => ({ default: m.TaskPanel })))
 
 type Props = {
   onPhoneScope?: (scope?: PhoneScope) => void
@@ -47,13 +53,10 @@ type Props = {
   library: { id: string; workspacePath: string }[]
   bin: Bin
   services: React.ReactNode
-  startGroup: boolean
+  workspace: Workspace
   history: Summary[]
-  linkedTask?: string
   online: boolean
-  desk: Desk
   created: (task: Summary) => void
-  visible: boolean
 }
 const sort = (rows: Channel[]) =>
   [...rows].sort((previous, next) => next.updated.localeCompare(previous.updated))
@@ -96,17 +99,21 @@ export default function AppShell({
   bin,
   library,
   services,
-  startGroup,
+  workspace,
   history,
-  linkedTask,
   online,
-  desk: openDesk,
   created,
-  visible,
 }: Props) {
-  const [stored, list] = useState<Channel[]>([]),
-    [people, team] = useState<Person[]>([]),
-    [id, select] = useState(last)
+  const { inbox, startGroup, linkedTask, collapse, setInbox, setSelectedId } = workspace
+  const catalog = !inbox
+  const [sessions] = useState(() => channelSessionStore(last()))
+  const { list, team, select, setGuides } = sessions
+  const { stored, people, id, guides } = useSyncExternalStore(sessions.subscribe, sessions.read)
+  const [pane] = useState(() =>
+    workbenchPaneStore(linkedTask, Number(uiPreferences.getItem('neko:pane-percent')) || 50)
+  )
+  const { openDrawer } = pane
+  const { drawer, currentJob, previewJob } = useSyncExternalStore(pane.subscribe, pane.read)
   const [checks, setChecks] = useState<Record<string, string | null>>({})
   async function inspect(id: string) {
     if (checks[id] === null) return
@@ -121,8 +128,6 @@ export default function AppShell({
     if (window.desktopAPI?.members) window.dispatchEvent(new Event('neko:setup-members'))
     else desk()
   }
-  const [guides, setGuides] = useState<Guide[]>([])
-  const [drawer, openDrawer] = useState<DrawerTab>()
   const [summary, report] = useState<Consultations>()
   const relays = useRelayState()
   const [section, tab] = useState<'chats' | 'people' | 'tasks'>('chats'),
@@ -136,8 +141,13 @@ export default function AppShell({
     [draft, compose] = useState<ChannelTaskDraft>()
   const [error, warn] = useState(''),
     [loading, spin] = useState(true)
-  const version = useRef(0),
-    launchTask = useRef(linkedTask)
+  const version = useRef(0)
+  useEffect(() => {
+    if (startGroup) {
+      edit({})
+      show(false)
+    }
+  }, [startGroup])
   // Task updates already arrive over the workbench event stream.
   const current = new Map(history.map((task) => [task.id, task]))
   const desk: Desk = (taskId, view) => {
@@ -156,7 +166,15 @@ export default function AppShell({
         return
       }
     }
-    openDesk(taskId, view)
+    workspace.setLeftTab(view ?? 'relay')
+    if (taskId) {
+      setSelectedId(taskId)
+      workspace.linkConversation(taskId)
+    } else if (job) setSelectedId(job.id)
+    setInbox(false)
+    collapse(false)
+    search('')
+    show(!job || window.matchMedia('(max-width:750px)').matches)
   }
   const rows = stored
     .filter((roomChannel) => !bin.channels.has(roomChannel.id))
@@ -166,7 +184,15 @@ export default function AppShell({
         .filter((task) => !bin.removed.has(task.id))
         .map((task) => {
           const live = current.get(task.id)
-          return live ? { ...task, status: live.status, title: live.title, updatedAt: live.updatedAt } : task
+          if (!live || (task.updatedAt && task.updatedAt > live.updatedAt)) return task
+          return {
+            ...task,
+            status: live.status,
+            title: live.title,
+            updatedAt: live.updatedAt,
+            version:
+              live.planVersion ?? (task.updatedAt && task.updatedAt !== live.updatedAt ? 0 : task.version),
+          }
         }),
     }))
     .filter((roomChannel) => !bin.removed.has(roomChannel.id) || roomChannel.tasks.length > 0)
@@ -225,17 +251,9 @@ export default function AppShell({
       team(index.people)
       setGuides(index.guides ?? [])
       warn(migrationError)
-      const linked =
-        launchTask.current &&
-        index.channels.find((roomChannel) => roomChannel.tasks.some((task) => task.id === launchTask.current))
-      if (linked) {
-        remember(linked.id)
-        select(linked.id)
-        launchTask.current = undefined
-      } else
-        select((old) =>
-          index.channels.some((roomChannel) => roomChannel.id === old) ? old : index.channels[0]?.id || ''
-        )
+      select((old) =>
+        index.channels.some((roomChannel) => roomChannel.id === old) ? old : index.channels[0]?.id || ''
+      )
     } catch (event) {
       if (requestVersion === version.current) warn((event as Error).message)
     } finally {
@@ -243,10 +261,10 @@ export default function AppShell({
       clearTimeout(retry)
       if (requestVersion === version.current) spin(false)
     }
-  }, [])
+  }, [list, select, setGuides, team])
   useEffect(() => {
     function refreshMembers() {
-      if (online && visible) void refresh()
+      if (online) void refresh()
     }
     refreshMembers()
     window.addEventListener('neko:members-changed', refreshMembers)
@@ -254,9 +272,26 @@ export default function AppShell({
       window.removeEventListener('neko:members-changed', refreshMembers)
       version.current++
     }
-  }, [online, visible, refresh])
+  }, [online, refresh])
+  const navigation = useProjectNavigation({ workspace, pane, rows, loading, refresh, select, remember, show })
+  function pin(jobId?: string) {
+    pane.pin(jobId)
+    if (jobId && catalog) {
+      navigation.applied.current = jobId
+      setSelectedId(jobId)
+    }
+  }
+  function pickProject(id: string) {
+    setSelectedId(id)
+    show(false)
+    workspace.setLeftTab('relay')
+    if (!current.has(id)) {
+      openDrawer()
+      return
+    }
+    desk(id)
+  }
   useEffect(() => {
-    if (!visible) return
     function shortcuts(event: KeyboardEvent) {
       if (
         event.ctrlKey &&
@@ -265,13 +300,16 @@ export default function AppShell({
       ) {
         event.preventDefault()
         show(true)
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.ns5 .n-search input')?.focus())
+        if (inbox)
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLInputElement>('.ns5 .n-search input')?.focus()
+          )
       }
       if (event.key === 'Escape') show(false)
     }
     window.addEventListener('keydown', shortcuts)
     return () => window.removeEventListener('keydown', shortcuts)
-  }, [visible])
+  }, [inbox])
   const term = query.trim().toLowerCase()
   useEffect(() => {
     found([])
@@ -295,8 +333,9 @@ export default function AppShell({
     }
   }, [term, section])
   function open(roomChannel: Channel, searchHit?: Hit) {
-    launchTask.current = undefined
+    workspace.linkConversation(undefined)
     openDrawer(undefined)
+    if (roomChannel.id !== id) pin(undefined)
     select(roomChannel.id)
     remember(roomChannel.id)
     show(false)
@@ -307,7 +346,7 @@ export default function AppShell({
   const update = useCallback(
     (roomChannel: Channel) =>
       list((old) => sort([roomChannel, ...old.filter((previous) => previous.id !== roomChannel.id)])),
-    []
+    [list]
   )
   async function save(title: string, members: Seat[], direct = false, groupHistory?: boolean) {
     const current = direct ? undefined : editor?.channel
@@ -338,11 +377,17 @@ export default function AppShell({
   }
   const manage = (initial?: string) =>
     people.length ? edit({ channel, initial }) : warn('工友配置尚未就绪，请稍后刷新。')
-  const [currentJob, pin] = useState(linkedTask)
   const job = channel?.tasks.find((task) => task.id === currentJob) ?? channel?.tasks[0]
   const channelId = channel?.id,
     jobId = job?.id,
     jobTitle = job?.title
+  // Only the open pane knows which card is being inspected. During restore,
+  // wait for the owning channel before writing anything back to the desktop.
+  useEffect(() => {
+    if (loading || !online || linkedTask || navigation.missing) return
+    const terminal = drawer === 'terminal' ? (previewJob ?? jobId) : undefined
+    rememberTerminal(terminal && channel?.tasks.some((entry) => entry.id === terminal) ? terminal : '')
+  }, [loading, online, linkedTask, navigation.missing, drawer, previewJob, jobId, channel])
   useEffect(() => {
     if (!onPhoneScope) return
     onPhoneScope({ channel: channelId, task: jobId ? { id: jobId, title: jobTitle ?? '' } : undefined })
@@ -429,42 +474,10 @@ export default function AppShell({
       )}
     </div>
   )
-  return (
-    <div className="ns5 n-app" data-list={mobile || !channel} hidden={!visible}>
-      <nav className="n-rail" aria-label="主导航">
-        <img src="/sprites/star-gem.webp" alt="Neko" />
-        {(
-          [
-            ['chats', '消息', MessagesSquare],
-            ['people', '工友', Users],
-            ['tasks', '任务', Files],
-          ] as const
-        ).map(([key, title, Icon]) => (
-          <button
-            type="button"
-            key={key}
-            aria-pressed={section === key}
-            onClick={() => {
-              tab(key)
-              search('')
-              show(true)
-            }}
-          >
-            <Icon size={21} />
-            {title}
-          </button>
-        ))}
-        {services}
-        <button
-          type="button"
-          className="n-bottom"
-          onClick={() => desk()}
-          title="全局工作台 · 回到上次访问的任务"
-        >
-          <LayoutPanelLeft size={21} />
-          全部项目
-        </button>
-      </nav>
+  const record = catalog && (!!workspace.activeTask || (!workspace.activeText && !channel))
+  const collapsed = catalog && workspace.collapsed && !!workspace.selected
+  function renderIndex() {
+    return (
       <section className="n-index">
         <div className="n-row">
           <h2 className="n-fill">{{ chats: '消息', people: '我的工友', tasks: '全部任务' }[section]}</h2>
@@ -601,54 +614,184 @@ export default function AppShell({
         </div>
         <small className="n-footer">{connectionStatus(online, loading, people.length)}</small>
       </section>
-      {channel ? (
-        <>
-          <Conversation
-            progressPanel={progressPanel}
-            report={report}
-            remote={relays.find((relay) => relay.channelId === channel.id)}
-            pin={pin}
-            initialJob={currentJob}
-            key={channel.id}
-            channel={channel}
-            people={people}
-            online={online}
-            showList={() => show(true)}
-            update={update}
-            manage={manage}
-            drawer={drawer}
-            openDrawer={openDrawer}
-            projects={projects}
-            task={(text, source, related, path, candidate, consume, image) =>
-              compose({ id: channel.id, text, source, related, path, candidate, consume, image })
+    )
+  }
+  function renderConversation() {
+    return (
+      <>
+        <Conversation
+          progressPanel={progressPanel}
+          project={catalog && workspace.activeText?.id === job?.id ? workspace : undefined}
+          report={report}
+          executed={(task, thread) => {
+            const summary = taskSummary(task)
+            created(summary)
+            const entry = {
+              id: task.id,
+              createdAt: task.createdAt,
+              updatedAt: task.updatedAt,
+              title: task.title,
+              status: summary.status,
+              version: task.orchestration.planVersion,
+              executionThread: thread,
             }
-            hit={hit?.channelId === channel.id ? hit : undefined}
-          />
-          <ChannelSidebar
-            openFiles={() => openDrawer('files')}
-            {...{ channel, people, past, manage, lookup, job, desk, liveUsage, missing, bin, stored }}
-          />
-        </>
-      ) : (
-        <div className="n-empty n-welcome">
-          <SceneArt scene="welcome" />
-          <h2>今天想和谁一起工作？</h2>
-          <div className="n-row">
-            <button type="button" className="n-primary" disabled={!people.length} onClick={() => edit({})}>
-              新建群聊
-            </button>
-            <button type="button" className="n-btn" onClick={() => tab('people')}>
-              <AtSign size={16} />
-              找工友
-            </button>
-          </div>
-          {!loading && !people.length && (
-            <button type="button" onClick={connections}>
-              接入工友
-            </button>
-          )}
+            list((rows) =>
+              sort(
+                rows.map((row) =>
+                  row.id === channel.id
+                    ? {
+                        ...row,
+                        updated: row.updated > task.updatedAt ? row.updated : task.updatedAt,
+                        tasks: [entry, ...row.tasks.filter((job) => job.id !== task.id)],
+                      }
+                    : row
+                )
+              )
+            )
+            if (sessions.read().id === channel.id) pin(task.id)
+          }}
+          remote={relays.find((relay) => relay.channelId === channel.id)}
+          pin={pin}
+          initialJob={job?.id}
+          previewJob={previewJob}
+          key={channel.id}
+          channel={channel}
+          people={people}
+          online={online}
+          showList={() => {
+            if (catalog) collapse(false)
+            show(true)
+          }}
+          update={update}
+          manage={manage}
+          pane={pane}
+          drawer={drawer}
+          openDrawer={openDrawer}
+          projects={projects}
+          task={(text, source, related, path, candidate, consume, image) =>
+            compose({ id: channel.id, text, source, related, path, candidate, consume, image })
+          }
+          hit={hit?.channelId === channel.id ? hit : undefined}
+        />
+        <ChannelSidebar
+          openFiles={() => openDrawer('files')}
+          {...{ channel, people, past, manage, lookup, job, desk, liveUsage, missing, bin, stored }}
+        />
+      </>
+    )
+  }
+  function renderMain() {
+    return navigation.missing ? (
+      <div className="n-empty n-welcome">
+        <p role="status">
+          {loading ? '正在查找任务所属会话…' : '没有找到这项任务的会话，请刷新列表或检查回收站。'}
+        </p>
+        <button type="button" className="n-btn" disabled={loading || !online} onClick={refresh}>
+          刷新会话
+        </button>
+        <button
+          type="button"
+          className="n-btn"
+          onClick={() => {
+            workspace.linkConversation(undefined)
+            setInbox(true)
+          }}
+        >
+          返回消息
+        </button>
+      </div>
+    ) : record ? (
+      <div className="n-archive-view n-native-pane">
+        <Suspense fallback={<p>正在打开项目记录…</p>}>
+          <ProjectRecord workspace={workspace} />
+        </Suspense>
+      </div>
+    ) : channel ? (
+      renderConversation()
+    ) : (
+      <div className="n-empty n-welcome">
+        <SceneArt scene="welcome" />
+        <h2>今天想和谁一起工作？</h2>
+        <div className="n-row">
+          <button type="button" className="n-primary" disabled={!people.length} onClick={() => edit({})}>
+            新建群聊
+          </button>
+          <button type="button" className="n-btn" onClick={() => tab('people')}>
+            <AtSign size={16} />
+            找工友
+          </button>
         </div>
+        {!loading && !people.length && (
+          <button type="button" onClick={connections}>
+            接入工友
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div
+      className="ns5 n-app"
+      data-projects={catalog}
+      data-collapsed={collapsed}
+      data-list={mobile || (!channel && !workspace.selected)}
+    >
+      <nav className="n-rail" aria-label="主导航">
+        <img src="/sprites/star-gem.webp" alt="Neko" />
+        {(
+          [
+            ['chats', '消息', MessagesSquare],
+            ['people', '工友', Users],
+            ['tasks', '任务', Files],
+          ] as const
+        ).map(([key, title, Icon]) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={inbox && section === key}
+            onClick={() => {
+              setInbox(true)
+              tab(key)
+              search('')
+              show(true)
+            }}
+          >
+            <Icon size={21} />
+            {title}
+          </button>
+        ))}
+        {services}
+        <button
+          type="button"
+          className="n-bottom"
+          aria-pressed={catalog}
+          onClick={() => {
+            if (!catalog) desk()
+            else {
+              collapse(false)
+              show(true)
+            }
+          }}
+          title="打开项目列表 · Ctrl+K 搜索"
+        >
+          <LayoutPanelLeft size={21} />
+          全部项目
+        </button>
+      </nav>
+      {catalog ? (
+        <Suspense
+          fallback={
+            <div className="n-project-index" role="status">
+              正在打开项目…
+            </div>
+          }
+        >
+          <ProjectIndex workspace={workspace} pick={pickProject} refreshIndex={refresh} />
+        </Suspense>
+      ) : (
+        renderIndex()
       )}
+      {renderMain()}
       {editor && (
         <Members {...editor} loading={loading} people={people} close={() => edit(undefined)} save={save} />
       )}

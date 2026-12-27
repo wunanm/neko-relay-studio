@@ -1,3 +1,4 @@
+import { useRef, useLayoutEffect } from 'react'
 import { MessageEntry, QuoteStrip } from '../shared/ConversationView'
 import type { Channel, Seat } from './types'
 export type Draft = {
@@ -43,6 +44,12 @@ export function PhoneComposer({
 }: Props) {
   const direct = channel.kind === 'direct'
   const { reply, transfer, target, peers, limit, relay, text } = draft
+  const field = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLSelectElement>(null)
+  useLayoutEffect(() => {
+    if (reply) field.current?.focus()
+    else if (transfer) picker.current?.focus()
+  }, [reply, transfer])
   const label = reply ? '答复' : transfer ? '交接' : relay ? '接力' : target ? '发送' : '留言'
   return (
     <form
@@ -59,6 +66,7 @@ export function PhoneComposer({
         <select
           aria-label="发送给"
           id="chatTarget"
+          ref={picker}
           value={target}
           disabled={disabled || direct}
           onChange={(event) => select(event.target.value)}
@@ -127,6 +135,7 @@ export function PhoneComposer({
         </label>
       </fieldset>
       <MessageEntry
+        inputRef={field}
         compact
         hint={hint}
         label={label}

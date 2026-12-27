@@ -5,6 +5,8 @@ import { lstat, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { cliCapabilities } from '../cliContract.mts'
+import { type TrustedAcp, relayRequested, nativeAcpTurn, relayPrompt } from './acpTurns.mts'
+import type { NativeRequest } from './driver.d.mts'
 import { acpTransport } from './acpTransport.mts'
 
 // Only the local host supplies executables and models. Neither an API caller,
@@ -46,7 +48,8 @@ export function buildCli(
     exe: string,
     args: string[],
     options: Parameters<typeof import('../../projectProcess.mts').command>[2]
-  ) => Promise<{ exitCode: number; stdout: string; stderr?: string }>
+  ) => Promise<{ exitCode: number; stdout: string; stderr?: string }>,
+  binding?: TrustedAcp
 ) {
   const { id, displayName, providerId } = driver
   const prefix = `NEKO_${id.toUpperCase()}_`
@@ -61,11 +64,15 @@ export function buildCli(
   let pending: Promise<{ status: string; reason?: string; checkedAt?: string }> | undefined,
     account: string | null,
     legacy = false
+  const trusted = id === 'claude' && binding?.adapter ? binding : undefined
   const acp = acpTransport({
     source: driver.acpSource,
     enabled: env.NEKO_NATIVE_ACP !== '0' && env[`${prefix}ACP`] !== '0',
-    discover: () => driver.detectAcp(exe, env, (cwd: string) => profile(driver, env, cwd)),
+    discover: () => driver.detectAcp(exe, env, (cwd: string) => profile(driver, env, cwd), trusted),
   })
+  function invalidTools(tools: object[] | undefined, kind?: string, scope?: string) {
+    return trusted && tools?.length && (!relayRequested(tools) || kind !== 'consultation' || !scope)
+  }
   const agent = {
     invalidateTransport: acp.invalidate,
     closeTransport: acp.close,
@@ -76,6 +83,25 @@ export function buildCli(
     connectionId: conn,
     accessMode: 'cli_session',
     explicit: true,
+    structuredConversation: !!trusted,
+    acpRelay: !!trusted,
+    ...(trusted?.files && {
+      acpFiles: true,
+      runNative: async (request: NativeRequest): Promise<import('../../native.mts').NativeStepResult> => {
+        const approved = account
+        const health = await refresh(true)
+        if (health.status !== 'available') return { status: 'not_started', reason: health.reason }
+        if (approved && approved !== account) return { status: 'not_started', reason: 'CONNECTION_CHANGED' }
+        const live = account
+        return nativeAcpTurn(
+          acp,
+          request,
+          model,
+          live ?? undefined,
+          () => trusted.current() && live === account
+        )
+      },
+    }),
     connection: {
       connectionId: conn,
       configVersion: hash(JSON.stringify([exe, model])),
@@ -85,7 +111,7 @@ export function buildCli(
       acp: acp.status,
       tags: ['text'],
       inputTypes: ['text'],
-      tools: [],
+      tools: trusted?.files ? ['read', 'edit'] : [],
       skills: [],
       cancelMode: 'best_effort',
     },
@@ -104,7 +130,9 @@ export function buildCli(
       conversationChain,
       onDelta,
       kind,
+      tools,
     }: {
+      tools?: object[]
       prompt: string
       bindAccount: (account: { accountKey: string | null }) => boolean
       signal?: AbortSignal
@@ -116,6 +144,9 @@ export function buildCli(
       timeoutMs?: number
       connection?: { accountKey?: string; configVersion?: string }
     }) {
+      const relay = !!trusted && relayRequested(tools)
+      if (invalidTools(tools, kind, conversationScope))
+        return { status: 'not_started', reason: 'ACP_TOOL_UNAVAILABLE' }
       if (signal?.aborted || images?.length || !valid)
         return { status: 'not_started', reason: 'CLI_NOT_READY' }
       const expected = connection?.accountKey ?? account
@@ -130,9 +161,11 @@ export function buildCli(
       if (kind === 'consultation' && conversationScope && signal && account) {
         const answer = await acp.run({
           scope: conversationScope,
-          chain: conversationChain,
+          chain: relay ? undefined : conversationChain,
           signal,
-          prompt,
+          prompt: relay ? relayPrompt(prompt) : prompt,
+          current: () => approved === account && (trusted?.current() ?? true),
+          ...(relay && { tools: { mode: 'relay' } }),
           onDelta,
           account,
           model,
@@ -140,6 +173,8 @@ export function buildCli(
         })
         if (answer) return answer
       }
+      if (relay || (trusted && kind === 'consultation'))
+        return { status: 'not_started', reason: acp.status.reason ?? 'ACP_UNAVAILABLE' }
       if (signal?.aborted || account !== approved || !bindAccount({ accountKey: account }))
         return { status: 'not_started', reason: 'EXECUTION_INTERRUPTED' }
       return runOnce(prompt, signal, timeoutMs)

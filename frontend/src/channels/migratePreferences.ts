@@ -51,7 +51,7 @@ async function migrateExtras(row: Channel, keys: string[]) {
     if (value?.text) {
       const current = await channels.draft(row.id, thread)
       if (current.draft?.text && current.draft.text !== value.text) continue
-      if (!current.draft) await channels.draft(row.id, thread, value)
+      if (!current.draft) await channels.saveDraft(row.id, thread, value)
     }
     localStorage.removeItem(key)
   }

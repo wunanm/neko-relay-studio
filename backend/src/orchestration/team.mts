@@ -27,7 +27,7 @@ export const planningMinimum = (team: { mode: string; size: number }) =>
   team && team.mode !== 'auto' ? 1 + team.size : 2
 
 export function teamSettings(
-  input: JobState['planning']['team'],
+  input: NonNullable<import('../contracts.mjs').DraftInput['team']>,
   selection: { candidates?: string[] },
   budget: number,
   agents: RuntimeMember[]
@@ -35,6 +35,7 @@ export function teamSettings(
   const { mode, size, parallelism, roles = {}, alternates = [] } = input
   const candidates = selection.candidates
   if (
+    !mode ||
     !['auto', 'count', 'fixed'].includes(mode) ||
     !Array.isArray(candidates) ||
     !candidates.length ||
@@ -46,6 +47,7 @@ export function teamSettings(
     error('INVALID_TEAM', '请选择不同的成员，候补必须在授权范围内。')
   const members = candidates.filter((id: string) => !alternates.includes(id))
   if (
+    size === undefined ||
     !Number.isInteger(size) ||
     size < 1 ||
     size > members.length ||
@@ -53,7 +55,7 @@ export function teamSettings(
     (mode === 'fixed' && members.length !== size)
   )
     error('TEAM_SIZE', '正式成员不足。请选择更多成员或调整人数，目前每份计划最多 32 个分工。')
-  if (!Number.isInteger(parallelism) || parallelism < 1 || parallelism > size)
+  if (parallelism === undefined || !Number.isInteger(parallelism) || parallelism < 1 || parallelism > size)
     error('TEAM_CONCURRENCY', '并发人数应在 1 到团队人数之间。')
   if (
     !roles ||
@@ -66,7 +68,8 @@ export function teamSettings(
     (size === 1 && Object.values(roles).includes('reviewer'))
   )
     error('TEAM_ROLE_CONFLICT', '独立审查需要其他成员交付，请指定一位审查人，或将职责改为自动。')
-  if (budget < planningMinimum(input)) error('BUDGET_EXCEEDED', '请为规划和每位正式成员预留一次调用。')
+  if (budget < planningMinimum({ mode, size }))
+    error('BUDGET_EXCEEDED', '请为规划和每位正式成员预留一次调用。')
   const pool = members
     .map((id: string) => agents.find((a) => a.agentId === id))
     .filter((a): a is RuntimeMember => !!a && a.health?.status !== 'unavailable' && a.health?.remaining !== 0)

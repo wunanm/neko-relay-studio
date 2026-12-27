@@ -1,6 +1,6 @@
-import { createReplyBuffer, sameProgress } from './replyBuffer'
+import { messageStreamStore } from './messageStreamStore'
 import { watchRoom } from './stream'
-import { useCallback, useEffect, useState, useRef, useMemo } from 'react'
+import { useCallback, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react'
 import { channels, type Channel, type Room, type Activity } from './api'
 import { useSending } from './sending'
 import { callsInRoom, missingReceipts, recentCost } from './receiptCost'
@@ -13,34 +13,20 @@ export function useRoom(
   report: (summary: Consultations) => void
 ) {
   const { id, revision } = channel
-  const [room, set] = useState<Room>()
+  const [feed] = useState(messageStreamStore)
+  const snapshot = useSyncExternalStore(feed.subscribe, feed.read)
+  const { room, live } = snapshot
   const [error, warn] = useState('')
   const [pending, wait] = useSending(id)
-  const [live, stream] = useState<Activity[]>([])
-  const [replies] = useState(createReplyBuffer)
-  const current = useRef<Room>()
   const version = useRef(0)
   const connected = useRef(false)
   const accept = useCallback(
     (data: Room, metadata = true) => {
       ++version.current
-      const previous = current.current
-      current.current = data
-      replies.update(data.activity ?? [])
-      if (
-        !metadata &&
-        previous &&
-        previous.messages === data.messages &&
-        previous.receipts === data.receipts &&
-        previous.channel === data.channel &&
-        sameProgress(previous.activity, data.activity)
-      )
-        return
-      set(data)
-      stream(data.activity ?? [])
+      feed.accept(data)
       if (metadata) update(data.channel)
     },
-    [update, replies]
+    [update, feed]
   )
   const refresh = useCallback(async () => {
     const tick = ++version.current
@@ -74,7 +60,7 @@ export function useRoom(
       version.current++
     }
   }, [id, online, revision, accept, refresh])
-  const postMessage = async (body: object) => {
+  const postMessage = async (body: import('../../../packages/protocol/index.mts').RoomRequest) => {
     await channels.postMessage(id, body)
     if (!connected.current) await refresh()
   }
@@ -105,8 +91,8 @@ export function useRoom(
 
   return {
     postMessage,
-    replies,
-    room,
+    ...snapshot,
+    replies: feed.streamingChunks,
     refresh,
     accept,
     stop,
@@ -117,6 +103,5 @@ export function useRoom(
     running,
     calls,
     active,
-    live,
   }
 }

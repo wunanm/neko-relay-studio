@@ -1,7 +1,15 @@
 import type { ChatBody } from '../contracts.mjs'
 import type { ChannelDirectory } from './drivers/channelMembers.mts'
 export type ChannelSeat = { id: string; key: string; role?: string }
-type SummaryTask = { id: string; title: string; status: string; version: number }
+type SummaryTask = {
+  updatedAt?: string
+  createdAt?: string | null
+  executionThread?: string | null
+  id: string
+  title: string
+  status: string
+  version: number
+}
 type ChannelUsage = { calls: number; tokens: number; missing: number; unknown: number }
 type ChannelRow = {
   id: string
@@ -21,6 +29,7 @@ export type Channel = ChannelRow & {
   preferences: {
     project?: { id: string; label: string }
     history?: boolean
+    prior?: boolean
     pin?: number
     relay?: object
     preset?: object
@@ -153,7 +162,9 @@ export function channel(db: SqlStore, id: string) {
     .prepare('SELECT member_id id,option_key key,role FROM channel_members WHERE channel_id=? ORDER BY rowid')
     .all(id) as ChannelSeat[]
   row.tasks = db
-    .prepare(`SELECT task_id id,json_extract(body,'$.title') title,json_extract(body,'$.orchestration.status') status,
+    .prepare(`SELECT task_id id,json_extract(body,'$.title') title,json_extract(body,'$.createdAt') createdAt,
+      json_extract(body,'$.updatedAt') updatedAt,
+      json_extract(body,'$.executionThread') executionThread,json_extract(body,'$.orchestration.status') status,
     json_extract(body,'$.orchestration.planVersion') version FROM channel_tasks JOIN core_tasks ON task_id=core_tasks.id
     WHERE channel_id=? ORDER BY channel_tasks.rowid DESC`)
     .all(id) as SummaryTask[]
@@ -219,7 +230,9 @@ export function listChannels(db: SqlStore) {
     required(channels.get(channel_id), 'get').members.push(seat)
   }
   for (const { channel_id, ...task } of db
-    .prepare(`SELECT channel_id,task_id id,json_extract(body,'$.title') title,
+    .prepare(`SELECT channel_id,task_id id,json_extract(body,'$.title') title,json_extract(body,'$.createdAt') createdAt,
+      json_extract(body,'$.updatedAt') updatedAt,
+      json_extract(body,'$.executionThread') executionThread,
       json_extract(body,'$.orchestration.status') status,json_extract(body,'$.orchestration.planVersion') version
       FROM channel_tasks JOIN core_tasks ON task_id=core_tasks.id ORDER BY channel_tasks.rowid DESC`)
     .iterate() as Iterable<{ channel_id: string } & SummaryTask>) {
@@ -241,7 +254,7 @@ export function listChannels(db: SqlStore) {
   }
   return [...channels.values()]
 }
-function validRoster(members: ChannelSeat[], kind: string) {
+function validRoster(members: readonly unknown[], kind: string) {
   return Array.isArray(members) && members.length >= 1 && members.length <= (kind === 'direct' ? 1 : 32)
 }
 function saveGroupHistory(db: SqlStore, id: string, history: unknown, preferences?: object) {
@@ -250,24 +263,20 @@ function saveGroupHistory(db: SqlStore, id: string, history: unknown, preference
     'INSERT INTO channel_preferences(channel_id,body) VALUES(?,?) ON CONFLICT(channel_id) DO UPDATE SET body=excluded.body'
   ).run(id, JSON.stringify({ ...preferences, history }))
 }
+function channelIdFor(action: string, id?: string) {
+  if (action === 'create') return `ch-${randomUUID()}`
+  check(action === 'edit' && typeof id === 'string' && id.length > 0)
+  return required(id, 'channel id')
+}
 export function changeChannel(
   db: SqlStore,
-  input: {
-    action: string
-    id: string
-    revision: number
-    title: string
-    groupHistory?: boolean
-    kind: string
-    members: ChannelSeat[]
-  },
+  input: import('../../../packages/protocol/index.mts').ChannelRequest,
   directory: ChannelDirectory
 ) {
   return atomic(db, () => {
     const { members, kind } = input
-    const create = input.action === 'create',
-      id = create ? `ch-${randomUUID()}` : input.id
-    check(create || (input.action === 'edit' && typeof id === 'string'))
+    const create = input.action === 'create'
+    const id = channelIdFor(input.action, input.id)
     const prev = create ? null : channel(db, id)
     if (prev) check(prev.revision === input.revision && prev.kind === kind, '会话已变更，请刷新后再试', 409)
     const title = typeof input.title === 'string' ? input.title.trim() : ''

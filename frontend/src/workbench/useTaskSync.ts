@@ -22,17 +22,31 @@ export function useTaskSync(includeArchive = true) {
 
   const historyVersion = React.useRef(0)
   const knownTextTasks = React.useRef(new Set<string>())
+  // The history index omits the plan. Retain only a revision from the same
+  // snapshot, including when its notification beats the create response.
+  const revisions = React.useRef(new Map<string, { updatedAt: string; planVersion: number }>())
   const refreshTextTasks = useCallback(async () => {
     const version = ++historyVersion.current
     try {
       const list = await core.history()
       if (version !== historyVersion.current) return
       knownTextTasks.current = new Set(list.tasks.map((t) => t.id))
+      for (const id of revisions.current.keys())
+        if (!knownTextTasks.current.has(id)) revisions.current.delete(id)
+      const snapshot = new Map(revisions.current)
       setTextTasks((prev) => {
         const prior = new Map(prev.map((t) => [t.id, t]))
         return list.tasks.map((t) => {
           const existing = prior.get(t.id)
-          return existing && existing.updatedAt > t.updatedAt ? existing : t
+          if (existing && existing.updatedAt > t.updatedAt) return existing
+          const revision = snapshot.get(t.id)
+          const planVersion =
+            revision?.updatedAt === t.updatedAt
+              ? revision.planVersion
+              : existing?.updatedAt === t.updatedAt
+                ? existing.planVersion
+                : undefined
+          return planVersion == null ? t : { ...t, planVersion }
         })
       })
     } catch {
@@ -45,15 +59,19 @@ export function useTaskSync(includeArchive = true) {
       id: string,
       status: string,
       updatedAt: string,
-      members?: Pick<Summary, 'author' | 'reviewer' | 'teamIds'>
+      update?: Pick<Summary, 'author' | 'reviewer' | 'teamIds' | 'planVersion'>
     ) => {
-      if (!knownTextTasks.current.has(id) || status === 'awaiting_approval') {
-        void refreshTextTasks()
-        return
-      }
+      const prior = revisions.current.get(id)
+      if (update?.planVersion != null && (!prior || prior.updatedAt <= updatedAt))
+        revisions.current.set(id, { updatedAt, planVersion: update.planVersion })
+      if (!knownTextTasks.current.has(id) || status === 'awaiting_approval') void refreshTextTasks()
       setTextTasks((prev) =>
         prev.map((t) =>
-          t.id === id && t.updatedAt < updatedAt ? { ...t, ...members, status, updatedAt } : t
+          t.id === id &&
+          (t.updatedAt < updatedAt ||
+            (t.updatedAt === updatedAt && t.planVersion == null && update?.planVersion != null))
+            ? { ...t, ...update, status, updatedAt }
+            : t
         )
       )
     },
@@ -110,7 +128,10 @@ export function useTaskSync(includeArchive = true) {
     let disposed = false
     const timer = window.setInterval(async () => {
       const next = await relayApi.checkHealth()
-      if (!disposed && next?.ok) setHealth(next)
+      // Successful heartbeats often carry the identical small JSON document.
+      // Keep its identity so an idle check cannot repaint a streaming conversation.
+      if (!disposed && next?.ok)
+        setHealth((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next))
       if (!disposed && !next?.ok) void refreshAll()
     }, 15000)
     return () => {
@@ -127,7 +148,13 @@ export function useTaskSync(includeArchive = true) {
   function registerCreatedTask(created: Summary) {
     ++historyVersion.current
     knownTextTasks.current.add(created.id)
-    setTextTasks((prev) => [created, ...prev.filter((t) => t.id !== created.id)])
+    setTextTasks((prev) => {
+      const existing = prev.find((t) => t.id === created.id)
+      return existing && existing.updatedAt > created.updatedAt
+        ? prev
+        : [created, ...prev.filter((t) => t.id !== created.id)]
+    })
+    if ((revisions.current.get(created.id)?.updatedAt ?? '') > created.updatedAt) void refreshTextTasks()
   }
   return {
     worker,

@@ -63,7 +63,7 @@ export function ChannelHeader({ chat }: { chat: Chat }) {
           }
         >
           <PanelRightOpen size={15} />
-          {job ? '任务详情' : '群项目'}
+          {job ? '任务详情' : direct ? '私聊项目' : '群项目'}
         </button>
       </div>
       {progress && relayJob && (
@@ -95,7 +95,9 @@ export function ChannelHeader({ chat }: { chat: Chat }) {
           </button>
         </div>
       )}
-      {job && <TaskExecution key={job.id} chat={chat} />}
+      {job && (job.executionThread == null || roomChannel.tasks.length > 1) && (
+        <TaskExecution key={job.id} chat={chat} />
+      )}
       {thread && (
         <div className="n-row n-thread">
           <button type="button" onClick={() => topic('')}>

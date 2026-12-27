@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react'
+import { useRef, useLayoutEffect } from 'react'
+import type { ComposerDraftStore } from './composerDraftStore'
 import { readAttachment, type Attachment } from './composer'
 
 function checkBatch(files: Attachment[]) {
@@ -6,9 +7,14 @@ function checkBatch(files: Attachment[]) {
   if (files.reduce((count, file) => count + (file.text?.length ?? 0), 0) > 64000)
     throw Error('文本附件合计最多 64000 字')
 }
-export function useAttachment(scope: string, warn: (message: string) => void) {
-  const [files, setFiles] = useState<(Attachment & { uploadId: string })[]>([])
-  const [loadingFile, reading] = useState(false)
+export function useAttachment(
+  scope: string,
+  warn: (message: string) => void,
+  uploads: ComposerDraftStore['uploads'],
+  state: ReturnType<ComposerDraftStore['read']>
+) {
+  const { files, loadingFile } = state
+  const { setFiles, reading } = uploads
   const fileInput = useRef<HTMLInputElement>(null)
   const upload = useRef(0)
   const sentFiles = useRef(new Map<string, Attachment[]>())
@@ -31,12 +37,15 @@ export function useAttachment(scope: string, warn: (message: string) => void) {
       recent.delete(oldest)
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!scope) return
     upload.current++
     setFiles([])
     reading(false)
-  }, [scope])
+    return () => {
+      upload.current++
+    }
+  }, [scope, setFiles, reading])
   function attachMany(batch: Attachment[]) {
     const next = batch.length
       ? [...files, ...batch.map((file) => ({ ...file, uploadId: crypto.randomUUID() }))]

@@ -1,4 +1,10 @@
-import { validateRequest, validGlobalEvent } from '../../../packages/protocol/index.mts'
+import {
+  ProtocolClient,
+  validGlobalEvent,
+  type GlobalEvent,
+  type GlobalEventData,
+  type Transport,
+} from '../../../packages/protocol/index.mts'
 import { applyRelayState, clearRelayState } from './relayState'
 import { observationStream } from './observation'
 import {
@@ -37,110 +43,50 @@ async function loadSandboxTasks(): Promise<RelayTask[]> {
   return []
 }
 
-export async function fetchJson<T>(
-  path: string,
-  init?: RequestInit,
-  timeoutMs = init?.method === 'POST' ? 15000 : 8000
-): Promise<T> {
-  if (init?.method === 'POST' && typeof init.body === 'string')
-    validateRequest('POST', path, JSON.parse(init.body))
+export const sendJson: Transport = async (path, init, timeoutMs = init.method === 'POST' ? 15000 : 8000) => {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(init?.headers || {}),
-      },
-      signal: init?.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      signal: init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
     })
     if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}))
-      throw new Error((errBody as { error?: string }).error || `HTTP ${res.status}`)
+      const error: unknown = await res.json().catch(() => null)
+      throw Error(
+        error && typeof error === 'object' && 'error' in error && typeof error.error === 'string'
+          ? error.error
+          : `HTTP ${res.status}`
+      )
     }
-    return (await res.json()) as T
+    return res.json()
   } finally {
     clearTimeout(timer)
   }
 }
-
+export const rpc = new ProtocolClient(sendJson)
 export const relayApi = {
-  treeFor(workspacePath: string) {
-    return fetchJson<WorkspaceTreeResponse>('/api/workspace/tree', {
-      method: 'POST',
-      body: JSON.stringify({ workspacePath }),
-    })
-  },
-  upload(id: string, data: string, signal: AbortSignal) {
-    return fetchJson<{ id: string }>(`/api/tasks/${encodeURIComponent(id)}/attachments`, {
-      method: 'POST',
-      body: JSON.stringify({ data }),
-      signal,
-    })
-  },
+  treeFor: (workspacePath: string) => rpc.call('workspaceTree', { body: { workspacePath } }),
+  upload: (id: string, data: string, signal: AbortSignal) =>
+    rpc.call('attachment', { params: { id }, body: { data }, signal }),
   async catModels(proxyPort = 0) {
-    return (
-      await fetchJson<{ models: { id: string; label: string }[] }>('/api/cat-models', {
-        method: 'POST',
-        body: JSON.stringify({ proxyPort }),
-      })
-    ).models
+    return (await rpc.call('catModels', { body: { proxyPort } })).models
   },
-  limits(id: string, section?: 'codex' | 'neko' | 'money' | 'history', force = false) {
-    return fetchJson<{
-      taskId?: string
-      retroUsage?: { model: string; usage?: { input: number; output: number } }[]
-      performance?: Array<{
-        model: string
-        role: string
-        level: string
-        attempts: number
-        successes: number
-        reworks: number
-        tokens: number
-        metered: number
-        score: number
-      }>
-      source?: string
-      planType?: string
-      resetCredits?: number
-      neko?: string
-      nekoSource?: string
-      nekoAt?: string
-      money?: {
-        error?: string
-        at?: number
-        coupons?: number | null
-        bill?: {
-          date: string
-          posted: boolean
-          pretax: number
-          cash: number
-          offset: number
-        } | null
-      }
-      windows?: { used: number; minutes: number; reset: number }[]
-      at?: string
-    }>(`/api/tasks/${encodeURIComponent(id)}/limits`, {
-      method: 'POST',
-      body: JSON.stringify({ section, force }),
-    })
-  },
+  limits: (id: string, section?: 'codex' | 'neko' | 'money' | 'history', force = false) =>
+    rpc.call('limits', { params: { id }, body: { section, force } }),
   apiBase: API_BASE,
-
   async checkHealth(): Promise<BackendHealth | null> {
     try {
-      return await fetchJson<BackendHealth>('/api/health', undefined, 3000)
+      return await rpc.call('health', { timeout: 3000 })
     } catch {
       return null
     }
   },
-
   async getModelCatalog(online: boolean): Promise<ModelCatalog> {
     if (online) {
       try {
-        const data = await fetchJson<ModelCatalog>('/api/models')
+        const data = await rpc.call('models')
         return {
           ...DEFAULT_MODEL_CATALOG,
           ...data,
@@ -159,7 +105,7 @@ export const relayApi = {
 
   async listTasks(online: boolean): Promise<RelayTask[]> {
     if (online) {
-      const data = await fetchJson<{ tasks: RelayTask[] }>('/api/tasks')
+      const data = await rpc.call('legacy')
       return data.tasks
     }
     return loadSandboxTasks()
@@ -172,8 +118,12 @@ export const relayApi = {
     signal?: AbortSignal
   ): Promise<DiffReport> {
     if (online) {
-      const qs = laneId ? `?laneId=${encodeURIComponent(laneId)}` : ''
-      return fetchJson<DiffReport>(`/api/tasks/${id}/diff${qs}`, { signal }, 12000)
+      return rpc.call('diff', {
+        params: { id },
+        body: { laneId: laneId ?? undefined },
+        signal,
+        timeout: 12000,
+      })
     }
     return {
       isGitRepo: false,
@@ -190,12 +140,9 @@ export const relayApi = {
     laneId?: string | null
   ): Promise<string> {
     if (online) {
-      const qs = new URLSearchParams({ path: filePath })
-      if (laneId) qs.set('laneId', laneId)
-      const data = await fetchJson<{ path: string; content: string }>(
-        `/api/tasks/${id}/file?${qs.toString()}`
-      )
-      return data.content
+      return (
+        await rpc.call('file', { params: { id }, body: { path: filePath, laneId: laneId ?? undefined } })
+      ).content
     }
     return `// 离线沙盒模式：连接后端后可读取 ${filePath}`
   },
@@ -206,8 +153,7 @@ export const relayApi = {
     laneId?: string | null
   ): Promise<WorkspaceTreeResponse> {
     if (online) {
-      const qs = laneId ? `?laneId=${encodeURIComponent(laneId)}` : ''
-      return fetchJson<WorkspaceTreeResponse>(`/api/tasks/${id}/tree${qs}`)
+      return rpc.call('tree', { params: { id }, body: { laneId: laneId ?? undefined } })
     }
     return { root: '', totalEntries: 0, truncated: false, tree: [] }
   },
@@ -218,13 +164,9 @@ export const relayApi = {
     options: { relPath?: string; laneId?: string | null; mode: 'explorer' | 'terminal' | 'editor' }
   ): Promise<void> {
     if (!online) return
-    await fetchJson(`/api/tasks/${id}/open`, {
-      method: 'POST',
-      body: JSON.stringify({
-        relPath: options.relPath || '',
-        laneId: options.laneId || '',
-        mode: options.mode,
-      }),
+    await rpc.call('open', {
+      params: { id },
+      body: { relPath: options.relPath || '', laneId: options.laneId || '', mode: options.mode },
     })
   },
 
@@ -233,12 +175,7 @@ export const relayApi = {
       return window.desktopAPI.pickDirectory()
     }
     if (online) {
-      const res = await fetchJson<{ path: string | null }>(
-        '/api/fs/pick-directory',
-        { method: 'POST', body: JSON.stringify({}) },
-        120000
-      )
-      return res.path
+      return (await rpc.call('pickDirectory', { body: {}, timeout: 120000 })).path
     }
     return null
   },
@@ -248,7 +185,7 @@ export const relayApi = {
       id: string,
       status: string,
       updatedAt: string,
-      members?: { author?: string; reviewer?: string | null }
+      update?: GlobalEventData<'orchestration_snapshot'>['members'] & { planVersion?: number }
     ) => void,
     onReconnect?: () => void,
     onConnection?: (ready: boolean) => void
@@ -258,9 +195,12 @@ export const relayApi = {
       `${API_BASE}/api/events`,
       (es) => {
         if (onSnapshot) {
-          const receive = (name: string, handle: (value: Record<string, unknown>) => void) => {
+          const receive = <Name extends GlobalEvent>(
+            name: Name,
+            handle: (value: GlobalEventData<Name>) => void
+          ) => {
             es.addEventListener(name, (event) => {
-              let detail: Record<string, unknown>
+              let detail: unknown
               try {
                 detail = JSON.parse((event as MessageEvent).data)
               } catch {
@@ -278,9 +218,8 @@ export const relayApi = {
           receive('orchestration_summary', (detail) =>
             window.dispatchEvent(new CustomEvent('neko:call-summary', { detail }))
           )
-          receive('orchestration_snapshot', ({ taskId, status, updatedAt, members }) => {
-            if (typeof taskId === 'string' && typeof status === 'string' && typeof updatedAt === 'string')
-              onSnapshot(taskId, status, updatedAt, members as Parameters<NonNullable<typeof onSnapshot>>[3])
+          receive('orchestration_snapshot', ({ taskId, status, updatedAt, members, planVersion }) => {
+            onSnapshot(taskId, status, updatedAt, { ...members, planVersion })
           })
         }
       },

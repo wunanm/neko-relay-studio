@@ -74,7 +74,7 @@ export function useProjectPlan(input: TaskInputs) {
   const fileOps = selectedOps.filter((op) => op.kind !== 'directory')
   const directoryOps = selectedOps
     .filter((op) => op.kind === 'directory')
-    .map(({ from, to }) => ({ from, to }))
+    .map(({ from, to }) => ({ from, to: to ?? '' }))
   const memory = useProjectMemory({ active: enabled, workspace, command })
   const context = useProjectContext(type === 'smart' && !exploring && enabled, workspace, command)
   const runtime = useLiveProject(smart && engineering && !exploring && enabled, workspace)

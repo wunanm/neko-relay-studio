@@ -46,7 +46,26 @@ function registryAgents(referrer?: string) {
     metered: true,
     priced,
   }))
-  return [...agents, ...external]
+  return [
+    ...agents,
+    ...external,
+    {
+      agentId: 'claude',
+      displayName: '小克',
+      modelId: 'sonnet',
+      explicit: true,
+      acpBinding: 'b'.repeat(64),
+      health: { status: 'available', checkedAt: new Date().toISOString() },
+    },
+    {
+      agentId: 'kimi-code',
+      displayName: 'Kimi Code',
+      modelId: 'demo',
+      metered: true,
+      explicit: true,
+      requiresSpendCap: true,
+    },
+  ]
 }
 type TaskDraft = {
   command: string
@@ -112,7 +131,7 @@ async function exercise() {
         'window.desktopAPI={onTerminal(fn){window.emitChunk=fn;return ()=>{}},terminal:async({op,id,slot})=>op==="start"?{id,slot,sessionId:"x",callId:"",cwd:"D:/test",shell:"fixture",seq:0,tail:""}:null};' +
         'root.render(<div style={{display:"flex",height:"700px"}}><InteractiveShell id="task" cwd="D:/test" targets={[]} completed={false}/></div>);' +
         '}else if(location.search.includes("launch")){' +
-        'window.desktopAPI={isDesktop:true,members:async({action,task})=>{if(action==="permit")window.permitted=task},project:async({action,body})=>{if(action==="launch"){window.submitted=body;throw Error("captured")}return {}}};' +
+        'window.desktopAPI={isDesktop:true,members:async({action,task,bindings})=>{if(action==="permit"){window.permitted=task;window.bindings=bindings}},project:async({action,body})=>{if(action==="launch"){window.submitted=body;throw Error("captured")}return {}}};' +
         'const related=["原问题，不自动附带","核对意见 · 另一位",...textAttachments([{name:"memo.txt",text:"本轮附件正文"},{name:"diagram.png",image:"data:image/png,"}])];' +
         'root.render(<NewCommandModal open backendOnline initialWorkspace="D:/sandbox" candidate="本轮结论" related={related} pluginDraft="修复总价" onClose={()=>{}} onTextCreated={()=>{}}/>);' +
         '}else if(location.search.includes("onboarding")){window.desktopAPI={project:async()=>({})};' +
@@ -326,13 +345,16 @@ async function exercise() {
     const mode = (i: number) => `[aria-label="编排方式"] button:nth-child(${i})`
     const team = (i: number) => `.nt-modes button:nth-child(${i})`
     const custom = 'button.ns-custom'
+    async function waitForSubmission(index: number, label: string) {
+      for (let i = 0; i < 60 && attempts.length === index; i++) await pause(40)
+      assert.equal(attempts.length, index + 1, label)
+      return attempts[index]
+    }
     const issue = async (label: string, check: (draft: TaskDraft) => void) => {
       const index = attempts.length
       assert.equal(await js('document.querySelector("[aria-label=任务需求]").value'), command)
       await key(submit)
-      for (let i = 0; i < 50 && attempts.length === index; i++) await pause(40)
-      assert.equal(attempts.length, index + 1, label)
-      const data = attempts[index]
+      const data = await waitForSubmission(index, label)
       assert.equal(data.command, command)
       if (data.mode === 'single' || data.collaboration || data.planning?.textOnly)
         assert.equal(data.workspacePath, '', '文本任务不可继承刚才的工程目录')
@@ -361,6 +383,17 @@ async function exercise() {
       )
       wc.invalidate()
       await pause(450)
+      assert(
+        await js(`(()=>{
+        const el=document.querySelector('.ns-command-drawer[role=dialog]')
+        const form=el.querySelector('form')
+        const box=el.getBoundingClientRect()
+        return Math.abs(box.right-innerWidth)<1 && box.top===0 && Math.abs(box.bottom-innerHeight)<1 &&
+          (innerWidth<700 || box.width<=innerWidth*.65) && el.scrollWidth<=el.clientWidth+1 &&
+          form.scrollWidth<=form.clientWidth+1 && el.contains(document.activeElement) &&
+          !!el.querySelector('fieldset[aria-label=编排方式] button[aria-pressed=true]')?.offsetWidth
+      })()`)
+      )
       assert.equal(await js('document.querySelectorAll(".ns-delivery button").length'), 2)
       assert.equal(await js('document.querySelector(".ns-delivery button").ariaPressed'), 'true')
       assert.match(await js('document.querySelector(".ns-custom").textContent'), /工程开发.*智能编排.*次/)
@@ -566,6 +599,11 @@ async function exercise() {
       log('PASS', width, 'desktop first plan, opt-out, grant limits, attachment and memory scope')
       await key(type(2))
       if (!(await js(`${selector(custom)}.ariaExpanded==="true"`))) await key(custom)
+      await wait('document.body.innerText.includes("Kimi Code 可在会话中使用")')
+      assert.equal(
+        await js('document.querySelector("[aria-label=执行成员] option[value=kimi-code]")===null'),
+        true
+      )
       await fill('[aria-label=执行成员]', 'api-unknown')
       await wait('document.querySelector(".launch-summary").textContent.includes("未定价")')
       assert.equal(await js(`${selector(submit)}.textContent`), '预览计划')
@@ -588,6 +626,16 @@ async function exercise() {
         width,
         'priced external member, fresh consent on budget change, manual plan for missing rates'
       )
+      await fill('[aria-label=执行成员]', 'claude')
+      await wait('!document.querySelector(".ns-consent input").checked')
+      await click('.ns-consent input')
+      await key(submit)
+      const granted = await waitForSubmission(before + 13, 'ACP 授权')
+      assert.equal(granted.singleAgent, 'claude')
+      assert.deepEqual(await js('window.bindings'), ['b'.repeat(64)])
+      assert.deepEqual(await js('JSON.parse(JSON.stringify(window.permitted))'), granted)
+      assert(!JSON.stringify(granted).includes('b'.repeat(64)))
+      log('PASS', width, 'one-use ACP binding travels only with explicit desktop consent')
       await win.loadURL(`http://127.0.0.1:${tcpPort(server)}/?gallery`)
       // Focus the hidden document only after it has committed. Sending this
       // debugger command before the first navigation can stall the renderer.

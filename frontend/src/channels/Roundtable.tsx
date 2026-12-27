@@ -193,7 +193,7 @@ export function TableMinutes({ round, chat }: { round: Round; chat: Chat }) {
             >
               {copied ? '已复制' : '复制纪要'}
             </button>
-            <button type="button" className="n-btn" onClick={promote}>
+            <button type="button" className="n-btn" title="从纪要打开高级自定义编排" onClick={promote}>
               转任务
             </button>
           </div>

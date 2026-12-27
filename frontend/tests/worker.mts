@@ -51,10 +51,13 @@ async function run() {
     const posts: Array<string> = [],
       uploads: Array<string> = [],
       errors: Array<string> = []
+    const privateRequests: string[] = []
     let logins = 0
     ses.webRequest.onBeforeRequest((req, callback) => {
       const url = new URL(req.url)
       if (url.origin !== origin) return callback({ cancel: true })
+      if (/^\/api\/orchestration\/(?:preferences|ui-record)(?:\/|$)/.test(url.pathname))
+        privateRequests.push(url.pathname)
       if (req.method === 'POST') uploads.push(url.pathname)
       callback({ cancel: false })
     })
@@ -182,6 +185,7 @@ async function run() {
       assert.equal(ledger[0].outputTokens, 3)
       assert.equal(posts.filter((p) => p === plan).length, 2)
       assert.equal(uploads.filter((p) => p === plan || p === '/api/orchestration/tasks').length, 3)
+      assert.deepEqual(privateRequests, [])
       assert.deepEqual(errors, [])
       assert.ok(
         !(await js(`JSON.stringify([localStorage,sessionStorage]).includes(${JSON.stringify(server.token)})`))

@@ -1,0 +1,95 @@
+.n-execution-settings {
+  margin: 6px 0 2px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--bg-1);
+  min-width: 0;
+}
+.n-execution-settings .n-binding {
+  padding: 0;
+  font-size: 12px;
+}
+.n-execution-settings .n-binding .n-row {
+  flex-wrap: wrap;
+}
+.n-execution-settings .n-binding .n-fill {
+  min-width: min(120px, 100%);
+}
+.n-execution-meta,
+.n-execution-meta label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--fg-1);
+  font-size: 12px;
+}
+.n-execution-meta {
+  margin-top: 4px;
+}
+.n-execution-meta label {
+  cursor: pointer;
+  gap: 4px;
+}
+.n-execution-meta input {
+  accent-color: var(--mint);
+  margin: 0;
+}
+.n-execution-meta .n-cut {
+  max-width: 100%;
+}
+.n-compose .n-execution-settings button {
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.n-source-consent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  accent-color: var(--mint);
+}
+.n-uploads .n-thread:has(.n-source-consent) {
+  flex-wrap: wrap;
+}
+.n-uploads .n-thread:has(.n-source-consent) .n-fill {
+  min-width: min(100%, 96px);
+}
+
+.n-execution-meta .ns5-sheet {
+  color: var(--fg-0);
+  font-size: 14px;
+}
+.n-execution-meta .ns5-sheet .n-hint {
+  margin-top: 10px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.n-execution-history {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.n-execution-history li {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.n-execution-history b {
+  font-size: 12px;
+  color: var(--mint);
+}
+.n-execution-history p {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  margin: 5px 0 0;
+}
+.n-execution-meta .ns5-sheet button {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.ns5 .n-execution-meta .n-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

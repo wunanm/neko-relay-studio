@@ -1,3 +1,4 @@
+import type { ResponseOf } from '../../packages/protocol/index.mts'
 import { checkTerminal } from './verify-shell-targets.mts'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -13,7 +14,8 @@ export type WorkbenchFixture = {
 }
 export async function verifyWorkbench({ page, cdp, capture, route, url }: WorkbenchFixture) {
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true }).first()
-  const tab = (text: string) => page.locator('.pane-tabs button').filter({ hasText: text }).first().click()
+  const tab = (text: string) =>
+    page.locator('.n-workbench .n-desk-tools button').filter({ hasText: text }).first().click()
   const board = page.locator('.lb')
   const size = (width: number, height: number) =>
     cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
@@ -21,7 +23,8 @@ export async function verifyWorkbench({ page, cdp, capture, route, url }: Workbe
     await wait(450)
     await capture(key)
   }
-  await size(1480, 940)
+  await size(1550, 940)
+  await page.getByRole('separator', { name: '调整工作区宽度' }).press('End')
   await board.waitFor()
   await page.locator('.core-desk').evaluate((el) => {
     el.scrollTop = 0
@@ -359,7 +362,7 @@ async function replay({
     const past = Array.from({ length: 150 }, (_, i) => ({
       seq: i + 1,
       at: ts(150000 - i * 1000),
-      channel: 'message',
+      channel: 'message' as const,
       text: `回放记录 ${i + 1}`,
     }))
     const mockHistory = (r: import('playwright-core').Route) => {
@@ -367,7 +370,14 @@ async function replay({
       const before = path === uri ? Infinity : Number(path.split('/').at(-1))
       const rows = past.filter((row) => row.seq < before)
       return r.fulfill({
-        json: { archived: true, rows: rows.slice(-64), invocationId: 'offline-0', older: rows.length > 64 },
+        json: {
+          archived: true,
+          missing: false,
+          degraded: false,
+          rows: rows.slice(-64),
+          invocationId: 'offline-0',
+          older: rows.length > 64,
+        } satisfies ResponseOf<'terminal'>,
       })
     }
     const matchHistory = (target: URL) => target.href === uri || target.href.startsWith(`${uri}/`)
@@ -452,13 +462,15 @@ async function replay({
     await editor.fill(draft)
     await size(960, 680)
     await shot('diff-draft')
+    const width = await page.locator('.diff-pane').evaluate((el) => el.clientWidth)
+    assert(width >= 560 && width < 740, `Expected a compact split for editing, got ${width}`)
     assert.equal(await pages.inputValue(), '21')
     assert.equal(await editor.inputValue(), draft)
     await page.keyboard.press('Escape')
     assert(await last.evaluate((el) => el === document.activeElement))
     await last.click()
     await editor.fill(draft)
-    await size(720, 680)
+    await size(520, 680)
     await page.locator('.diff-table-wrap').waitFor()
     assert.equal(await button('统一').getAttribute('aria-pressed'), 'true')
     assert.equal(await page.locator('.pd-pair').count(), 0)
@@ -513,7 +525,7 @@ async function verifyDiffContrast({ page, cdp }: Pick<WorkbenchFixture, 'page' |
     const picked = page.locator('.pd-pair[data-picked=true]')
     assert.equal(await picked.evaluate((el) => getComputedStyle(el).outlineStyle), 'dashed')
     const current = [
-      '.pane-tabs button.is-active[aria-pressed=true]',
+      '.n-workbench .n-desk-tools button[aria-pressed=true]',
       '.diff-pane [aria-label=对比布局] button[aria-pressed=true]',
       '.diff-pane .diff-file-item[aria-current=true] .diff-file-name',
     ]

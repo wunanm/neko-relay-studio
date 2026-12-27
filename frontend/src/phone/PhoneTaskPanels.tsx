@@ -1,11 +1,8 @@
 import { memo } from 'react'
-import { flushSync } from 'react-dom'
-import { createRoot } from 'react-dom/client'
 import { ApprovalAction, ApprovalCard, StepProgress } from '../shared/TaskCards'
 import { keyedRows } from '../viewValues'
-import { $ } from './dom'
-import { diffLines, label, member, renderRequest } from './phoneTask.js'
-import type { Clock, Rights, Snapshot, Task, TaskActions } from './types'
+import { diffLines, label, member } from './phoneValues'
+import type { Clock, Rights, Task, TaskActions } from './types'
 
 const done = (status: string) => ['succeeded', 'completed', 'passed'].includes(status)
 function Plan({ task }: { task: Task }) {
@@ -32,7 +29,7 @@ function Plan({ task }: { task: Task }) {
   )
 }
 
-function Progress({ task, time }: { task: Task; time: Clock }) {
+export const Progress = memo(function Progress({ task, time }: { task: Task; time: Clock }) {
   const total = task.nodes.length
   const count = task.nodes.filter((node) => done(node.status)).length
   const names = ['输入', '输出', '缓存命中']
@@ -96,7 +93,7 @@ function Progress({ task, time }: { task: Task; time: Clock }) {
       ))}
     </>
   )
-}
+})
 const checks: Record<string, string> = {
   delivery: '交付检查',
   node_test: 'Node 测试',
@@ -107,7 +104,7 @@ const checks: Record<string, string> = {
   review: '独立审查',
 }
 type ApprovalProps = { task: Task; rights: Rights; disabled: boolean; actions: TaskActions }
-const Approval = memo(function Approval({ task, rights, disabled, actions }: ApprovalProps) {
+export const Approval = memo(function Approval({ task, rights, disabled, actions }: ApprovalProps) {
   const gate = task.gate
   if (!gate)
     return (
@@ -204,7 +201,7 @@ const Approval = memo(function Approval({ task, rights, disabled, actions }: App
   )
 })
 
-function Diff({ task }: { task: Task }) {
+export const Diff = memo(function Diff({ task }: { task: Task }) {
   return (
     <>
       <p className="kicker">Diff · 计划 v{task.version}</p>
@@ -226,63 +223,4 @@ function Diff({ task }: { task: Task }) {
       })}
     </>
   )
-}
-
-const pending = (task: { status: string }) =>
-  ['awaiting_approval', 'awaiting_merge_approval'].includes(task.status)
-export function phoneTask(actions: TaskActions) {
-  const progress = createRoot($('#progress')),
-    approval = createRoot($('#approval')),
-    diff = createRoot($('#diff'))
-  let mode: { task: Task; rights: Rights } | undefined
-  let disabled = true
-  function showApproval() {
-    approval.render(
-      mode ? <Approval {...mode} key={mode.task.id} actions={actions} disabled={disabled} /> : null
-    )
-  }
-  return {
-    clear() {
-      mode = undefined
-      disabled = true
-      flushSync(() => {
-        progress.render(null)
-        approval.render(null)
-        diff.render(null)
-      })
-    },
-    controls(value: boolean) {
-      if (value === disabled) return
-      disabled = value
-      if (mode) flushSync(showApproval)
-    },
-    render(task: Task, next: Snapshot, previous: Snapshot | null) {
-      const { rights, tasks } = next
-      mode = { task, rights }
-      $('#tasks').replaceChildren(
-        ...tasks.map(
-          (item) =>
-            new Option(
-              pending(item) ? `待审批 · ${item.title}` : item.title,
-              item.id,
-              false,
-              item.id === task.id
-            )
-        )
-      )
-      if (previous?.task?.id !== task.id) $('#order textarea').value = ''
-      flushSync(() => {
-        progress.render(<Progress key={task.id} task={task} time={actions.time} />)
-        showApproval()
-        diff.render(<Diff key={task.id} task={task} />)
-      })
-      $('[data-page=approval]').classList.toggle('pending', tasks.some(pending))
-      renderRequest(task, rights)
-      for (const item of tasks) {
-        const last = previous?.tasks.find((old) => old.id === item.id)
-        if (last?.status !== item.status && (last || !previous))
-          actions.notice(`${item.title} · ${label(item.status)}`)
-      }
-    },
-  }
-}
+})

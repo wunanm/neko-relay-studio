@@ -83,23 +83,15 @@ export function boundRoot(db: SqlStore, id: string) {
 export async function preferenceChange(
   db: SqlStore,
   channel: import('./channels.mts').Channel,
-  body: {
-    action: string
-    path: string
-    value: unknown
-    history: unknown
-    pin: number
-    relay: unknown
-    key: string
-  },
+  body: import('../../../packages/protocol/index.mts').ChangePreferencesRequest,
   options: { protectedPaths?: string[] }
 ) {
   const { id } = channel
   check(body && typeof body === 'object')
   if (body.action === 'draft') return draft(db, id, body)
-  let root: string | undefined
+  let root: string | null | undefined
   if (body.action === 'project') {
-    check(channel.kind === 'group')
+    check(channel.kind === 'group' || channel.kind === 'direct')
     root = body.path
     if (root !== null) {
       check(typeof root === 'string' && path.isAbsolute(root) && path.resolve(root) !== path.parse(root).root)
@@ -132,7 +124,13 @@ export async function preferenceChange(
       break
     case 'migrate':
       if (prefs.history === undefined && typeof body.history === 'boolean') prefs.history = body.history
-      if (prefs.pin === undefined && Number.isSafeInteger(body.pin) && body.pin > 0) prefs.pin = body.pin
+      if (
+        prefs.pin === undefined &&
+        typeof body.pin === 'number' &&
+        Number.isSafeInteger(body.pin) &&
+        body.pin > 0
+      )
+        prefs.pin = body.pin
       if (prefs.relay === undefined && body.relay && validGrant(body.relay, channel)) prefs.relay = body.relay
       break
     case 'visibility': {

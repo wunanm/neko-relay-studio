@@ -110,6 +110,7 @@ export function MemberStrategyPicker({ plan }: { plan: TaskPlan }) {
           ))}
         </fieldset>
       )}
+      {plan.membership.capNotice && <small>{plan.membership.capNotice}</small>}
       {warning || !primary ? (
         <small aria-live="polite" aria-atomic="true">
           {warning}

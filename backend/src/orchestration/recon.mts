@@ -1,3 +1,4 @@
+import { commandPaths } from '../../../packages/protocol/index.mts'
 import { constants, type Stats } from 'node:fs'
 import { lstat, open, opendir } from 'node:fs/promises'
 import path from 'node:path'
@@ -61,16 +62,8 @@ function requested(input: Partial<DraftInput>) {
     if (files.size >= 32) break
     add(name)
   }
-  // Keep the complete token. Do not turn an absolute path or ../x.ts into x.ts.
-  const command = input.command?.slice(0, 65536) ?? ''
-  // Tokenise once. Repeated @ signs or separators in a long message
-  // must not trigger quadratic rescans, and a drive prefix must stay intact.
-  const tokens = command.split(/[\s，。；、（）()<>："'「」\x60,;!?！？]+/u)
-  for (const token of tokens) {
+  for (const raw of commandPaths(input.command ?? '')) {
     if (files.size >= 32) break
-    if (!token || token.length > 502) continue
-    const raw = token.replace(/^(?:[\p{Script=Han}]+)?@/u, '').replace(/[.:]$/, '')
-    if (!/^[\p{L}\p{N}._$@/\\-]+\.[\p{L}\p{N}_$-]+$/u.test(raw)) continue
     add(raw)
   }
   return files

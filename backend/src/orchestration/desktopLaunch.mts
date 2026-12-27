@@ -62,7 +62,7 @@ function consentHash(task: JobRecord) {
 
 export function bindLaunch(
   task: JobRecord,
-  input: { launch?: unknown; channelRevision?: number },
+  input: { launch?: unknown; channelRevision?: number; conversation?: { binding: string } },
   pool: RuntimeMember[]
 ) {
   if (!input.launch) return
@@ -108,6 +108,7 @@ export function bindLaunch(
     consentHash: consentHash(task),
     ...(billing.length && { billing }),
     ...(task.channelId && { channelRevision: input.channelRevision }),
+    ...(input.conversation && { binding: input.conversation.binding }),
   }
 }
 
@@ -136,7 +137,7 @@ export function firstPlanApproval({
   members,
 }: {
   prepareProject: (draft: JobRecord) => Promise<(state: JobState) => void>
-  store: { channel: (id: string) => { revision: number } }
+  store: { channel: (id: string) => { revision: number; preferences?: { project?: { id: string } | null } } }
   resources: Parameters<typeof changeGrant>[4]
   members: (draft: JobRecord) => RuntimeMember[]
 }): FirstPlan {
@@ -144,6 +145,14 @@ export function firstPlanApproval({
   let reason: string | undefined
   let apply: ((state: JobState) => void) | undefined
   let used = false
+  function confirmChannel(id: string, launch: NonNullable<JobState['launch']>) {
+    const room = store.channel(id)
+    if (
+      room.revision !== launch.channelRevision ||
+      (launch.binding && room.preferences?.project?.id !== launch.binding)
+    )
+      fail(409, 'CHANNEL_CHANGED', '会话成员或项目绑定有变化，请重新确认。')
+  }
   return {
     async prepare(draft) {
       const state = draft.orchestration
@@ -191,8 +200,7 @@ export function firstPlanApproval({
       db.exec('SAVEPOINT first_plan')
       try {
         checkLaunchBudget(state)
-        if (draft.channelId && store.channel(draft.channelId).revision !== launch.channelRevision)
-          fail(409, 'CHANNEL_CHANGED', '群成员配置有变化，请重新确认。')
+        if (draft.channelId) confirmChannel(draft.channelId, launch)
         const next = transition(
           state,
           {

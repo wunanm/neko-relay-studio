@@ -59,8 +59,27 @@ export function kimiEnvironment(env: NodeJS.ProcessEnv, cwd: string): NodeJS.Pro
 
 // Accept only the login-generated Kimi Code model entry. Never inherit an
 // arbitrary provider, API key, service endpoint, local MCP server or hook.
-export async function isolatedConfig({ profile, model }: Installation) {
+export function managedModels(text: string) {
+  const found = new Set<string>()
+  for (const match of text.matchAll(/^\[models\.["'](kimi-code\/[\w.-]{1,100})["']\]/gm)) {
+    if (found.size >= 40) break
+    const model = match[1]
+    try {
+      restrictedConfig(text, model)
+      found.add(model)
+      if (/^default_thinking\s*=\s*true\s*$/m.test(text)) found.add(`${model},thinking`)
+    } catch {}
+  }
+  const preferred = text.match(/^default_model\s*=\s*["']([^"']+)["']\s*$/m)?.[1]
+  return [...found].sort(
+    (a, b) => Number(b.split(',')[0] === preferred) - Number(a.split(',')[0] === preferred)
+  )
+}
+export async function isolatedConfig({ profile, model }: Installation, mode?: 'native' | 'relay') {
   const text = await readFile(path.join(profile, 'config.toml'), 'utf8')
+  return restrictedConfig(text, model, mode)
+}
+function restrictedConfig(text: string, model: string, mode?: 'native' | 'relay') {
   const [key, thinking] = model.split(',')
   const raw = key.slice('kimi-code/'.length)
   const block = text
@@ -80,7 +99,7 @@ export async function isolatedConfig({ profile, model }: Installation) {
     `default_model = ${JSON.stringify(key)}`,
     `default_thinking = ${Boolean(thinking)}`,
     '[loop_control]',
-    'max_steps_per_turn = 1',
+    `max_steps_per_turn = ${mode === 'native' ? 12 : mode === 'relay' ? 3 : 1}`,
     'max_retries_per_step = 1',
     `[models.${JSON.stringify(key)}]`,
     'provider = "managed:kimi-code"',

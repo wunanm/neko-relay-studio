@@ -4,12 +4,15 @@ import { required } from '../../required.mts'
 import { bindLaunch, checkLaunch } from '../desktopLaunch.mts'
 import { expandDirectories } from '../directoryOps.mts'
 import { registration } from '../drivers/catalog.mts'
+import { requiresSpendCap } from '../drivers/memberRegistry.mts'
+import { acpBinding } from '../drivers/shared/acpBinding.mts'
 import { requireEnvironment } from '../environment.mts'
 import { discover } from '../exploration.mts'
 import { prepareContext } from '../projectContext.mts'
 import { resolveScripts } from '../projectScripts.mts'
 import { createTask, fail, hash } from '../taskDefinition.mts'
 import { prepareDecision } from '../tieredPlan.mts'
+import { conversationContext } from './conversationLaunch.mts'
 import type { CommandBody, RouteServices, RunContext, TaskCommand } from './services.mjs'
 
 type ChannelSeat = {
@@ -23,7 +26,11 @@ type ChannelSeat = {
   modelLabel?: string
   reviewOnly?: boolean
 }
-type PreparedTask = ReturnType<typeof createTask> & { channelSeats?: ChannelSeat[]; channelId?: string }
+type PreparedTask = ReturnType<typeof createTask> & {
+  channelSeats?: ChannelSeat[]
+  channelId?: string
+  executionThread?: string
+}
 
 function selectChannelSeats(
   actor: string,
@@ -67,6 +74,20 @@ function selectChannelSeats(
     (ids && (!Array.isArray(ids) || ids.some((id) => !available.some((a) => a.agentId === id))))
   )
     fail(403, 'CHANNEL_MEMBER', '请从本会话已邀请的成员中选择执行人。')
+  if (input.conversation) {
+    const seats = available.filter((a) => ids?.includes(a.agentId))
+    if (
+      !ids?.length ||
+      seats.length !== ids.length ||
+      seats.some(
+        (seat) =>
+          !routes.get(seat.key)?.option.canExecute ||
+          (input.planning?.native && !routes.get(seat.key)?.agent.runNative)
+      )
+    )
+      fail(403, 'EXECUTION_MEMBERS', '会话成员不可用或需要单独授权，请在高级编排中确认。')
+    return seats
+  }
   if (input.mode === 'single' || input.collaboration)
     return available.filter((a) => !!ids?.includes(a.agentId))
   if (ids?.some((id) => available.find((seat) => seat.agentId === id)?.reviewOnly))
@@ -99,8 +120,18 @@ export function taskCreation(
     runtime: { agents },
   } = services
   let prepared: PreparedTask | undefined
+  let conversation: ReturnType<typeof conversationContext>
 
   const authorizedInput = input
+  function draft(body: CommandBody): asserts body is CommandBody & import('../../contracts.mjs').DraftInput {
+    if (
+      typeof body.workspacePath !== 'string' ||
+      typeof body.mode !== 'string' ||
+      typeof body.title !== 'string' ||
+      typeof body.command !== 'string'
+    )
+      fail(400, 'INVALID_TASK', '任务缺少标题、模式、内容或工作目录。')
+  }
   async function applyWorkspacePath() {
     const textTask =
       input.mode === 'single' ||
@@ -129,12 +160,21 @@ export function taskCreation(
     if (!id && (input.workspacePath === '' || input.workspacePath == null)) {
       await applyWorkspacePath()
     }
-    if (!id) await validateRoot(input.workspacePath)
+    if (!id) {
+      draft(input)
+      await validateRoot(input.workspacePath)
+    }
     if (!retryWrite) await open()
     if (pending.has(id)) fail(409, 'WRITEBACK_PENDING', required(pending.get(id), 'pending'))
   }
 
   async function applyPlanningEngineeringContext() {
+    draft(input)
+    const { workspacePath } = input
+    if (input.conversation) {
+      conversation = conversationContext(actor, input, store)
+      selectChannelSeats(actor, input, store, directoryForChat)
+    }
     if (input.mode !== 'smart' && (input.context || input.planning?.live))
       fail(400, 'INVALID_MODE', '项目资料仅用于智能编排')
     const memory = input.memory !== undefined ? await snapshotMemory(input) : undefined
@@ -189,14 +229,14 @@ export function taskCreation(
         const p = required(prepared, 'prepared').orchestration.planning
         if (!p.engineering || !p.browser || p.test || !p.generateTests)
           fail(400, 'INVALID_PROJECT_SCRIPTS', '真实项目验收需要桌面浏览器、自主工程与页面用例。')
-        p.live = await resolveScripts(input.workspacePath, required(input.planning?.live, 'live'), options)
+        p.live = await resolveScripts(workspacePath, required(input.planning?.live, 'live'), options)
       }
       if (input.planning?.live) {
         await applyPlanningLive()
       }
       const s = required(prepared, 'prepared').orchestration
       async function applySPlanningEngineering() {
-        s.environment = await environment(input.workspacePath, s.planning, s.planning.native)
+        s.environment = await environment(workspacePath, s.planning, s.planning.native)
         requireEnvironment(s.environment)
         if (s.planning.pytest) Object.assign(s.planning, { pytest: s.environment.pytestPlan })
         if (s.planning.projectTests) Object.assign(s.planning, { projectTests: s.environment.testPlan })
@@ -220,18 +260,20 @@ export function taskCreation(
     await prepareEngineering()
 
     async function attachContext() {
-      if (input.context)
-        required(prepared, 'prepared').orchestration.context = await prepareContext(
-          required(prepared, 'prepared'),
-          input.context,
-          agents,
-          options,
-          path.dirname(dataFile)
-        )
+      if (!input.context && !conversation) return
+      const data = await prepareContext(
+        required(prepared, 'prepared'),
+        input.context ?? {},
+        agents,
+        options,
+        path.dirname(dataFile)
+      )
+      if (conversation) data.conversation = conversation
+      required(prepared, 'prepared').orchestration.context = data
     }
     await attachContext()
     if (input.mode === 'smart' && input.planning?.tiered === true) {
-      await prepareDecision(prepared, authorizedInput, agents, hash, options)
+      await prepareDecision(prepared, input, agents, hash, options)
     }
   }
   async function prepareNewTask(scope: string) {
@@ -252,34 +294,68 @@ export function taskCreation(
     }
   }
 
+  function authorizeExternal(s: PreparedTask['orchestration']) {
+    const ids =
+      s.selection.candidates?.filter((id) => agents.some((a) => a.explicit && a.agentId === id)) ?? []
+    if (ids.length) {
+      // Reject an impossible grant up front, before a different planner
+      // spends a call or the selected provider receives any project text.
+      const needsCap = agents.some((a) => ids.includes(a.agentId) && requiresSpendCap(a))
+      if (
+        needsCap &&
+        (!resources?.verifyGrant ||
+          !['unknown_quota', 'unknown_cost'].every((kind) =>
+            s.policy.unknownResources.allowedKinds.includes(kind)
+          ))
+      ) {
+        fail(403, 'UNKNOWN_RESOURCE_BLOCKED', '此工友的任务需要单独核验额度和费用上限。请改选可用成员。')
+      }
+      const bindings = agents.flatMap((agent) => {
+        if (!agent.acpFiles || !ids.includes(agent.agentId)) return []
+        const stamp = acpBinding(agent)
+        if (!stamp) fail(403, 'MEMBER_CONSENT', '请先在接入中心验证 ACP 连接，再重新确认授权。')
+        return [[agent.agentId, stamp] as const]
+      })
+      // The IPC launcher adds its own marker after the user approves this exact request.
+      const { launch, ...submitted } = authorizedInput
+      if (
+        !memberHub?.consume(
+          launch ? submitted : authorizedInput,
+          bindings.map(([, stamp]) => stamp)
+        )
+      )
+        fail(403, 'MEMBER_CONSENT', '请在桌面端确认本次任务允许使用的外部成员')
+      s.authorizedApis = ids
+      if (bindings.length) s.acpBindings = Object.fromEntries(bindings)
+    }
+  }
   function createBoundTask(ctx: RunContext) {
+    draft(input)
     let seats: ReturnType<typeof selectChannelSeats>
 
+    if (
+      input.conversation &&
+      (!conversation || hash(conversationContext(actor, input, store)) !== hash(conversation))
+    )
+      fail(409, 'HISTORY_CHANGED', '任务资料已变化，请重新提交。')
     if (input.channelId !== undefined) {
       seats = selectChannelSeats(actor, input, store, directoryForChat)
     }
     const pool = seats ? participants({ channelSeats: seats, orchestration: {} }) : agents
     if (
       seats &&
-      pool.some((a) => (a.health?.status && a.health.status !== 'available') || a.health?.remaining === 0)
+      ((input.conversation && pool.length !== seats.length) ||
+        pool.some((a) => (a.health?.status && a.health.status !== 'available') || a.health?.remaining === 0))
     )
       fail(409, 'CHANNEL_UNAVAILABLE', '该工友连接或额度暂不可用，请刷新后再选择。')
     const current: PreparedTask =
       prepared ?? createTask(input, { ...ctx, agents: pool, pythonAvailable: pythonAvailable() })
     if (seats) current.channelSeats = seats
+    if (input.conversation) current.executionThread = input.conversation.thread ?? ''
     if (input.channelId !== undefined) {
       current.channelId = input.channelId
     }
-    const s = current.orchestration
-    const ids =
-      s.selection.candidates?.filter((id) => agents.some((a) => a.explicit && a.agentId === id)) ?? []
-    if (ids.length) {
-      // The IPC launcher adds its own marker after the user approves this exact request.
-      const { launch, ...submitted } = authorizedInput
-      if (!memberHub?.consume(launch ? submitted : authorizedInput))
-        fail(403, 'MEMBER_CONSENT', '请在桌面端确认本次任务允许使用的外部成员')
-      s.authorizedApis = ids
-    }
+    authorizeExternal(current.orchestration)
     bindLaunch(current, input, pool)
     return current
   }

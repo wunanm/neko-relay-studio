@@ -299,12 +299,13 @@ async function connect() {
   console.log('PASS clean profile, add API and verify model catalog')
   return dialog
 }
-async function deliver(old = false) {
+async function deliver(baseline?: string) {
+  const old = baseline === '2.6.2'
   const wizard = await connect()
   const example = button(old ? '试用示例任务' : '试做待办网页', wizard)
   await example.focus()
   await currentPage().keyboard.press('Enter')
-  const dialog = currentPage().getByRole('dialog', { name: '新建任务' })
+  const dialog = currentPage().getByRole('dialog', { name: baseline ? '新建任务' : '高级自定义编排' })
   await dialog.locator('.ns-location input').first().fill(site)
   const consent = dialog.getByRole('checkbox', { name: /本次允许将需求/ })
   await consent.waitFor()
@@ -325,7 +326,8 @@ async function deliver(old = false) {
     await capture('candidate')
     await button('预览候选网页').click()
     await preview('preview')
-    await button(/进度$/, currentPage().locator('.pane-tabs')).click()
+    if (baseline) await button(/进度$/, currentPage().locator('.pane-tabs')).click()
+    else await button('进度与审批', currentPage().locator('.n-workbench .n-desk-tools')).click()
   }
   await approve.click()
   if (old)
@@ -389,8 +391,8 @@ async function adapters() {
   await button('稍后设置')
     .click({ timeout: 4500 })
     .catch(() => {})
-  if (!(await currentPage().locator('.core-desk').isVisible()))
-    await currentPage().getByText(title, { exact: true }).first().click()
+  await button('全部项目').click()
+  await currentPage().locator('.n-project-index .orca-task-row').filter({ hasText: title }).click()
   const result = currentPage().getByRole('region', { name: '各工程验收结果' }).first()
   await result.getByText(/发现 2 项 · 通过 1 · 失败 0 · 跳过 1/).waitFor()
   assert.equal(await result.getByText('测试通过', { exact: true }).count(), 2)
@@ -435,12 +437,12 @@ async function adapters() {
   console.log('PASS restart, no-call retest, keyboard, layout and selection reset')
 }
 async function selectTargets(available: boolean) {
-  if (!(await button('高级新建任务').isVisible())) await button('全部项目').click()
-  await button('高级新建任务').click()
-  const dialog = currentPage().getByRole('dialog', { name: '新建任务' })
+  await button('全部项目').click()
+  await currentPage().locator('.n-project-index').getByRole('button', { name: '高级自定义编排' }).click()
+  const dialog = currentPage().getByRole('dialog', { name: '高级自定义编排' })
   const workspace = dialog.locator('.ns-location input').first()
   await workspace.fill(nativeSite)
-  const custom = button('自定义设置', dialog)
+  const custom = button(/自定义设置/, dialog)
   if ((await custom.getAttribute('aria-expanded')) === 'false') await custom.click()
   await dialog.getByRole('checkbox', { name: '自主工程', exact: true }).check()
   await button('识别工程', dialog).focus()
@@ -533,12 +535,12 @@ async function launchAndCheck(version: string, expected: unknown, phase: string)
 async function upgrade() {
   const old = process.env.NEKO_CHECK_BASELINE ?? '2.6.2'
   assert.ok(
-    ['2.6.2', '3.0.1', '3.6.0', '3.6.1'].includes(old) && old !== latest,
+    ['2.6.2', '3.0.1', '3.6.0', '3.6.1', '6.3.1', '6.4.0'].includes(old) && old !== latest,
     'Unsupported installer baseline'
   )
   await install(old)
   await start()
-  await deliver(old === '2.6.2')
+  await deliver(old)
   await backup()
   await close()
   const initial = audit(),

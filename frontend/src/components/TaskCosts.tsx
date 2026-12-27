@@ -3,7 +3,7 @@ import { useOnChange } from '../useOnChange'
 import { keyedRows } from '../viewValues'
 import { useState } from 'react'
 import { core, coreLabel, nameOf, type Entry, type Task } from '../services/core'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 
 type Notice = {
   channel: string
@@ -45,7 +45,8 @@ export function TaskCosts({ task }: { task: Task }) {
         .catch((e) => {
           if (current) show(e.message)
         })
-      fetchJson<History>('/api/orchestration/notifications', { cache: 'no-store' })
+      rpc
+        .call('notifications', { cache: 'no-store' })
         .then((rows) => {
           if (current) setNotice(rows)
         })

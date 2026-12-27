@@ -147,6 +147,16 @@ export async function verifyNativeProject(
   if (current.baselineHash !== base.baselineHash) fail('WORKSPACE_CHANGED', '原项目有外部改动，请重新核对。')
 }
 
+export function acpReferences(state: JobState, node: StepSpec) {
+  const inputs = dependencies(state, node)
+  return [
+    ...new Set([
+      ...state.project.references,
+      ...Object.keys(inputs).filter((file) => inputs[file] !== null),
+      ...(state.project.test ? [state.project.test] : []),
+    ]),
+  ]
+}
 export function dependencies(state: JobState, node: StepSpec) {
   const inputs = Object.create(null),
     seen = new Set()
@@ -501,16 +511,19 @@ export async function runNativeStep({
     }
     w = await openMemberWorkspace()
 
+    function continuationState() {
+      const threadId = agent.acpFiles ? undefined : prior?.native?.threadId
+      return { threadId, resumed: !!threadId }
+    }
     const session: NativeSession = {
       key,
       ...(request.assembly && { assemblyMode: request.incremental ? 'patch' : 'full' }),
       id: w.id,
       revision: w.revision,
       mode: w.mode,
-      threadId: prior?.native?.threadId,
+      ...continuationState(),
       accountKey: prior?.native?.accountKey,
       totals: prior?.native?.totals,
-      resumed: !!prior?.native?.threadId,
     }
     const continued = prior?.native?.completedPrompt && session.resumed && !agent.functionCalling
     const prepare = async () => {
@@ -543,9 +556,18 @@ export async function runNativeStep({
             : request.prompt
     }
     let prompt = resolvePrompt()
+    function acpInstructions() {
+      return agent.acpFiles
+        ? '\n本轮只可用宿主提供的 read_text_file / write_text_file（Kimi 使用 ReadFile、WriteFile 或 StrReplaceFile）操作授权文件。工作目录为临时视图，宿主仅接收 ACP 文本文件请求。禁止 Shell、目录搜索、网络、委派和自行测试，宿主将执行全部验证。完成后简述修改。'
+        : ''
+    }
+    prompt += acpInstructions()
     // Agy accept-edits cannot grant a command outside its workspace.
     // Keep the provider sandbox and let the host do its Python checks.
-    const hostPythonChecks = !!state.project.pytest && call.agentId.startsWith('neko:')
+    function hostChecks() {
+      return !!state.project.pytest && (agent.acpFiles || call.agentId.startsWith('neko:'))
+    }
+    const hostPythonChecks = hostChecks()
     async function preparePythonChecks() {
       if (state.project.pytest && !agent.functionCalling && !reopening) {
         const environment = await prepare()
@@ -576,9 +598,30 @@ export async function runNativeStep({
       structured: !!request.assembly || !!request.markup,
       emit: (row) => request.onTerminal?.(row, w.id),
     })
+    function restrictedFiles(): NativeRequest['native']['acpGrant'] {
+      if (
+        !agent.acpFiles ||
+        request.assembly ||
+        request.markup ||
+        state.project.fileOps ||
+        state.planning?.mcp
+      )
+        return
+      return {
+        shadowRoot: w.root,
+        writeScope: node.writeScope,
+        references: acpReferences(state, node),
+        byteLimit: byteLimit(state.planning?.batchReview),
+        report(operation, file, bytes) {
+          output?.tool(operation, true, { file, bytes })
+          record(session, { kind: 'tool', tool: operation, file, bytes, status: 'completed' })
+        },
+      }
+    }
     function resolveNative() {
       return {
         output,
+        acpGrant: restrictedFiles(),
         ...(hostPythonChecks && { hostPythonChecks }),
         ...(state.project.projectTests && { hostProjectChecks: true }),
         parallelAuthor: state.project.shared?.some(

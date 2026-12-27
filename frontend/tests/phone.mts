@@ -444,16 +444,7 @@ async function main() {
     const cached = await js(
       'caches.keys().then(async names=>(await Promise.all(names.map(async name=>(await (await caches.open(name)).keys()).map(r=>new URL(r.url).pathname)))).flat().sort())'
     )
-    assert.deepEqual(cached, [
-      '/',
-      '/phone.css',
-      '/phone.js',
-      '/phone.svg',
-      '/phone.webmanifest',
-      '/phoneChat.js',
-      '/phoneStream.js',
-      '/phoneTask.js',
-    ])
+    assert.deepEqual(cached, ['/', '/phone.css', '/phone.js', '/phone.svg', '/phone.webmanifest'])
     assert.equal(await js('localStorage.length'), 0)
     await click('[data-page=approval]')
     await checkLayout()

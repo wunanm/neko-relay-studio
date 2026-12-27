@@ -19,7 +19,7 @@ type SubmittedTask = {
   selection: { candidates: string[] }
 }
 function setup() {
-  const posted: Array<{ path: string; key: string; body: SubmittedTask }> = []
+  const posted: Array<{ key: string; body: SubmittedTask }> = []
   const module: {
     exports: {
       createSubmission?: (
@@ -27,13 +27,15 @@ function setup() {
       ) => (title: string, path: string, goal: string, attachments?: unknown) => Promise<unknown>
     }
   } = { exports: {} }
-  const post = async (path: string, body: SubmittedTask, key: string) => {
-    posted.push({ path, body, key })
+  const create = async (body: SubmittedTask & { idempotencyKey: string }) => {
+    const key = body.idempotencyKey
+    assert.match(key, /^[a-f0-9-]{36}$/)
+    posted.push({ body, key })
     return { task: { id: key } }
   }
   runInNewContext(outputFiles[0].text, {
     module,
-    require: () => ({ core: { post } }),
+    require: () => ({ core: { create } }),
     window: {},
     crypto: { randomUUID },
   })

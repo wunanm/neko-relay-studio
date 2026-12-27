@@ -1,17 +1,19 @@
-import { textAttachments, type TaskCandidate, type TaskRelated } from './taskReferences'
-import { useEffect, useRef, useState, useMemo } from 'react'
-import type { Channel, Person, Message, Running, Hit, DrawerTab, Panel } from './api'
+import type { TaskCandidate, TaskRelated } from './taskReferences'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { composerDraftStore } from './composerDraftStore'
+import { taskActions } from './taskActions'
+import type { WorkbenchPaneStore } from './workbenchPaneStore'
+import type { Channel, Person, Message, Running, Hit, DrawerTab, Panel, OpenPane } from './api'
 import { selectRoute } from './selectRoute'
 import { groupHistoryAllowed } from './composer'
 import { usePreferences } from './usePreferences'
 import { useChatCards } from '../components/ChatCards'
 import { useDraft } from './drafts'
-import type { Grant } from './RelayGrantSheet'
 import { useRoom, type Consultations } from './useRoom'
 import { useAttachment } from './useAttachment'
 import { useScroll } from './useScroll'
-import { channels } from './api'
-import { readingList } from './collaboration'
+import type { Task } from '../services/core'
+import { useExecution } from './useExecution'
 import { useDelivery } from './useDelivery'
 export type Materials = {
   id: string
@@ -23,13 +25,16 @@ export type Materials = {
   consume: () => void
 }
 export type Props = {
+  executed?: (task: Task, thread: string) => void
   progressPanel?: Panel
   materials?: Materials
   drawer?: DrawerTab
-  openDrawer: (tab?: DrawerTab) => void
+  pane?: WorkbenchPaneStore
+  openDrawer: OpenPane
   report: (summary: Consultations) => void
   pin: (id: string) => void
   initialJob?: string
+  previewJob?: string
   channel: Channel
   people: Person[]
   update: (roomChannel: Channel) => void
@@ -49,23 +54,26 @@ export type Props = {
   showList: () => void
   online: boolean
 }
-const noMessages: Message[] = []
 function useChatState(props: Props) {
-  const { channel: roomChannel, online, people, update, report, initialJob, task, hit } = props
+  const { channel: roomChannel, online, people, update, report, initialJob, hit } = props
   const sync = useRoom(roomChannel, online, update, report)
-  const { room, warn, running, postMessage } = sync
+  const { room, warn, running, postMessage, byId, ended } = sync
   const [thread, topic] = useState('')
-  const [picker, pick] = useState(false)
+  const [composer] = useState(composerDraftStore)
+  const controls = useSyncExternalStore(composer.subscribe, composer.read)
+  const { grant, quick, picker, approval, fresh, executing } = controls
+  const { pick, mark, approve, reduce, authorizeRead, setExecuting } = composer.commands
+  const modeScope = JSON.stringify([thread, roomChannel.revision])
+  const previousMode = useRef(modeScope)
+  useLayoutEffect(() => {
+    if (modeScope === previousMode.current) return
+    previousMode.current = modeScope
+    setExecuting(false)
+  }, [modeScope, setExecuting])
   const [bills, bill] = useState<boolean | string>(false)
   const jobId = initialJob ?? ''
   const input = useRef<HTMLTextAreaElement>(null)
-  const [cursor, mark] = useState(0)
   const [boundary, explain] = useState(false)
-  const [choosing, configure] = useState(false)
-  const [grant, approve] = useState<Grant>()
-  const [quick, reduce] = useState('')
-  const [approval, authorizeRead] = useState<string>()
-  const [fresh, setFresh] = useState(false)
   const draftState = useDraft(
     roomChannel.id,
     thread,
@@ -73,18 +81,32 @@ function useChatState(props: Props) {
     roomChannel.kind === 'direct',
     warn
   )
-  const { draft, change, clearDraft } = draftState
-  const attachments = useAttachment(JSON.stringify([thread, roomChannel.revision, jobId]), warn)
-  const { attachment, attach, loadingFile } = attachments
+  const { draft, change } = draftState
+  const attachments = useAttachment(
+    JSON.stringify([roomChannel.id, thread, roomChannel.revision, jobId]),
+    warn,
+    composer.uploads,
+    controls
+  )
+  const { attachment, loadingFile } = attachments
   const scroll = useScroll(thread, topic, hit)
   const cards = useChatCards(online)
+  const route = selectRoute({
+    roomChannel,
+    people,
+    draft,
+    thread,
+    attachment,
+    grant,
+    quick,
+    picker,
+    room,
+    running,
+  })
   const {
     direct,
     memo,
     automatic,
-    fallback,
-    person,
-    name,
     typed,
     first,
     target,
@@ -92,25 +114,26 @@ function useChatState(props: Props) {
     addressError,
     base,
     imageBlocked,
-    lighter,
     low,
     routeChoice,
     stale,
-    advice,
     eligible,
-    relayJob,
     progress,
     canRelay,
     routes,
-  } = selectRoute({ roomChannel, people, draft, thread, attachment, grant, quick, picker, room, running })
-  const {
-    saved,
-    previous,
-    auto: pipeline,
-    apply,
-    history,
-    toggleHistory,
-  } = usePreferences(roomChannel, target, eligible, canRelay, grant, approve, reduce, warn, update)
+  } = route
+  const preferences = usePreferences(
+    roomChannel,
+    target,
+    eligible,
+    canRelay,
+    grant,
+    approve,
+    reduce,
+    warn,
+    update
+  )
+  const { auto: pipeline, history } = preferences
   const scope = JSON.stringify([
     thread,
     roomChannel.revision,
@@ -121,28 +144,16 @@ function useChatState(props: Props) {
     roomChannel.preferences?.project?.id,
     base?.key,
   ])
-  const lastScope = useRef(scope)
-  useEffect(() => {
-    if (lastScope.current === scope) return
-    lastScope.current = scope
-    approve(undefined)
-    configure(false)
-    reduce('')
-    setFresh(false)
-    authorizeRead(undefined)
-  }, [scope])
-  // Never revive a one-shot read or relay grant by adding and removing a
-  // file. The chosen model and its low-cost tier still apply to attachments.
-  const previousFiles = useRef(attachments.files)
-  useEffect(() => {
-    if (previousFiles.current === attachments.files) return
-    previousFiles.current = attachments.files
-    approve(undefined)
-    configure(false)
-    authorizeRead(undefined)
-  }, [attachments.files])
+  // No one-shot project access or relay grants survive changing recipients or files.
+  const previous = useRef({ scope, files: attachments.files })
+  useLayoutEffect(() => {
+    const changed = previous.current.scope !== scope
+    if (changed || previous.current.files !== attachments.files) composer.revoke(changed)
+    previous.current = { scope, files: attachments.files }
+  }, [scope, attachments.files, composer])
   const project = roomChannel.preferences?.project
   const canExplore = !!(
+    !executing &&
     project &&
     !direct &&
     !thread &&
@@ -160,113 +171,10 @@ function useChatState(props: Props) {
     !progress
   )
   const exploration = canExplore && approval === scope ? project?.id : undefined
-  const auto = exploration ? undefined : pipeline
+  const auto = exploration || executing ? undefined : pipeline
   const allowRead = (enabled: boolean) => authorizeRead(enabled ? scope : undefined)
   const busy = running.length >= 2 || running.some((job) => job.target === target)
-  const messages = room?.messages ?? noMessages,
-    byId = useMemo(() => new Map(messages.map((entry) => [entry.id, entry])), [messages])
-  const results = useMemo(
-    () =>
-      new Map(
-        messages.flatMap((entry) =>
-          entry.relay?.candidate ? [[entry.relay.candidate, entry.relay] as const] : []
-        )
-      ),
-    [messages]
-  )
-  const ended = useMemo(
-    () =>
-      new Map(
-        messages
-          .filter((entry) => entry.sender === 'user' && ['closed', 'resume'].includes(entry.kind))
-          .map((entry) => [entry.quote, entry])
-      ),
-    [messages]
-  )
   const job = roomChannel.tasks.find((jobEntry) => jobEntry.id === jobId) ?? roomChannel.tasks[0]
-  function fromComposer(path?: string) {
-    const reference = draft.quote ? byId.get(draft.quote) : undefined
-    const usable =
-      reference && !reference.collapsed && !['withdrawn', 'notice', 'delivery'].includes(reference.kind)
-        ? reference
-        : undefined
-    const conclusion = usable?.kind === 'reply' ? usable : undefined
-    const original = conclusion?.quote ? findGoal(byId.get(conclusion.quote)) : usable
-    const related = textAttachments(attachments.files)
-    const text = first ? typed.rest : draft.text
-    if (text && original?.kind === 'ask') related.unshift(original.text)
-    task(
-      text || (original?.kind === 'ask' ? original.text : ''),
-      target,
-      related,
-      path,
-      conclusion?.text,
-      () => {
-        clearDraft()
-        attach(undefined)
-      },
-      attachments.files.flatMap((file) => (file.image ? [file.image] : []))
-    )
-  }
-  function findGoal(parent?: Message) {
-    // Recover the human goal, skipping AI-to-AI handoff messages.
-    let goal = parent
-    const visited = new Set<string>()
-    while (goal && goal.sender !== 'user' && !visited.has(goal.id)) {
-      visited.add(goal.id)
-      goal = goal.quote ? byId.get(goal.quote) : undefined
-    }
-    return goal
-  }
-  async function resolveWorkspace(binding: string) {
-    if (binding !== project?.id) {
-      warn('本群已更换或解除项目绑定，请重新确认目录后再转任务。')
-      return
-    }
-    try {
-      const { workspacePath } = await channels.taskDirectory(roomChannel.id, binding)
-      if (workspacePath) return workspacePath
-      warn('项目目录不可用，请重新绑定。')
-    } catch (error) {
-      warn((error as Error).message)
-    }
-  }
-  async function promote(entry: Message) {
-    const parent = entry.quote ? byId.get(entry.quote) : undefined
-    const goal = findGoal(parent)
-    const own = entry.sender === 'user'
-    const refs = [entry.quote, parent?.quote, entry.thread]
-      .filter((id) => own || id !== goal?.id)
-      .map((id) => (id ? byId.get(id) : undefined))
-    const related: TaskRelated[] = [...new Set(refs)]
-      .filter(
-        (item): item is Message =>
-          !!item && !item.collapsed && !['notice', 'withdrawn', 'delivery'].includes(item.kind)
-      )
-      .map((item) => `${name(item.sender)} · ${item.text}`)
-    const exploration = entry.profile?.exploration
-    let workspacePath: string | undefined
-    if (exploration) {
-      workspacePath = await resolveWorkspace(exploration.binding)
-      if (!workspacePath) return
-      const files = readingList(exploration.records)
-      if (files.length) related.unshift(['定位文件', ...files].join('\n'))
-    }
-    const batch = attachments.sentFiles.current.get(own ? entry.id : (goal?.id ?? ''))
-    if (batch) related.unshift(...textAttachments(batch))
-    const outcome = results.get(entry.id)
-    const opinion = outcome?.feedback && byId.get(outcome.feedback)
-    if (opinion) related.unshift(`核对意见 · ${name(opinion.sender)}\n${opinion.text}`)
-    task(
-      (own ? entry.text : goal?.sender === 'user' ? goal.text : '').split('\n〔本轮附件 · ')[0],
-      own ? entry.target : entry.sender,
-      related,
-      workspacePath,
-      own ? undefined : exploration ? { kind: 'project', text: entry.text } : entry.text,
-      undefined,
-      batch?.flatMap((file) => (file.image ? [file.image] : []))
-    )
-  }
   function prepare(id: string, text: string, root: string) {
     const seat = roomChannel.members.find((entry) => entry.id === id)
     if (!seat || draft.text.trim()) {
@@ -274,6 +182,7 @@ function useChatState(props: Props) {
       return false
     }
     approve(undefined)
+    setExecuting(false)
     change({ text, target: id, key: seat.key, resolveRound: root })
     requestAnimationFrame(() => input.current?.focus())
     return true
@@ -306,6 +215,7 @@ function useChatState(props: Props) {
     input.current?.focus()
   }
   function reply(entry: Message, handoff = false) {
+    setExecuting(false)
     const id =
       !handoff &&
       entry.kind === 'reply' &&
@@ -378,6 +288,7 @@ function useChatState(props: Props) {
     !!(draft.handoff && !target) ||
     !!(target && (busy || !routeChoice?.ready || stale))
   const tableReady = !!(
+    !executing &&
     !materials &&
     !memo &&
     room &&
@@ -404,52 +315,21 @@ function useChatState(props: Props) {
     ...scroll,
     ...attachments,
     ...draftState,
+    ...controls,
+    ...composer.commands,
+    ...preferences,
+    ...route,
+    ...taskActions(props, sync, draftState, route, attachments),
     thread,
     topic,
-    picker,
-    pick,
     bills,
     bill,
     jobId,
     input,
-    cursor,
-    mark,
     boundary,
     explain,
-    choosing,
-    configure,
-    quick,
-    reduce,
-    fresh,
-    setFresh,
     cards,
-    direct,
-    memo,
-    automatic,
-    fallback,
-    person,
-    name,
-    typed,
-    first,
-    target,
-    multiple,
-    addressError,
-    base,
-    lighter,
-    low,
-    routeChoice,
-    stale,
-    advice,
-    eligible,
-    relayJob,
-    progress,
-    canRelay,
-    previous,
     auto,
-    apply,
-    saved,
-    history,
-    toggleHistory,
     historyAvailable,
     groupHistory: !!target && history && historyAvailable && !fresh,
     allowRead,
@@ -457,12 +337,7 @@ function useChatState(props: Props) {
     tableReady,
     exploration,
     busy,
-    messages,
-    byId,
-    ended,
     job,
-    fromComposer,
-    promote,
     prepare,
     endRound,
     at,
@@ -475,7 +350,6 @@ function useChatState(props: Props) {
     pairError,
     invalidMaterials,
     disabled,
-    approve,
   }
   return state
 }
@@ -483,5 +357,13 @@ export type Chat = ReturnType<typeof useChat>
 export type Delivery = ReturnType<typeof useChatState>
 export function useChat(props: Props) {
   const state = useChatState(props)
-  return { ...state, ...useDelivery(state) }
+  const delivery = useDelivery(state)
+  const execution = useExecution(state)
+  return {
+    ...state,
+    ...delivery,
+    execution,
+    send: state.executing ? execution.submit : delivery.send,
+    disabled: state.executing ? execution.disabled : state.disabled,
+  }
 }

@@ -73,7 +73,8 @@ function emit(file: string) {
     !/\.[mc]ts$/.test(name) ||
     name.endsWith('.d.mts') ||
     name === 'scripts/build-node.mts' ||
-    name === 'packages/protocol/index.mts'
+    // Only index.mjs is a runtime entry point. Its private schemas and Zod ship inside that bundle.
+    (name.startsWith('packages/protocol/') && name !== 'packages/protocol/build.mts')
   )
     return
   if (name.startsWith('..') || !lstatSync(file).isFile()) throw Error(`无效源码路径 ${name}`)

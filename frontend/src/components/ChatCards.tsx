@@ -1,12 +1,11 @@
 import { keyedRows } from '../viewValues'
 import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
-import { fetchJson } from '../services/api'
+import { rpc } from '../services/api'
 import './ChatCards.css'
 import { useSyncExternalStore } from 'react'
 import type { Usage } from '../types/relay'
 import { family } from '../services/models'
 
-type Entry = { id: string; enabled: boolean; grants: string[] }
 export function useChatCards(online: boolean) {
   const [enabled, setEnabled] = useState(false)
   useEffect(() => {
@@ -14,7 +13,8 @@ export function useChatCards(online: boolean) {
     function refresh() {
       const version = ++latest
       if (!online) return setEnabled(false)
-      fetchJson<Entry[]>('/api/extensions', { cache: 'no-store' })
+      rpc
+        .call('extensions', { cache: 'no-store' })
         .then((list) => {
           if (version === latest)
             setEnabled(list.some((e) => e.id === 'openui' && e.enabled && e.grants.includes('chat.cards')))

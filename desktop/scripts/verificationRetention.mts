@@ -5,7 +5,7 @@ import path from 'node:path'
 // verifier. Older evidence sets and interrupted jobs do not carry this marker.
 export async function finishVerification(folder: string, maxBackups: number, root: string) {
   const name = path.basename(folder)
-  const category = /^(merge-ui|adapter-ui)-[A-Za-z0-9]{6}$/.exec(name)?.[1]
+  const category = /^(merge-ui|adapter-ui|conversation-ui)-[A-Za-z0-9]{6}$/.exec(name)?.[1]
   if (
     !category ||
     !Number.isSafeInteger(maxBackups) ||
@@ -26,7 +26,7 @@ export async function finishVerification(folder: string, maxBackups: number, roo
     if (
       !entry.isDirectory() ||
       !entry.name.startsWith(`${category}-`) ||
-      !/^(merge-ui|adapter-ui)-[A-Za-z0-9]{6}$/.test(entry.name)
+      !/^(merge-ui|adapter-ui|conversation-ui)-[A-Za-z0-9]{6}$/.test(entry.name)
     )
       continue
     const dir = path.join(root, entry.name)

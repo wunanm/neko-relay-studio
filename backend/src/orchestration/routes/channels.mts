@@ -15,7 +15,7 @@ export function channelRoutes(
   const preparing = new Map()
 
   return async function dispatchChannels(request: import('./services.mjs').RouteRequest) {
-    const { method, pathname, input, actor, base } = request
+    const { method, pathname, read, actor, base } = request
 
     if (pathname.startsWith(`${base}/channels`) || pathname === `${base}/recycle`)
       return channelRoute(
@@ -35,7 +35,7 @@ export function channelRoutes(
         },
         method,
         pathname,
-        input as Parameters<typeof channelRoute>[3],
+        read,
         actor
       )
     const room = pathname.match(/^\/api\/orchestration\/tasks\/(core-[\w-]+)\/room$/)

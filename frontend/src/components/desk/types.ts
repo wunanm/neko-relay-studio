@@ -28,6 +28,7 @@ export type CoreView = {
 export type DeskProps = {
   onPreview: () => void
   render: (view: CoreView) => React.ReactElement
+  pending?: (progress: React.ReactElement) => React.ReactElement
   id: string
   online: boolean
   stream: { ready: boolean; epoch: number }
@@ -36,6 +37,6 @@ export type DeskProps = {
     id: string,
     status: string,
     updatedAt: string,
-    members?: Pick<Summary, 'author' | 'reviewer' | 'teamIds'>
+    update?: Pick<Summary, 'author' | 'reviewer' | 'teamIds' | 'planVersion'>
   ) => void
 }

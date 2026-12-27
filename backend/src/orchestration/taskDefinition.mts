@@ -60,9 +60,19 @@ function stage(status: string) {
 
 // Tool replies may contain source excerpts and test output. Keep them in the scheduler store.
 function publicTask(task: JobRecord) {
-  if (!task.orchestration?.functionHistory && !task.orchestration?.localReceipts) return task
-  const { functionHistory, localReceipts, ...orchestration } = task.orchestration
-  return { ...task, orchestration }
+  if (
+    task.orchestration?.nodeStates &&
+    !task.orchestration.acpBindings &&
+    !task.orchestration.functionHistory &&
+    !task.orchestration.localReceipts
+  )
+    return task
+  const { acpBindings, functionHistory, localReceipts, nodeStates = {}, ...rest } = task.orchestration
+  // A draft can predate its first plan. Keep the stored snapshot and its digest intact.
+  return {
+    ...task,
+    orchestration: { ...rest, nodeStates, ...(acpBindings && { acpFileMembers: Object.keys(acpBindings) }) },
+  }
 }
 
 import { catSeat } from '../store.mts'
@@ -183,7 +193,7 @@ function createTask(
       )
     )
       fail(400, 'TEXT_ONLY', '文本任务不能包含文件、测试或工程授权。')
-    if (input.team.mode !== 'auto' && input.team.size < 2)
+    if (input.team.mode !== 'auto' && (input.team.size ?? 0) < 2)
       fail(400, 'TEAM_SIZE', '指定智能文本团队至少需要两位成员。')
   }
   if (input.planning?.textOnly !== undefined) {
@@ -504,8 +514,10 @@ function createTask(
 function changeGrant(
   task: JobRecord,
   action: string,
-  input: ResourceGrant['scope'] &
-    Pick<ResourceGrant, 'kind' | 'limits' | 'expiresAt'> & { reason: string; capId?: string },
+  input: Partial<ResourceGrant['scope'] & Pick<ResourceGrant, 'kind' | 'limits' | 'expiresAt'>> & {
+    reason: string
+    capId?: string
+  },
   ctx: { now: string; actor: string; allowedKinds: string[] },
   resources: BillingResources | undefined,
   db: SqlStore
@@ -526,6 +538,7 @@ function changeGrant(
 
   const { kind, providerId, connection, resourceKeys, limits, expiresAt, capId } = input
   if (
+    !kind ||
     !policy.unknownResources.allowedKinds.includes(kind) ||
     !ctx.allowedKinds.includes(kind) ||
     ['completed', 'failed', 'cancelled', 'rejected', 'cancelling', 'needs_revision'].includes(status)

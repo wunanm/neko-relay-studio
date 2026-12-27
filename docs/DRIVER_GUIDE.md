@@ -4,9 +4,10 @@
 
 ## 桌面接入
 
-打开「Agent 接入中心 → 实验性接入」，选择 Claude Code、OpenCode 或 Kimi。
+打开「Agent 接入中心 → 实验性接入」，选择 Claude Code、OpenCode、Kimi 或 Kimi Code。
 
-- Claude Code 与 OpenCode 先在官方客户端登录，再在系统文件框选择可信的本机程序。Windows 需选 .exe 文件。Claude Code 填模型 ID，OpenCode 填“服务商/模型 ID”。
+- Claude Code 和 Kimi Code 可点「探测本机 ACP」，核对来源与型号后保存。接力、工程文件和费用权限见 [ACP 接入说明](ACP.md#在桌面启用-acp)。
+- 使用手动文本路径的 Claude Code 与 OpenCode 先在官方客户端登录，再在系统文件框选择可信的本机程序。Windows 需选 .exe 文件。Claude Code 填模型 ID，OpenCode 填“服务商/模型 ID”。
 - Kimi 使用 Moonshot API。在本机填写密钥和模型 ID，地址固定为 api.moonshot.cn。系统凭据加密不可用时，桌面绑定不会写入。
 - 保存后本机绑定优先于同名启动配置，已有会话更换配置时需重新确认型号。移除后同名启动配置保持停用，需手动开启。
 - 「测试连接」只检查客户端或模型目录。「真实自检」经二次确认后向对应的单人自检群发一次固定问题，不附带历史、项目或附件。调用会消耗额度或产生费用，账本可在该群查看，未确认的请求不自动重发。通过自检只能说明这次调用收到回复。
@@ -24,7 +25,7 @@
 | `opencode` | OpenCode CLI | `NEKO_OPENCODE_ENABLED=1`、`NEKO_OPENCODE_EXECUTABLE`、`NEKO_OPENCODE_MODEL` | 可执行文件、参数、指定服务商的登录状态 |
 
 - CLI 需使用可信可执行文件的绝对路径。Windows 需要 `.exe`。在相应客户端登录后启动 Neko。Claude Code 使用单一型号标识，OpenCode 使用 `服务商/型号`。
-- 小克可有多种接入。即使 Antigravity 内的 Claude 已经验证，也不能替代 Claude Code CLI 的验证。Kimi 使用 Moonshot 按量计费接口，当前验证不覆盖 Kimi Code CLI。
+- 小克可有多种接入。即使 Antigravity 内的 Claude 已经验证，也不能替代 Claude Code CLI 的验证。Kimi 使用 Moonshot 按量计费接口，下表的 `kimi` 检查不覆盖 Kimi Code CLI。
 - 三条接入的「实验性支持」由版本清单标注。配置完整、登录成功、连接测试通过和真实模型通过是四种不同证据。真实回执经复审后再调整对应清单，任何一次本机检测都不会自动改动发布状态。
 
 ```powershell

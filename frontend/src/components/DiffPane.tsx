@@ -11,7 +11,6 @@ import { useOnChange } from '../useOnChange'
 import { ensureValue, focusOnOpen, keyedRows } from '../viewValues'
 import { agentNames } from './CoreWorkbench'
 import { deliveryView, mergeNotice, type WritebackPreview } from './desk/useWriteback'
-import { GitPanel } from './GitPanel'
 import { useAction } from './interaction'
 import { NekoEmpty } from './NekoIcons'
 import { PairDiff } from './PairDiff'
@@ -19,6 +18,7 @@ import { PairDiff } from './PairDiff'
 interface DiffPaneProps {
   coreTask?: Task
   writeback?: WritebackPreview
+  review?: () => void
   coreMember?: string
   onDiscuss?: (text: string) => void
   updatedAt: string
@@ -38,6 +38,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   taskId,
   coreTask,
   writeback,
+  review,
   coreMember = '',
   onDiscuss,
   updatedAt,
@@ -54,21 +55,23 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   const [sideBySide, compare] = useState(!!coreTask)
   const pane = React.useRef<HTMLDivElement>(null)
   // The available space is the pane after sidebars and split views, not the outer window.
-  const [space, measure] = useState<'narrow' | 'compact' | 'wide'>('narrow')
+  const [narrow, setNarrow] = useState(true)
+  // Start compact panes in unified mode. Once a paired view was opened,
+  // keep the page and active editor visible down to the actual two-column limit.
+  const [openedPair, allowPair] = useState(false)
   React.useLayoutEffect(() => {
     const el = ensureValue(pane.current, 'pane.current')
     const update = () => {
       const width = el.clientWidth
-      measure(width >= 740 ? 'wide' : width >= 560 ? 'compact' : 'narrow')
+      setNarrow(width < 560)
+      if (width >= 740) allowPair(true)
     }
     const observer = new ResizeObserver(update)
     update()
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  const [manual, setManual] = useState(false)
-  const narrow = space === 'narrow'
-  const paired = !narrow && sideBySide && (space === 'wide' || manual)
+  const paired = !narrow && sideBySide && openedPair
   const [worktree, setWorktree] = useState(false)
   const state = coreTask?.orchestration
   const [attemptId, chooseAttempt] = useState(target?.attemptId ?? '')
@@ -358,7 +361,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
                 title={narrow ? '窄窗口使用统一视图' : '并排查看'}
                 aria-pressed={paired}
                 onClick={() => {
-                  setManual(true)
+                  allowPair(true)
                   compare(true)
                 }}
               >
@@ -368,9 +371,6 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
                 统一
               </button>
             </fieldset>
-          )}
-          {coreTask && backendOnline && !selectedLaneId && !snapshot && stage !== 'CORE' && (
-            <GitPanel key={taskId} id={taskId} stage={stage} refresh={loadDiff} />
           )}
           <button
             type="button"
@@ -601,10 +601,20 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     <div ref={pane} className="pane-fill diff-pane">
       {/* 极简工具头 */}
       {renderSubToolbar()}
-      {(writeback?.review || writeback?.pending) && (
+      {target && report && !loading && !report.files.some((file) => file.path === target.path) && (
         <div className="merge-notice" role="status">
-          {mergeNotice(writeback)}
-          {writeback.review && !finalDiff && (
+          当前版本没有 {target.path} 的差异。
+        </div>
+      )}
+      {(review || writeback?.review || writeback?.pending) && (
+        <div className="merge-notice" role="status">
+          {writeback?.review || writeback?.pending ? mergeNotice(writeback) : '尚未写入，核对后请前往审批。'}
+          {review && (!writeback?.review || finalDiff) && (
+            <button type="button" className="btn-orca" onClick={review}>
+              {writeback?.pending?.length ? '前往处理冲突' : '前往合并审批'}
+            </button>
+          )}
+          {writeback?.review && !finalDiff && (
             <button
               type="button"
               className="btn-orca"

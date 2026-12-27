@@ -48,7 +48,8 @@ export function useWorkspace() {
     refreshAll,
     registerCreatedTask,
   } = useTaskSync(archiveOpened)
-  const [linkedTask, linkConversation] = useState<string>()
+  // A last-open terminal belongs to its task even if a different chat is newest.
+  const [linkedTask, linkConversation] = useState<string | undefined>(lastTerminal || undefined)
   const [phoneScope, setPhoneScope] = useState<PhoneScope>()
   // Mount on first use and keep the draft when the dialog closes.
   const [modalOpen, setModalOpen] = useState<boolean>()
@@ -57,7 +58,7 @@ export function useWorkspace() {
     if (!inbox) groupFirst(false)
   }, [inbox])
   function newTask() {
-    if (!isDesktopApp || worker) {
+    if (worker) {
       setModalOpen(true)
       return
     }
@@ -121,8 +122,8 @@ export function useWorkspace() {
       try {
         uiPreferences.setItem('neko:last-task', selected.id)
       } catch {}
-    rememberTerminal(activeText && leftTab === 'terminal' ? activeText.id : '')
-  }, [activeText, selected, selectedId, checking, leftTab])
+    if (worker) rememberTerminal(activeText && leftTab === 'terminal' ? activeText.id : '')
+  }, [activeText, selected, selectedId, checking, leftTab, worker])
   useEffect(() => {
     if (!checking && selected && selected.id !== selectedId) setSelectedId(selected.id)
   }, [checking, selected, selectedId])
@@ -140,6 +141,7 @@ export function useWorkspace() {
     setRightTab('diff')
     revealTask()
     setSelectedId(created.id)
+    if (!worker) linkConversation(created.id)
   }
   function openCoreDiff(path: string, attemptId?: string, tab: PaneTab = 'diff') {
     if (!activeText) return

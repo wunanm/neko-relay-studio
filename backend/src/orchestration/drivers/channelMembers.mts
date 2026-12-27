@@ -121,8 +121,16 @@ function memberOption({
     key,
     ...((agent.prepareDirect || agent.prepareAcp) && { standby: true }),
     ...(entry.experimental && { experimental: true }),
-    canRelay: entry.relay === true,
+    canRelay: entry.relay === true || agent.acpRelay === true,
     canExplore: entry.relay === true,
+    nativeExecution: !!agent.runNative,
+    ...(record.requiresSpendCap && { requiresSpendCap: true }),
+    canExecute:
+      record.dispatchable &&
+      record.canPlan &&
+      !agent.explicit &&
+      !entry.reviewOnly &&
+      !agent.agentId.startsWith('neko:claude-'),
     modelLabel,
     avatar: entry.avatar ?? agent.agentId,
     reviewOnly: entry.reviewOnly,

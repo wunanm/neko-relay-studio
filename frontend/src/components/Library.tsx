@@ -2,7 +2,8 @@ import { keyedRows } from '../viewValues'
 import { ask } from './interaction'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { Paperclip, FolderOpen, LibraryBig, X } from 'lucide-react'
-import { relayApi } from '../services/api'
+import { parseRequest, parseResponse } from '../../../packages/protocol/index.mts'
+import { relayApi, rpc } from '../services/api'
 
 type Row = {
   id: string
@@ -77,37 +78,29 @@ export function Library({
   const [acl, editAcl] = useState('')
   const [filter, search] = useState('')
   const api = useCallback(
-    async (op: string, fields: object = {}) => {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ op, workspace, taskId, ...fields }),
-      })
-      const v = await res.json()
-      if (!res.ok) throw Error(v.error || '资料库请求失败')
-      return v
-    },
-    [taskId, workspace]
+    () => rpc.call('library', { body: { op: 'list', workspace, taskId } }),
+    [workspace, taskId]
   )
   const remove = (id: string) => change((a) => a.filter((r) => r.id !== id))
   function replace(row: Row) {
     list((a) => [row, ...a.filter((r) => r.id !== row.id)])
     change((a) => a.map((r) => (r.id === row.id ? row : r)).filter((r) => r.scope !== 'local'))
   }
-  async function action(row: Row, op: string, fields: object = {}) {
+  async function action(row: Row, op: 'update' | 'inspect' | 'delete', fields: object = {}) {
     fail('')
     try {
-      const v = await api(op, { id: row.id, scope: row.scope, models: row.models, ...fields })
+      const body = { workspace, taskId, id: row.id, scope: row.scope, models: row.models, ...fields }
       if (op === 'inspect') {
         editAcl(row.models.join(','))
-        show({ ...v, id: row.id })
+        show({ ...(await rpc.call('libraryInspect', { body: { ...body, op } })), id: row.id })
       }
       if (op === 'delete') {
+        await rpc.call('libraryDelete', { body: { ...body, op } })
         remove(row.id)
         list((a) => a.filter((r) => r.id !== row.id))
         show(undefined)
       }
-      if (op === 'update') replace(v)
+      if (op === 'update') replace(await rpc.call('libraryUpdate', { body: { ...body, op } }))
     } catch (e) {
       fail(String(e))
     }
@@ -115,7 +108,7 @@ export function Library({
   useEffect(() => {
     let live = true
     if (taskId)
-      void api('list')
+      void api()
         .then((a: Row[]) => {
           if (live) {
             list(a)
@@ -150,7 +143,7 @@ export function Library({
           const x = request.current
           x.open(
             'POST',
-            `${url}?options=${encodeURIComponent(JSON.stringify({ workspace, name, folder, ...opts }))}`
+            `${url}?options=${encodeURIComponent(JSON.stringify(parseRequest('libraryUpload', { workspace, name, folder, ...opts })))}`
           )
           x.setRequestHeader('Content-Type', 'application/octet-stream')
           x.responseType = 'json'
@@ -160,10 +153,14 @@ export function Library({
             status(
               label + (e.loaded === e.total ? '本地解析中' : `${Math.round((100 * e.loaded) / e.total)}%`)
             )
-          x.onload = () =>
-            x.status === 201
-              ? resolve(x.response)
-              : reject(Error(`${name} · ${x.response?.error || x.status}`))
+          x.onload = () => {
+            if (x.status !== 201) return reject(Error(`${name} · ${x.response?.error || x.status}`))
+            try {
+              resolve(parseResponse('libraryUpload', x.response))
+            } catch (error) {
+              reject(error)
+            }
+          }
           x.onerror = x.onabort = () => reject(Error('上传已中断'))
           x.send(blob)
         })
@@ -240,7 +237,7 @@ export function Library({
       <details
         onToggle={(e) => {
           if (e.currentTarget.open)
-            void api('list')
+            void api()
               .then(list)
               .catch((e) => fail(String(e)))
         }}

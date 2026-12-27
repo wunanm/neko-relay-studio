@@ -1,5 +1,4 @@
-import { $ } from './dom'
-import type { Rights, Task } from './types'
+import type { Task, Rights, Snapshot } from './types'
 const labels: Record<string, string> = {
   planning: '规划中',
   queued: '排队中',
@@ -46,34 +45,36 @@ export function diffLines(before: string, content: string) {
     next = candidate.slice(start, candidate.length - end)
   return { start, end, old, next }
 }
-function hint(task: Task, rights: Rights) {
-  $('#hint').textContent =
-    $('#mode').value === 'amend'
-      ? '保留原预算，重新生成待确认计划。上版保留在历史中。'
-      : `发送给 ${member(task, rights.member)}，在同项目创建单人文字任务。确认计划后调用 1 次。`
+
+export const pending = (item: { status: string }) =>
+  ['awaiting_approval', 'awaiting_merge_approval'].includes(item.status)
+export const time = (value: string | number) =>
+  value ? new Date(value).toLocaleTimeString('zh-CN', { hour12: false }) : ''
+export type PhoneTab = 'chat' | 'progress' | 'approval' | 'request' | 'diff'
+export function selectedPage(next: Snapshot, previous?: PhoneTab): PhoneTab {
+  if (previous && (previous === 'chat' ? next.channels?.length : next.task)) return previous
+  return next.channels?.length ? 'chat' : 'progress'
 }
-export function renderRequest(task: Task, rights: Rights) {
-  const select = $('#mode'),
-    before = select.value
-  select.replaceChildren()
-  if (task.amend) select.add(new Option('补充当前任务要求', 'amend'))
-  if (rights.member) select.add(new Option('新建文字任务', 'request'))
-  if ([...select.options].some((o) => o.value === before)) select.value = before
-  $('#order').hidden = !select.length
-  $('#permission').textContent =
+export type OrderMode = 'amend' | 'request'
+export function orderOptions(task: Task, rights: Rights) {
+  const modes: { value: OrderMode; title: string; hint: string }[] = []
+  if (rights.amend && task.amend)
+    modes.push({
+      value: 'amend',
+      title: '补充当前任务要求',
+      hint: '保留原预算，重新生成待确认计划。上版保留在历史中。',
+    })
+  if (rights.member)
+    modes.push({
+      value: 'request',
+      title: '新建文字任务',
+      hint: `发送给 ${member(task, rights.member)}，在同项目创建单人文字任务。确认计划后调用 1 次。`,
+    })
+  const permission =
     rights.amend && !task.amend
       ? '当前阶段或剩余预算不支持补充要求。'
-      : !select.length
+      : !modes.length
         ? '此设备未获下达需求权限，可在桌面重新配对后授权。'
         : ''
-  select.onchange = () => hint(task, rights)
-  if (select.length) hint(task, rights)
-  $('#result').replaceChildren()
-  if (!task.targets && task.files.length) {
-    const heading = document.createElement('h2')
-    heading.textContent = '当前答复'
-    const content = document.createElement('p')
-    content.textContent = task.files[0].content
-    $('#result').append(heading, content)
-  }
+  return { modes, permission }
 }

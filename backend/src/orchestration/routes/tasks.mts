@@ -10,6 +10,7 @@ import { inspectReplan } from '../replan.mts'
 import { ageHolds } from '../settlement.mts'
 import { fail, publicTask, text } from '../taskDefinition.mts'
 import { historyPage } from '../terminalJournal.mts'
+import { executionProgress } from '../executionProgress.mts'
 import { createTaskCommands } from './taskCommands.mts'
 
 export function taskRoutes(services: import('./services.mjs').RouteServices) {
@@ -73,9 +74,15 @@ export function taskRoutes(services: import('./services.mjs').RouteServices) {
   return async function dispatchTasks(request: import('./services.mjs').RouteRequest) {
     const { method, pathname, input, actor, base } = request
 
+    async function handleProgress(id: string) {
+      if (method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED', '仅支持读取任务进度。')
+      if (actor !== 'local-user' && actor !== 'desktop') fail(403, 'LOCAL_ONLY', '会话任务进度仅供本机查看。')
+      await open()
+      return { status: 200, body: executionProgress(get(id)) }
+    }
     async function dispatchTask() {
       const match = pathname.match(
-        /^\/api\/orchestration\/tasks(?:\/([^/]+)(?:\/(approval|scope|resolve|select|test|pause|resume|recover|environment|replan|amend|cancel|reconcile|ledger|comparison|grants(?:\/[^/]+\/revoke)?))?)?$/
+        /^\/api\/orchestration\/tasks(?:\/([^/]+)(?:\/(approval|scope|resolve|select|test|pause|resume|recover|environment|replan|amend|cancel|reconcile|ledger|comparison|progress|grants(?:\/[^/]+\/revoke)?))?)?$/
       )
       if (!match) fail(404, 'NOT_FOUND', '编排接口不存在')
       const [, id, action] = match
@@ -90,6 +97,7 @@ export function taskRoutes(services: import('./services.mjs').RouteServices) {
           fail(409, 'ORCHESTRATION_CONFLICT', '计划已更新，请重新检查。')
         return { status: 200, body: report }
       }
+      if (id && action === 'progress') return handleProgress(id)
       if (method === 'GET' && id && action === 'environment') {
         return await handleEnvironment()
       }
@@ -228,7 +236,7 @@ export function taskRoutes(services: import('./services.mjs').RouteServices) {
         if (pending.has(delivery[1])) fail(409, 'WRITE_PENDING', '请先核对写回记录。')
         return {
           status: 200,
-          body: await gitDelivery(current(), input as Parameters<typeof gitDelivery>[1], {
+          body: await gitDelivery(current(), request.read('git'), {
             current,
             options,
             env,

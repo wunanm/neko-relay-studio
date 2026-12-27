@@ -78,19 +78,21 @@ export function TaskPanel({ workspace }: { workspace: Workspace }) {
                   从原需求新建
                 </button>
               )}
-              <button
-                type="button"
-                className={`btn-orca ${splitOpen ? 'btn-orca-teal' : 'btn-orca-ghost'}`}
-                data-core-split={activeText ? 'true' : undefined}
-                aria-pressed={splitOpen}
-                onClick={() => {
-                  if (!splitOpen && leftTab === rightTab) setRightTab(leftTab === 'diff' ? 'chat' : 'diff')
-                  setSplitOpen(!splitOpen)
-                }}
-                title="开启/关闭左右双栏分屏"
-              >
-                <Columns2 size={13} /> 分屏
-              </button>
+              {activeText && (
+                <button
+                  type="button"
+                  className={`btn-orca ${splitOpen ? 'btn-orca-teal' : 'btn-orca-ghost'}`}
+                  data-core-split={activeText ? 'true' : undefined}
+                  aria-pressed={splitOpen}
+                  onClick={() => {
+                    if (!splitOpen && leftTab === rightTab) setRightTab(leftTab === 'diff' ? 'chat' : 'diff')
+                    setSplitOpen(!splitOpen)
+                  }}
+                  title="开启/关闭左右双栏分屏"
+                >
+                  <Columns2 size={13} /> 分屏
+                </button>
+              )}
             </div>
           )}
         </header>

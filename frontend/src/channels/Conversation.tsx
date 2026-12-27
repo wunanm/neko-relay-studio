@@ -1,3 +1,6 @@
+import { lazy, Suspense, useLayoutEffect, useState } from 'react'
+import type { Workspace } from '../workbench/useWorkspace'
+import type { Materials } from './useChat'
 import { discussInChat } from './TaskExecution'
 import { ProjectBinding } from './ProjectFiles'
 import { ChannelHeader } from './ChannelHeader'
@@ -5,13 +8,24 @@ import { MessageStream } from './MessageStream'
 import { Composer } from './Composer.tsx'
 import { RelayGrantSheet } from './RelayGrantSheet'
 import { ReceiptSheet } from './ReceiptSheet'
-import { TaskDrawer } from './TaskDrawer'
+import { WorkbenchPane } from './WorkbenchPane'
 import { Sheet } from './Members'
 import { useChat, type Props, type Chat } from './useChat'
 export type { Consultations } from './useRoom'
 
-export function Conversation(props: Props & { tools?: (chat: Chat) => React.ReactNode }) {
-  const chat = useChat(props)
+const ChatTaskPane = lazy(() => import('../workbench/ChatTaskPane'))
+export function Conversation(
+  props: Props & { project?: Workspace; tools?: (chat: Chat) => React.ReactNode }
+) {
+  const [selection, select] = useState<Materials>()
+  const [portal, mount] = useState<HTMLDivElement | null>(null)
+  const projectId = props.project?.activeText?.id
+  useLayoutEffect(() => {
+    if (selection && selection.id !== projectId) select(undefined)
+  }, [projectId, selection])
+  const chat = useChat(
+    props.project ? { ...props, materials: selection?.id === projectId ? selection : undefined } : props
+  )
   const {
     loadFile,
     pick,
@@ -45,7 +59,10 @@ export function Conversation(props: Props & { tools?: (chat: Chat) => React.Reac
     bill,
     attach,
   } = chat
-  return (
+  const inspected = props.previewJob ? channel.tasks.find((item) => item.id === props.previewJob) : job
+  const consult = !!props.project && !!job && job.id === projectId && !!props.pane
+  const shared = consult && !!drawer && drawer !== 'files' && job?.id === inspected?.id
+  const conversation = (
     <section
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
@@ -60,6 +77,20 @@ export function Conversation(props: Props & { tools?: (chat: Chat) => React.Reac
     >
       <ChannelHeader chat={chat} />
       {props.tools?.(chat)}
+      {consult && props.project && job && props.pane && (
+        <Suspense fallback={<small role="status">正在加载项目工具…</small>}>
+          <ChatTaskPane
+            key={job.id}
+            id={job.id}
+            workspace={props.project}
+            tab={shared && drawer ? drawer : 'relay'}
+            target={shared ? props.pane.read().target : undefined}
+            go={openDrawer}
+            discuss={(text, image) => discussInChat(chat, text, image)}
+            consult={{ chat, select, portal: shared ? portal : null }}
+          />
+        </Suspense>
+      )}
       <MessageStream chat={chat} />
       <Composer chat={chat} />
       {choosing && (
@@ -78,19 +109,6 @@ export function Conversation(props: Props & { tools?: (chat: Chat) => React.Reac
           apply={apply}
           remembered={!!saved}
           showChoices={!target && !thread && !draft.quote && !draft.taskId}
-        />
-      )}
-      {drawer && progressPanel && (job || drawer === 'files') && (
-        <TaskDrawer
-          key={job?.id ?? channel.id}
-          job={job}
-          channel={channel}
-          update={chat.update}
-          tab={drawer}
-          go={openDrawer}
-          panel={progressPanel}
-          discuss={(note, image) => discussInChat(chat, note, image)}
-          attach={attach}
         />
       )}
       {boundary && (
@@ -112,6 +130,7 @@ export function Conversation(props: Props & { tools?: (chat: Chat) => React.Reac
                   type="button"
                   className="n-entry"
                   key={project.workspacePath}
+                  title="使用这个目录打开高级自定义编排"
                   onClick={() => {
                     explain(false)
                     fromComposer(project.workspacePath)
@@ -131,7 +150,7 @@ export function Conversation(props: Props & { tools?: (chat: Chat) => React.Reac
               fromComposer()
             }}
           >
-            转任务
+            转任务 · 高级编排
           </button>
         </Sheet>
       )}
@@ -145,5 +164,34 @@ export function Conversation(props: Props & { tools?: (chat: Chat) => React.Reac
         />
       )}
     </section>
+  )
+  if (!props.pane) return conversation
+  return (
+    <div className="n-conversation-zone">
+      {conversation}
+      {drawer && progressPanel && (inspected || (!props.previewJob && drawer === 'files')) && (
+        <WorkbenchPane
+          key={inspected?.id ?? channel.id}
+          pane={props.pane}
+          job={inspected}
+          mount={shared ? mount : undefined}
+          consult={
+            consult && job?.id === inspected?.id
+              ? () => {
+                  openDrawer()
+                  queueMicrotask(() => chat.input.current?.focus())
+                }
+              : undefined
+          }
+          channel={channel}
+          update={chat.update}
+          tab={drawer}
+          go={props.pane.navigate}
+          panel={progressPanel}
+          discuss={(note, image) => discussInChat(chat, note, image)}
+          attach={attach}
+        />
+      )}
+    </div>
   )
 }
