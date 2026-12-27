@@ -1,23 +1,23 @@
-import type { DraftInput } from '../contracts.mjs'
-import { required } from '../required.mjs'
+import { createHash, randomUUID } from 'node:crypto'
 import type {
-  JobState,
-  JobRecord,
-  ProjectSettings,
-  PlanningSettings,
-  ResourceGrant,
   BillingResources,
+  DraftInput,
+  JobRecord,
+  JobState,
+  PlanningSettings,
+  ProjectSettings,
+  ResourceGrant,
+  SqlStore,
 } from '../contracts.mjs'
-import type { SqlStore } from '../contracts.mjs'
-import { reviewSettings } from './reviewBatches.mjs'
-import { requestedAdapter, projectTargets, usesProjectTests } from './adapterCatalog.mjs'
-import { teamSettings } from './team.mjs'
+import { required } from '../required.mjs'
+import { projectTargets, requestedAdapter, usesProjectTests } from './adapterCatalog.mjs'
+import { reviewPlan, singlePlan } from './engine.mjs'
+import { requestedOps, retainedPaths } from './fileOps.mjs'
 import { planDigest } from './planner.mjs'
 import { names, projectPlan } from './project.mjs'
-import { createHash, randomUUID } from 'node:crypto'
-import { retainedPaths, requestedOps } from './fileOps.mjs'
+import { reviewSettings } from './reviewBatches.mjs'
 import { subtaskGrant } from './taskOperations.mjs'
-import { reviewPlan, singlePlan } from './engine.mjs'
+import { teamSettings } from './team.mjs'
 import { transition } from './workflow.mjs'
 
 const text = (s: unknown): s is string => typeof s === 'string' && s.trim().length > 0
@@ -66,6 +66,7 @@ function publicTask(task: JobRecord) {
 }
 
 import { catSeat } from '../store.mjs'
+
 function createTask(
   input: DraftInput,
   ctx: {
@@ -169,9 +170,16 @@ function createTask(
       input.automation ||
       Object.keys(p).some(
         (k) =>
-          !['textOnly', 'proposeFiles', 'generateTests', 'files', 'references', 'test', 'subtasks'].includes(
-            k
-          )
+          ![
+            'tiered',
+            'textOnly',
+            'proposeFiles',
+            'generateTests',
+            'files',
+            'references',
+            'test',
+            'subtasks',
+          ].includes(k)
       )
     )
       fail(400, 'TEXT_ONLY', '文本任务不能包含文件、测试或工程授权。')
@@ -591,4 +599,4 @@ function changeGrant(
   })
 }
 
-export { text, hash, fail, stage, publicTask, createTask, changeGrant }
+export { changeGrant, createTask, fail, hash, publicTask, stage, text }

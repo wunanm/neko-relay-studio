@@ -1,14 +1,15 @@
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
-import { app, BrowserWindow, session, ipcMain } from 'electron'
-import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, appendFileSync, readFileSync } from 'node:fs'
-import { mkdtemp } from 'node:fs/promises'
-import path from 'node:path'
-import os from 'node:os'
 import { X509Certificate } from 'node:crypto'
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtemp } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { type RememberedPhone, trustedPhones } from '../../backend/src/orchestration/trustedPhones.mjs'
 import { createRelayServer } from '../../backend/src/server.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mjs'
 import { phoneTls } from '../../desktop/phoneTls.mjs'
 
 const folder = mkdtempSync(path.join(os.tmpdir(), 'neko-pwa-'))
@@ -141,15 +142,64 @@ function desktopPanel(origin: string, desk: PhoneDesk) {
         'window.q=s=>document.querySelector(s);window.all=s=>Array.from(document.querySelectorAll(s));true'
       )
     },
+    async verifyDisconnect() {
+      for (const width of [320, 390, 470, 520, 640, 1280]) {
+        desktop.setContentSize(width, 840)
+        await wait(`innerWidth===${width}`)
+        const layout = await js(`(()=>{
+          const pill=q('.ph-disconnect')
+          const label=document.createRange()
+          label.selectNodeContents(pill.lastChild)
+          const button=pill.getBoundingClientRect()
+          const version=q('.mt-launch').getBoundingClientRect()
+          const bar=q('.desktop-titlebar')
+          const toolbar=bar.getBoundingClientRect()
+          return {gap:button.right-label.getBoundingClientRect().right,
+            inBounds:button.left>=q('.ph-trigger').getBoundingClientRect().right&&
+              button.right<=version.left &&
+              version.right<=toolbar.right-parseFloat(getComputedStyle(bar).paddingRight)+1,
+            height:button.height}
+        })()`)
+        assert.ok(
+          layout.gap >= 8 && layout.inBounds && layout.height <= 34,
+          `width ${width} ${JSON.stringify(layout)}`
+        )
+      }
+      log('PASS desktop titlebar fits at 320, 390, 470, 520, 640 and 1280px')
+    },
+    async pressEnter() {
+      contents.debugger.attach('1.3')
+      try {
+        for (const type of ['keyDown', 'keyUp']) {
+          await contents.debugger.sendCommand('Input.dispatchKeyEvent', {
+            type,
+            code: 'Enter',
+            key: 'Enter',
+            windowsVirtualKeyCode: 13,
+            text: type === 'keyDown' ? '\r' : '',
+          })
+        }
+      } finally {
+        contents.debugger.detach()
+      }
+    },
     async snapshot(name: string) {
       assert.equal(await js('q(".ph-link").scrollWidth<=q(".ph-link").clientWidth+1'), true)
       if (!process.env.NEKO_UI_LOG) return
-      contents.invalidate()
-      await pause(210)
-      writeFileSync(
-        path.join(path.dirname(process.env.NEKO_UI_LOG), `${name}.png`),
-        (await contents.capturePage()).toPNG()
+      // Publication previews never include pairing codes, even from a closed fixture.
+      const mask = await contents.insertCSS(
+        '.ph-link .ph-device b{font-size:0!important}.ph-link .ph-device b::after{content:"••• •••";font-size:23px}'
       )
+      try {
+        contents.invalidate()
+        await pause(210)
+        writeFileSync(
+          path.join(path.dirname(process.env.NEKO_UI_LOG), `${name}.png`),
+          (await contents.capturePage()).toPNG()
+        )
+      } finally {
+        await contents.removeInsertedCSS(mask)
+      }
     },
     destroy() {
       for (const op of ['phone', 'terminalPosition', 'members', 'maintenance', 'extensions'])
@@ -234,7 +284,14 @@ async function main() {
   const workspacePath = await mkdtemp(path.join(folder, 'workspace-'))
   let ca: string,
     calls = 0
+  let records: RememberedPhone[] = []
   const phone = {
+    trusted: trustedPhones({
+      read: () => records,
+      write: (items) => {
+        records = items
+      },
+    }),
     addresses: () => [{ name: '测试网卡', address: ip }],
     tls: async (address: string) => {
       const tls = await phoneTls(address)
@@ -471,6 +528,84 @@ async function main() {
     assert.equal(posts, 2)
     log('PASS pair again without reloading, read-only grant and second revocation')
     log('PASS revoked while offline, cleared task, no additional calls, 390x844')
+    const desktop = panel
+    const closePanel = async () => {
+      await desktop.click('.ph-link [aria-label=关闭面板]')
+      await desktop.wait('!q(".ph-link").open&&!q(".ph-scope")')
+    }
+    const startRemembered = async () => {
+      await desktop.open(channels.work)
+      await desktop.click('.ph-task input')
+      await desktop.click('.ph-link details summary')
+      await desktop.click('.ph-link input[name=stable]')
+      return desktop.start()
+    }
+    await desktop.stop()
+    await closePanel()
+    const remembered = await startRemembered()
+    await pair(remembered)
+    await desktop.pending()
+    await desktop.click('.ph-device [name=remember]')
+    assert.equal(await desktop.js('q("[name=rememberAccess]").disabled'), true)
+    await desktop.click('.ph-device [name=chat]')
+    await desktop.click('.ph-device [name=rememberAccess]')
+    await desktop.click('.ph-device [name=approve]')
+    assert.equal(await desktop.js('q("[name=rememberAccess]").checked'), false)
+    await desktop.click('.ph-device [name=rememberAccess]')
+    await desktop.snapshot('phone-permissions')
+    await desktop.grant(true, true)
+    await wait('!document.querySelector("#work").hidden')
+    assert.equal(
+      await js(`new Promise((resolve,reject)=>{
+      const db=indexedDB.open("neko-phone-v1",1)
+      db.onsuccess=()=>{
+        const read=db.result.transaction("device","readonly").objectStore("device").get("identity")
+        read.onsuccess=()=>{db.result.close();resolve(read.result.privateKey.extractable)}
+        read.onerror=()=>reject(read.error)
+      }
+      db.onerror=()=>reject(db.error)
+    })`),
+      false
+    )
+    await closePanel()
+    await desktop.wait('q(".desktop-titlebar .ph-disconnect:enabled")')
+    await desktop.verifyDisconnect()
+    await desktop.snapshot('phone-connected')
+    assert.equal(
+      await desktop.js('q(".ph-disconnect").focus();document.activeElement === q(".ph-disconnect")'),
+      true
+    )
+    await desktop.pressEnter()
+    await desktop.wait('!q(".ph-disconnect")')
+    const stopped = await desk({ action: 'status' })
+    assert.equal(stopped.url, undefined)
+    assert.equal(stopped.remembered, 1)
+    const reopened = await startRemembered()
+    assert.equal(reopened.url, remembered.url)
+    assert.ok(reopened.url)
+    await win.loadURL(reopened.url)
+    await wait(
+      '!document.querySelector("#work").hidden&&document.querySelector("#link").classList.contains("ok")'
+    )
+    await desktop.wait('q(".ph-device")?.innerText.includes("已重连")')
+    const resumed = (await desk({ action: 'status' })).devices?.[0]
+    assert.equal(resumed?.resumed, true)
+    assert.deepEqual(resumed?.rights, {
+      chat: true,
+      approve: true,
+      planOnly: true,
+      write: false,
+      amend: false,
+      member: null,
+    })
+    assert.equal(calls, 1)
+    assert.equal(posts, 2)
+    await desktop.click('.ph-device button:enabled')
+    assert.equal((await desk({ action: 'status' })).remembered, 0)
+    await desktop.stop()
+    log(
+      'PASS non-exportable WebCrypto device, explicit scoped grant, disconnect, reconnect, restricted rights, revoke'
+    )
   } finally {
     win?.destroy()
     panel?.destroy()

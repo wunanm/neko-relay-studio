@@ -1,24 +1,29 @@
-import type { Services } from './services.mjs'
-import { required as requireField } from '../../required.mjs'
-import type { StepSpec, JobRecord, RuntimeMember } from '../../contracts.mjs'
-import type { SqlStore } from '../../contracts.mjs'
+import { randomUUID } from 'node:crypto'
+import type { JobRecord, JobState, RuntimeMember, SqlStore, StepSpec } from '../../contracts.mjs'
 import { errorInfo } from '../../errorInfo.mjs'
-import { visualId } from '../visualComparison.mjs'
-import { usesTools, toolPermissions } from '../engineering.mjs'
-import { integrationMeter } from '../integration.mjs'
-import { nativeKey, nativePrompt } from '../native.mjs'
+import { required as requireField } from '../../required.mjs'
+import { budgetIssue } from '../dailyBudget.mjs'
+import { toolPermissions, usesTools } from '../engineering.mjs'
 import { fishExchange } from '../fishTools.mjs'
+import { integrationMeter } from '../integration.mjs'
+import { quote, toolQuote, validRates } from '../ledger.mjs'
+import { lessonPrompt } from '../lessons.mjs'
+import { nativeKey, nativePrompt } from '../native.mjs'
+import { isPlanning, planDigest } from '../planner.mjs'
+import { candidateIds } from '../planValidator.mjs'
+import { reviewText } from '../project.mjs'
 import { countedCalls } from '../recovery.mjs'
-import { planDigest, isPlanning } from '../planner.mjs'
+import { reviewerLimit } from '../review.mjs'
 import { assignedTo } from '../scheduler.mjs'
 import { committedMicros } from '../settlement.mjs'
-import { quote, toolQuote, validRates } from '../ledger.mjs'
-import { randomUUID } from 'node:crypto'
-import { candidateIds } from '../planValidator.mjs'
+import { visualId } from '../visualComparison.mjs'
 import { transition } from '../workflow.mjs'
-import { budgetIssue } from '../dailyBudget.mjs'
-import { lessonPrompt } from '../lessons.mjs'
 import { previousFeedback, promptFor } from './promptBuilder.mjs'
+import type { Services } from './services.mjs'
+
+function isTriage(state: JobState) {
+  return isPlanning(state) && state.decisionTier === 'L1'
+}
 
 export function createReservation({
   participants,
@@ -132,6 +137,15 @@ export function createReservation({
     const access = selectExecutionMember(selectedId)
     if (!access.agent) return access
     const { agentId, agent } = access
+    function exceedsReviewLimit() {
+      return (
+        reviewing &&
+        reviewText(state).length > reviewerLimit(agent.contextWindow ?? agent.capabilities?.contextWindow)
+      )
+    }
+    if (exceedsReviewLimit()) {
+      return { ...state, status: 'blocked', blockedReason: 'REVIEW_CONTEXT_LIMIT' }
+    }
     const charged = state.invocations.filter((c) => c.providerCallState !== 'definitely_not_executed')
     const meter = integrationMeter(state, node)
     function checkMeterLimit() {
@@ -292,7 +306,9 @@ export function createReservation({
     const limits = checkGrantLimits()
     if ('status' in limits) return limits
     const { grants } = limits
+    const triage = isTriage(state)
     const runtime = Math.min(
+      triage ? 8000 : Infinity,
       maxWallMs - elapsed,
       ...grants.flatMap((g) => [g.limits.maxWallMs, Date.parse(g.expiresAt) - Date.parse(now)])
     )
@@ -310,6 +326,7 @@ export function createReservation({
         network: false,
         credentials: [],
         maxRuntimeMs: runtime,
+        ...(triage && { maxOutputTokens: 512 }),
         ...(!auxiliary && usesTools(state, node) && toolPermissions(state, node)),
       }
       function resolveExecNativeReadScopes() {
@@ -353,15 +370,16 @@ export function createReservation({
           modelVersion: agent.modelVersion ?? null,
           displayName: agent.displayName,
           ...(agent.profile != null && { profile: agent.profile }),
-          effort:
-            agent.reasoningEffort ??
-            (agentId === 'codex'
-              ? planning || reviewing || comparing
-                ? 'medium'
-                : 'low'
-              : agent.providerId === 'antigravity'
-                ? requireField(agent.modelId, 'modelId').split('-').at(-1)
-                : undefined),
+          effort: triage
+            ? 'low'
+            : (agent.reasoningEffort ??
+              (agentId === 'codex'
+                ? planning || reviewing || comparing
+                  ? 'medium'
+                  : 'low'
+                : agent.providerId === 'antigravity'
+                  ? requireField(agent.modelId, 'modelId').split('-').at(-1)
+                  : undefined)),
           effectivePermissions: {
             ...permissions,
             permissionsHash: hash(permissions),
@@ -380,6 +398,8 @@ export function createReservation({
         currentAttemptId: attemptId,
         updatedAt: now,
         repairRound,
+        repairStage: state.nodeStates[node.id].repairStage ?? (state.decisionTier ? 'none' : undefined),
+        inPlaceRepairs: state.nodeStates[node.id].inPlaceRepairs,
         retryReason,
       }
       running.attempts.push({

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { detail, option, type Seat, type Room, type Person } from './api'
+import { detail, option, type Person, type Room, type Seat } from './api'
 import { Sheet } from './Members'
 export type Grant = {
   extended?: boolean
@@ -57,6 +57,10 @@ export function RelayGrantSheet({
   const [extended, extend] = useState(auto?.extended ?? true)
   const [reviewer, review] = useState(auto?.reviewer ?? ''),
     [maxChars, bound] = useState(String(auto?.maxChars ?? ''))
+  const reviewerKey = eligible.find((seat) => seat.id === reviewer)?.key
+  const context =
+    person(reviewer)?.options.find((option) => option.key === reviewerKey)?.contextWindow ?? 32768
+  const reviewLimit = Math.min(extended ? 32000 : 1200, Math.floor(context * 0.4))
   function populate(settings?: Grant) {
     include(settings?.members.map((member) => member.id) ?? (target ? [target] : []))
     cap(settings?.limit ?? 5)
@@ -238,8 +242,8 @@ export function RelayGrantSheet({
                 </select>
               </label>
               <small className="n-reserve">
-                产出最多 {limit - 1 - 2 * reworks} 次，独立核对 {reworks + 1} 次。完整候选超过{' '}
-                {extended ? 12000 : 1200} 字转人工。
+                产出最多 {limit - 1 - 2 * reworks} 次，独立核对 {reworks + 1} 次。完整候选超过 {reviewLimit}{' '}
+                字转人工。
               </small>
               <label className="n-row n-brief">
                 <input
@@ -247,7 +251,7 @@ export function RelayGrantSheet({
                   checked={extended}
                   onChange={(event) => extend(event.target.checked)}
                 />
-                允许核对长稿 · 最多 12000 字，用量可能增加
+                允许核对长稿 · 按核对人上下文的 40% 计算，最多 32,000 字
               </label>
               <label className="n-row n-brief">
                 <input type="checkbox" checked={compact} onChange={(event) => brief(event.target.checked)} />

@@ -1,13 +1,13 @@
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
-import { app, BrowserWindow } from 'electron'
-import { build } from 'esbuild'
 import assert from 'node:assert/strict'
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { fileURLToPath } from 'node:url'
-import { appendFileSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { app, BrowserWindow } from 'electron'
+import { build } from 'esbuild'
+import { tcpPort } from '../../backend/src/tcpPort.mjs'
 
 const base = fileURLToPath(new URL('../', import.meta.url))
 const folder = mkdtempSync(path.join(tmpdir(), 'neko-form-'))
@@ -157,7 +157,7 @@ async function exercise() {
         notes: [{ id: 'note', text: '金额使用分', at: '2026-01-01', source: '手动' }],
         version: 1,
       })
-    if (url.endsWith('/memory/search')) return json({ status: 'ready', matches: [] })
+    if (url.endsWith('/memory/search')) return json({ status: 'ready', indexed: 1, matches: [] })
     if (url.endsWith('/context')) return json({ files: [], snippets: [], results: [], total: 0 })
     if (url.endsWith('/tasks') && req.method === 'POST') {
       let s = ''
@@ -435,6 +435,7 @@ async function exercise() {
         assert.equal(d.mode, 'smart')
         assert.equal(d.team.size, 2)
         assert.deepEqual(d.planning, {
+          tiered: true,
           textOnly: true,
           files: [],
           references: [],
@@ -491,6 +492,20 @@ async function exercise() {
         /原生工作区.*1 项删除或重命名.*手动运行 Node 测试.*写回前审查 Diff.*1 条项目记忆.*最多 \d+ 次.*30 分钟/
       )
       assert.equal(await js(`${selector(submit)}.textContent`), '开始执行')
+      if (process.env.NEKO_UI_LOG) {
+        await key('.ns-memory summary')
+        await key(custom)
+        const zoom = wc.getZoomFactor()
+        if (width > 1000) wc.setZoomFactor(0.88)
+        await js('document.querySelector(".ns-delivery").scrollIntoView({block:"center"})')
+        await pause(260)
+        writeFileSync(
+          path.join(path.dirname(process.env.NEKO_UI_LOG), `consent-${width}.png`),
+          (await wc.capturePage()).toPNG()
+        )
+        wc.setZoomFactor(zoom)
+        await key(custom)
+      }
       await click('#ns-custom-body > .core-option input')
       assert.equal(await js(`${selector(submit)}.textContent`), '生成计划')
       await click('#ns-custom-body > .core-option input')

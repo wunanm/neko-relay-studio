@@ -105,7 +105,12 @@ export function transition(
       requestedAt: context.now as string | undefined,
       planVersion: (state.planVersion ?? 0) + 1,
       planHash: context.planHash,
-      nodeStates: Object.fromEntries(plan.nodes.map((n: { id: string }) => [n.id, { status: 'pending' }])),
+      nodeStates: Object.fromEntries(
+        plan.nodes.map((n: { id: string }) => [
+          n.id,
+          { status: 'pending', ...(state.decisionTier && { repairStage: 'none' }) },
+        ])
+      ),
       acceptance: plan.acceptanceCriteria.map((ac: { id: string }) => ({
         id: ac.id,
         status: 'pending',
@@ -205,6 +210,8 @@ export function transition(
       if (
         state.launch?.startedAt &&
         !state.project &&
+        // verifyDelivery checks the independent verdict against this exact result and its authors.
+        (state.verificationTier !== 'V2' || state.workflow === 'independent_review') &&
         state.planVersion === 1 &&
         !state.replans?.length &&
         state.approvals.some(

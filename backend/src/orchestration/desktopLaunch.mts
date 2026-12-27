@@ -111,6 +111,12 @@ export function bindLaunch(
   }
 }
 
+function needsReview(state: JobState) {
+  return (
+    state.verificationTier === 'V2' && state.workflow !== 'independent_review' && state.plan.nodes.length > 1
+  )
+}
+
 export function checkLaunchBudget(state: JobState) {
   const nodes = state.plan.nodes.length
   const minimum = state.plan.strategy === 'review_loop' ? Math.max(nodes, 4) : nodes
@@ -169,6 +175,7 @@ export function firstPlanApproval({
       if (
         state.grants.length ||
         state.approvals.length ||
+        needsReview(state) ||
         state.project?.reviewedExtras ||
         state.policy.automation?.autoDeliver ||
         state.policy.approval.merge !== 'required' ||

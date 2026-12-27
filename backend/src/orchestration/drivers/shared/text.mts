@@ -73,6 +73,7 @@ export function textAgent({
       signal,
       reasoningEffort = undefined,
       quote,
+      maxOutputTokens,
       onRequestId = undefined,
       onFinalReceipt = undefined,
     }: AgentRun): Promise<TextOutcome> {
@@ -86,7 +87,10 @@ export function textAgent({
           ...(supportsEffort && reasoningEffort && { reasoningEffort }),
           ...(vision && images?.length && { images }),
           signal,
-          maxOutputTokens: quote?.outputLimit,
+          maxOutputTokens:
+            maxOutputTokens === undefined
+              ? quote?.outputLimit
+              : Math.min(maxOutputTokens, quote?.outputLimit ?? Infinity),
           onRequestId,
           onFinalReceipt,
         })

@@ -5,10 +5,13 @@ export type PhoneRights = {
   write: boolean
   amend: boolean
   member: string | null
+  planOnly?: boolean
 }
 export type PhoneDevice = {
   canRemember?: boolean
   remembered?: boolean
+  subnetPrefix?: string
+  resumed?: boolean
   id: string
   check?: string
   until: number
@@ -18,6 +21,7 @@ export type PhoneDevice = {
 export type PhoneChannel = { id: string; title: string; kind: 'group' | 'direct'; pin?: number }
 export type PhoneStatus = {
   persistent?: boolean
+  trustError?: boolean
   remembered?: number
   caFingerprint?: string
   cooldown: number
@@ -37,7 +41,13 @@ export type PhoneStatus = {
 export type PhoneRequest =
   | { action: 'status' | 'renew' | 'stop' | 'exportCertificate' | 'forgetPhones' }
   | { action: 'revoke'; id: string }
-  | ({ action: 'allow'; remember?: boolean; id: string; check: string } & PhoneRights)
+  | ({
+      action: 'allow'
+      remember?: boolean
+      rememberAccess?: boolean
+      id: string
+      check: string
+    } & PhoneRights)
   | ({ action: 'start'; remember?: boolean; address: string; hours: number } & (
       | { task: string; channels?: string[] }
       | { channels: string[]; task?: string }

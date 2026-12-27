@@ -1,8 +1,15 @@
+import type { RoomFrame, Snapshot } from '../../../frontend/src/phone/types.ts'
+import type { AgentRun, FixtureRequest, JobRecord } from '../contracts.mjs'
 import { required } from '../required.mjs'
-import type { FixtureRequest, JobRecord, AgentRun } from '../contracts.mjs'
 import { tcpPort } from '../tcpPort.mjs'
-import type { Snapshot, RoomFrame } from '../../../frontend/src/phone/types.ts'
-type MobileReply = Partial<Snapshot> & { check?: string; proof?: string; cookie?: string; id?: string }
+
+type MobileReply = Partial<Snapshot> & {
+  challenge?: string
+  check?: string
+  proof?: string
+  cookie?: string
+  id?: string
+}
 type PhoneFrame = { event: string; id: string; data: RoomFrame }
 type Connection = {
   frames: PhoneFrame[]
@@ -10,28 +17,43 @@ type Connection = {
   closed: Promise<boolean>
   next: (filter?: (frame: PhoneFrame) => boolean | undefined) => Promise<PhoneFrame>
 }
-import { eventParser } from '../../../frontend/src/phone/phoneStream.ts'
-import { test } from 'node:test'
+
 import assert from 'node:assert/strict'
+import { randomUUID, webcrypto } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import https from 'node:https'
-import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
-import path from 'node:path'
 import os from 'node:os'
-import { createRelayServer } from '../server.mjs'
+import path from 'node:path'
+import { test } from 'node:test'
 import { phoneTls } from '../../../desktop/phoneTls.mjs'
+import { eventParser } from '../../../frontend/src/phone/phoneStream.ts'
+import { createRelayServer } from '../server.mjs'
 import { tasks, waitFor } from './fixture.mjs'
+import { type RememberedPhone, trustedPhones } from './trustedPhones.mjs'
 
 const address = '127.0.0.1'
-async function setup(t: import('node:test').TestContext, withChat = false) {
+async function setup(t: import('node:test').TestContext, withChat = false, stable = false) {
   const calls: unknown[] = [],
     prompts: string[] = []
   const workspacePath = await mkdtemp(path.join(os.tmpdir(), 'neko-phone-'))
   let now = Date.now(),
     ca: string | Buffer
+  let available = true,
+    failWrite = false
+  let records: RememberedPhone[] = []
   const phone = {
+    ...(stable && {
+      trusted: trustedPhones({
+        read: () => records,
+        write: (next) => {
+          if (failWrite) throw Error('Simulated storage failure')
+          records = next
+        },
+        now: () => now,
+      }),
+    }),
     now: () => now,
-    addresses: () => [{ address, name: 'test' }],
+    addresses: () => (available ? [{ address, name: 'test' }] : []),
     tls: async (ip: string) => {
       const pair = await phoneTls(ip)
       ca = pair.cert
@@ -93,7 +115,8 @@ async function setup(t: import('node:test').TestContext, withChat = false) {
     action: 'start',
     address,
     hours: 1,
-    task: withChat ? undefined : task.id,
+    remember: stable,
+    task: withChat && !stable ? undefined : task.id,
     channels: chat ? [chat.group.id, chat.direct.id] : [],
   })
   const post = (url: string, data = {}, status = 200, auth = {}) =>
@@ -179,11 +202,195 @@ async function setup(t: import('node:test').TestContext, withChat = false) {
     file,
     workspacePath,
     request,
+    setNetwork(active: boolean) {
+      available = active
+    },
+    storageFailure(active: boolean) {
+      failWrite = active
+    },
     advance: (n: number) => {
       now += n
     },
   }
 }
+
+test('remembered TLS session restores only opted-in chat and plan approval and revocation invalidates proof', async (t) => {
+  const { link, desk, task, post, request, file, storageFailure } = await setup(t, true, true)
+  const host = required(desk, 'desk')
+  const kp = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ])
+  const key = Buffer.from(await webcrypto.subtle.exportKey('spki', kp.publicKey)).toString('base64')
+  const first = await post('/pair', { code: link.code, key })
+  const id = required((await host({ action: 'status' })).devices, 'devices')[0].id
+  const allow = {
+    action: 'allow' as const,
+    id,
+    check: required(first.check, 'PIN'),
+    chat: true,
+    approve: true,
+    write: true,
+    member: 'one',
+    amend: true,
+    rememberAccess: true,
+  }
+  await assert.rejects(host(allow), /记住手机/)
+  await host({ ...allow, remember: true })
+  async function reconnect(status = 200) {
+    const challenge = required((await post('/challenge')).challenge, 'nonce')
+    const signature = Buffer.from(
+      await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, Buffer.from(challenge))
+    ).toString('base64')
+    return post(
+      '/pair',
+      { challenge, signature, key, write: true, amend: true, member: 'one', subnetPrefix: '10.0.1.0/24' },
+      status
+    )
+  }
+  const auth = (reply: MobileReply) => ({
+    Cookie: required(reply.cookie, 'cookie').split(';')[0],
+    'X-Neko-Device': reply.proof,
+  })
+  const session = auth(await reconnect())
+  await post('/sync', {}, 401, auth(first))
+  await assert.rejects(host({ action: 'revoke', id }), /未撤销授权.*忘记已配对手机/)
+  assert.equal((await host({ action: 'status' })).remembered, 1)
+  const view = await post('/sync', {}, 200, session)
+  assert.deepEqual(view.rights, {
+    chat: true,
+    approve: true,
+    planOnly: true,
+    write: false,
+    amend: false,
+    member: null,
+  })
+  const device = required((await host({ action: 'status' })).devices, 'devices')[0]
+  assert.equal(device.resumed, true)
+  assert.equal(device.subnetPrefix, '127.0.0.1/32')
+  const command = (record: JobRecord, gate: 'plan' | 'merge') => ({
+    nonce: randomUUID(),
+    id: record.id,
+    gate,
+    version: record.orchestration.planVersion,
+    digest: gate === 'plan' ? record.orchestration.planHash : record.orchestration.subjectHash,
+    updatedAt: record.updatedAt,
+    decision: 'approve',
+  })
+  await post('/request', { nonce: randomUUID(), command: 'new' }, 403, session)
+  await post('/amend', { nonce: randomUUID(), id: task.id, note: 'more' }, 403, session)
+  await post('/approve', command(task, 'plan'), 200, session)
+  const result = await waitFor(request, `${tasks}/${task.id}`, 'awaiting_merge_approval')
+  const candidate = await post('/sync', {}, 200, session)
+  assert.match(candidate.task?.gate?.reason ?? '', /重连仅恢复计划审批/)
+  await post('/approve', command(result, 'merge'), 403, session)
+  await post('/approve', { ...command(result, 'merge'), decision: 'reject' }, 403, session)
+  assert.equal(await readFile(file, 'utf8'), 'export default 1;')
+  storageFailure(true)
+  await assert.rejects(host({ action: 'revoke', id: device.id }), /暂停自动重连.*重启后旧授权.*清除授权记录/)
+  await post('/sync', {}, 401, session)
+  storageFailure(false)
+  assert.equal((await host({ action: 'status' })).trustError, true)
+  await reconnect(403)
+  assert.equal((await host({ action: 'forgetPhones' })).remembered, 0)
+  await reconnect(403)
+})
+
+test('temporary PIN pairing replaces prior approvals and cannot restore them after revoke or leave', async (t) => {
+  const { link, desk, post, task, advance, setNetwork } = await setup(t, false, true)
+  const host = required(desk, 'desk')
+  const keyPair = async () => {
+    const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+      'sign',
+      'verify',
+    ])
+    const key = Buffer.from(await webcrypto.subtle.exportKey('spki', pair.publicKey)).toString('base64')
+    return {
+      key,
+      proof: async () => {
+        const challenge = required((await post('/challenge')).challenge, 'challenge')
+        const signature = Buffer.from(
+          await webcrypto.subtle.sign(
+            { name: 'ECDSA', hash: 'SHA-256' },
+            pair.privateKey,
+            Buffer.from(challenge)
+          )
+        ).toString('base64')
+        return { key, challenge, signature }
+      },
+    }
+  }
+  const original = await keyPair(),
+    other = await keyPair()
+  async function restart() {
+    await host({ action: 'stop' })
+    const started = await host({ action: 'start', address, hours: 1, remember: true, task: task.id })
+    assert.equal(started.url, link.url)
+    return started.code
+  }
+  async function pin(code: typeof link.code, key: string, remember = false) {
+    const pair = await post('/pair', { code, key, identity: 'not-a-trusted-id' })
+    const check = required(pair.check, 'check')
+    const { id } = required(
+      (await host({ action: 'status' })).devices?.find((d) => d.check === check),
+      'pending device'
+    )
+    const status = await host({
+      action: 'allow',
+      id,
+      check,
+      remember,
+      rememberAccess: remember,
+      approve: remember,
+      chat: false,
+      write: remember,
+      member: null,
+      amend: false,
+    })
+    const auth = { Cookie: required(pair.cookie, 'cookie').split(';')[0], 'X-Neko-Device': pair.proof }
+    return { id, auth, status }
+  }
+  for (const exit of ['revoke', 'leave']) {
+    assert.equal((await pin(await restart(), original.key, true)).status.remembered, 1)
+    const second = await pin(await restart(), other.key)
+    assert.equal(second.status.remembered, 1)
+    const restored = await post('/pair', await original.proof())
+    const active = await post('/sync', {}, 200, {
+      Cookie: required(restored.cookie, 'cookie').split(';')[0],
+      'X-Neko-Device': restored.proof,
+    })
+    assert.equal(active.rights?.approve, true)
+    const code = await restart()
+    const stale = await original.proof()
+    const temporary = await pin(code, original.key)
+    assert.equal(temporary.status.remembered, 0)
+    assert.equal((await post('/sync', {}, 200, temporary.auth)).rights?.approve, false)
+    if (exit === 'revoke') await host({ action: 'revoke', id: temporary.id })
+    else await post('/leave', {}, 200, temporary.auth)
+    await post('/sync', {}, 401, temporary.auth)
+    await post('/pair', stale, 403)
+    await post('/pair', await original.proof(), 403)
+  }
+  await pin(await restart(), original.key, true)
+  advance(7 * 86400000 - 5000)
+  await restart()
+  const resume = async () => {
+    const { cookie, proof } = await post('/pair', await original.proof())
+    return { Cookie: required(cookie, 'cookie').split(';')[0], 'X-Neko-Device': proof }
+  }
+  const online = await resume()
+  assert.equal((await post('/sync', {}, 200, online)).rights?.approve, true)
+  const staleId = required((await host({ action: 'status' })).devices, 'devices')[0].id
+  setNetwork(false)
+  await post('/sync', {}, 401, online)
+  await assert.rejects(host({ action: 'revoke', id: staleId }), /未撤销授权/)
+  setNetwork(true)
+  const expiring = await resume()
+  assert.equal((await post('/sync', {}, 200, expiring)).rights?.approve, true)
+  advance(5000)
+  await post('/sync', {}, 401, expiring)
+  assert.equal((await post('/sync', {}, 200, await resume())).rights?.approve, false)
+})
 
 test('默认关闭，单次配对、来源、只读、过期及撤销隔离', async (t) => {
   const { link, desk, post, task, pair, advance } = await setup(t)

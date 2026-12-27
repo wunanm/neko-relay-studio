@@ -63,7 +63,7 @@ export function createVerificationFlow({
   | 'runSlot'
   | 'progress'
 >) {
-  function failedPrecheck(state: JobState, now: string) {
+  function failedPrecheck(state: JobState, now: string, task: JobRecord) {
     const ctx = documentContext(state, hash)
     const attemptId = reviewTargets(state)[0]
     const nodeId = state.attempts.find((a) => a.id === attemptId)?.nodeId
@@ -86,11 +86,25 @@ export function createVerificationFlow({
     state.evidence.push(report)
     const running = { ...state, status: 'running' }
     if (!report.failure) return transition(running, { type: 'requestRevision', reason: 'TEST_INCOMPLETE' })
-    return repair(running, 'node_test', testOwners(state, report.failure.paths), report.failure.summary, now)
+    return repair(
+      running,
+      'node_test',
+      testOwners(state, report.failure.paths),
+      report.failure.summary,
+      now,
+      () => participants(task)
+    )
   }
 
   const verify = (task: JobRecord, now: string) =>
-    verifyDelivery(task, now, { hash, checks, documentContext, reviewTargets })
+    verifyDelivery(task, now, {
+      hash,
+      checks,
+      documentContext,
+      reviewTargets,
+      repair: (state, reason, ids, feedback, at) =>
+        repair(state, reason, ids, feedback, at, () => participants(task)),
+    })
 
   async function execute(
     id: string,
@@ -141,7 +155,7 @@ export function createVerificationFlow({
       ) {
         await deliver(checked)
       }
-      if (state.status !== 'running') return
+      if (state.status !== 'running' && !isPlanning(state)) return
       return true
     }
     async function runProjectChecks() {
@@ -202,7 +216,7 @@ export function createVerificationFlow({
               { type: 'requestRevision', reason: 'TEST_INCOMPLETE' }
             )
           }
-          return failedPrecheck(active, now)
+          return failedPrecheck(active, now, current)
         }
         prepareComparison(active)
         if (visualNode(active)) return { ...active, status: 'running' }
@@ -306,7 +320,8 @@ export function createVerificationFlow({
         }
         return progress(current, now)
       })
-      if (!next || !['running', 'verifying', 'testing'].includes(next.orchestration.status)) return
+      if (!next || !['running', 'verifying', 'testing', 'planning'].includes(next.orchestration.status))
+        return
       state = next.orchestration
       return true
     }
@@ -322,10 +337,25 @@ export function createVerificationFlow({
       state = next.orchestration
       return true
     }
+    async function replanAfterFailure() {
+      const current = read(id).orchestration
+      if (
+        isPlanning(current) &&
+        current.recoveryPlan &&
+        !lifecycle.closed &&
+        !controller.signal.aborted &&
+        !waitOffline(id, current)
+      )
+        await plan(id, controller, current)
+    }
+    async function finishChecks() {
+      if (state.status === 'testing' && !(await runProjectChecks())) return false
+      if (state.status === 'verifying' && !(await verifyAndDeliver())) return false
+      return true
+    }
     while (!lifecycle.closed && !controller.signal.aborted) {
-      if (state.status === 'testing' && !(await runProjectChecks())) return
-
-      if (state.status === 'verifying' && !(await verifyAndDeliver())) return
+      if (!(await finishChecks())) return
+      if (isPlanning(state)) return replanAfterFailure()
 
       // A revised local test does not need a provider or a new invocation.
       if (state.status === 'queued' && state.replans?.at(-1)?.rerun?.length === 0) {
@@ -337,7 +367,8 @@ export function createVerificationFlow({
       if (!(await validateRevision())) return
 
       checked = false
-      if (!(await runReadyWave())) return
+      if (!(await runReadyWave())) return replanAfterFailure()
+      if (isPlanning(state)) return replanAfterFailure()
     }
   }
 

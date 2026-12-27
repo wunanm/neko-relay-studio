@@ -8,8 +8,8 @@ export type CompletionInvoker = (
 
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { CompletionTrace } from './completionTrace.mjs'
 import { errorInfo } from '../../../errorInfo.mjs'
+import type { CompletionTrace } from './completionTrace.mjs'
 
 function tokenUsage(usage: {
   prompt_tokens: number
@@ -214,7 +214,9 @@ export async function completion(
             }
           : label === '兼容 API'
             ? { max_tokens: maxOutputTokens, ...(reasoningEffort && { reasoning_effort: reasoningEffort }) }
-            : {}),
+            : maxOutputTokens === undefined
+              ? {}
+              : { max_tokens: maxOutputTokens }),
         ...(onDelta ? { stream: true, stream_options: { include_usage: true } } : {}),
         ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
         messages: messages ?? [{ role: 'user', content: images.length ? content : handoffPrompt }],

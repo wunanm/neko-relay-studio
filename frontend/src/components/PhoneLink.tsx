@@ -1,9 +1,9 @@
-import { ensureValue } from '../viewValues'
-import { createContext, useCallback, useContext, useEffect, lazy, Suspense, useRef, useState } from 'react'
+import { Smartphone, Wifi, X } from 'lucide-react'
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Smartphone, X, Wifi } from 'lucide-react'
-import type { PhoneDevice, PhoneRequest, PhoneRights, PhoneScope, PhoneStatus } from '../types/phone'
 import { nameOf } from '../services/core'
+import type { PhoneDevice, PhoneRequest, PhoneRights, PhoneScope, PhoneStatus } from '../types/phone'
+import { ensureValue } from '../viewValues'
 import { PhoneSetup, SharedScope } from './PhoneSetup'
 import './PhoneLink.css'
 
@@ -18,7 +18,7 @@ function describeRights(data: PhoneStatus, rights: PhoneRights) {
     !rights.chat && !rights.approve && !rights.amend && !rights.member && '仅查看',
     !!data.channels?.length && (rights.chat ? '留言与咨询' : '会话消息'),
     data.task && '进度与 Diff',
-    rights.approve && '审批',
+    rights.approve && (rights.planOnly ? '仅审批计划' : '审批'),
     rights.write && '确认写入',
     rights.amend && '补充要求',
     rights.member && `新需求给 ${nameOf(rights.member)}`,
@@ -30,6 +30,7 @@ function describeRights(data: PhoneStatus, rights: PhoneRights) {
 function Access({ device }: { device: PhoneDevice }) {
   const { data, busy, send } = ensureValue(useContext(context), 'context')
   const [remember, setRemember] = useState(false)
+  const [rememberAccess, setRememberAccess] = useState(false)
   const [chat, setChat] = useState(false)
   const [approve, setApprove] = useState(false)
   const [write, setWrite] = useState(false)
@@ -42,7 +43,10 @@ function Access({ device }: { device: PhoneDevice }) {
       <div className="ph-row ph-device">
         <Smartphone size={20} />
         <div>
-          <strong>{device.ip}</strong>
+          <strong>
+            {device.ip}
+            {device.resumed ? ' · 已重连' : device.remembered ? ' · 已记住' : ''}
+          </strong>
           <small>{describeRights(data, rights)}</small>
         </div>
         <button type="button" disabled={busy} onClick={revoke}>
@@ -57,6 +61,7 @@ function Access({ device }: { device: PhoneDevice }) {
     send({
       action: 'allow',
       ...(remember && { remember }),
+      ...(remember && rememberAccess && device.subnetPrefix && (chat || approve) && { rememberAccess: true }),
       id,
       check,
       chat: hasChat && chat,
@@ -78,8 +83,16 @@ function Access({ device }: { device: PhoneDevice }) {
       <p>默认仅查看。咨询工友或批准执行可能消耗额度。</p>
       {device.canRemember && (
         <label>
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          记住这台手机 30 天，下次仅恢复查看权限
+          <input
+            type="checkbox"
+            name="remember"
+            checked={remember}
+            onChange={(e) => {
+              setRemember(e.target.checked)
+              setRememberAccess(false)
+            }}
+          />
+          记住这台手机 30 天，默认仅恢复查看权限
         </label>
       )}
       {hasChat && (
@@ -88,7 +101,10 @@ function Access({ device }: { device: PhoneDevice }) {
             type="checkbox"
             name="chat"
             checked={chat}
-            onChange={(event) => setChat(event.target.checked)}
+            onChange={(event) => {
+              setChat(event.target.checked)
+              setRememberAccess(false)
+            }}
           />
           允许在所选会话留言、咨询工友和答复待决定事项
         </label>
@@ -102,6 +118,7 @@ function Access({ device }: { device: PhoneDevice }) {
               checked={approve}
               onChange={(event) => {
                 setApprove(event.target.checked)
+                setRememberAccess(false)
                 setWrite(false)
               }}
             />
@@ -146,6 +163,32 @@ function Access({ device }: { device: PhoneDevice }) {
             <small>同项目单人文字任务，每次配对最多 8 条，每条确认后调用 1 次，会使用成员额度。</small>
           )}
         </>
+      )}
+      {remember && (
+        <div className="ph-remember">
+          {device.subnetPrefix ? (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  name="rememberAccess"
+                  disabled={!chat && !approve}
+                  checked={rememberAccess}
+                  onChange={(event) => setRememberAccess(event.target.checked)}
+                />
+                记住此设备的操作权限（7 天，仅限当前局域网段，桌面可随时吊销）
+              </label>
+              <small>
+                {chat || approve
+                  ? `${device.subnetPrefix} · 可恢复${[chat && '会话发言与咨询', approve && '计划审批'].filter(Boolean).join('、')}。`
+                  : '请先勾选会话发言或计划审批。'}
+                交付审批、写入文件、补充要求和新建任务只限本次配对。
+              </small>
+            </>
+          ) : (
+            <small>无法确认同一局域网段，重连仅可查看。</small>
+          )}
+        </div>
       )}
       <div className="ph-row">
         <button type="button" disabled={busy} onClick={revoke}>
@@ -252,12 +295,15 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
   }, [open, busy, send, api, data.url])
   if (!api) return null
   const pending = data.devices?.some((device) => device.check)
+  const online = data.devices?.some((device) => device.rights)
+  const statusLabel = pending ? '确认配对' : data.url ? `共享中 · ${data.devices?.length ?? 0}` : '手机协作'
   return (
     <>
       <button
         type="button"
         className={`ph-trigger${data.url ? ' on' : ''}`}
         title="手机协作 · 选择会话或任务，在局域网内配对"
+        aria-label={statusLabel}
         aria-haspopup="dialog"
         disabled={busy}
         onClick={() => {
@@ -269,8 +315,20 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
         }}
       >
         <Smartphone size={14} />
-        {pending ? '确认配对' : data.url ? `共享中 · ${data.devices?.length ?? 0}` : '手机协作'}
+        <span>{statusLabel}</span>
       </button>
+      {online && (
+        <button
+          type="button"
+          className="ph-disconnect"
+          aria-label="手机已连接 · 一键断连"
+          title="断开全部手机并关闭本次共享。保留已记住的授权。"
+          disabled={busy}
+          onClick={() => send({ action: 'stop' })}
+        >
+          <span>手机已连接 · </span>一键断连
+        </button>
+      )}
       {createPortal(
         <dialog
           className="ph-link"
@@ -298,6 +356,16 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
+          {data.trustError && (
+            <>
+              <p role="alert">
+                无法确认手机授权已保存或撤销，自动重连已暂停。请先清除所有手机授权再重新配对。
+              </p>
+              <button type="button" disabled={busy} onClick={() => send({ action: 'forgetPhones' })}>
+                清除授权记录
+              </button>
+            </>
+          )}
           {!!data.remembered && (
             <button type="button" disabled={busy} onClick={() => send({ action: 'forgetPhones' })}>
               忘记已配对手机（{data.remembered}）

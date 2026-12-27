@@ -52,6 +52,75 @@
   background: #16332d;
   border-color: #306454;
 }
+.ph-disconnect {
+  -webkit-app-region: no-drag;
+  flex: none;
+  margin-left: 8px;
+  border: 1px solid #4d9b7a;
+  border-radius: 999px;
+  background: #12362b;
+  color: #c4ffdc;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 4px 15px 4px 12px;
+  font-size: 12px;
+}
+.ph-disconnect::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: #72e9ad;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ph-disconnect::before {
+    animation: ph-pulse 2s ease-out infinite;
+  }
+}
+@keyframes ph-pulse {
+  from {
+    box-shadow: 0 0 0 0 #72e9ad88;
+  }
+  to {
+    box-shadow: 0 0 0 5px #72e9ad00;
+  }
+}
+.ph-disconnect:hover,
+.ph-disconnect:focus-visible {
+  background: #215642;
+  border-color: #72e9ad;
+}
+@media (max-width: 610px) {
+  .desktop-titlebar:has(.ph-disconnect) .ph-trigger span {
+    display: none;
+  }
+}
+@media (max-width: 470px) {
+  .ph-disconnect span {
+    display: none;
+  }
+}
+@media (max-width: 435px) {
+  .desktop-titlebar:has(.ph-disconnect) .mt-launch {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 5px;
+  }
+  .ph-trigger:has(+ .ph-disconnect) {
+    padding-inline: 6px;
+  }
+  .ph-disconnect {
+    margin-left: 4px;
+    padding-inline: 9px;
+  }
+}
+.ph-link .ph-remember {
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+}
 .ph-trigger:hover,
 .ph-link button:hover {
   border-color: var(--pink);

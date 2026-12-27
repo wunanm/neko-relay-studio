@@ -32,6 +32,7 @@ export type TurnResult = import('./orchestration/native.mjs').NativeStepResult &
   toolEvent?: RecordedCall['tool']
   proposal?: Pick<NonNullable<JobState['scopeDrafts']>[string], 'changes' | 'files' | 'baselineHash'>
 }
+
 import type { DatabaseSync } from 'node:sqlite'
 import type { Driver } from './orchestration/drivers/runtime.mjs'
 export type SpendCap = {
@@ -207,7 +208,41 @@ export interface RecordedCall {
     usage?: TokenCount
   }[]
 }
+export type DecisionTier = 'L0' | 'L1' | 'L2'
+export type VerificationTier = 'V0' | 'V1' | 'V2'
+export interface ReconSnapshot {
+  isGitRepo: boolean
+  headCommit: string | null
+  dirtyPaths: string[]
+  explicitPaths: string[]
+  candidatePaths: string[]
+  totalTrackedFiles: number
+  detectedRunners: ('node_test' | 'vitest' | 'pytest' | 'cargo' | 'tsc' | 'biome')[]
+  elapsedMs: number
+  lineCounts?: Record<string, number>
+  requestedPaths?: number
+  partial?: boolean
+}
+export interface L1TriageOutput {
+  route: 'routine_text' | 'routine_code' | 'escalate_complex'
+  taskType:
+    | 'feature_development'
+    | 'bug_fix'
+    | 'refactor'
+    | 'testing'
+    | 'research'
+    | 'docs'
+    | 'integration'
+    | 'other'
+  difficulty: 'low' | 'medium' | 'high'
+  writeScope: string[]
+  needsIndependentReview: boolean
+  acceptance: string[]
+  why: string
+}
 export type PlanState = {
+  decisionTier?: DecisionTier
+  verificationTier?: VerificationTier
   [field: string]: unknown
   nodes: StepSpec[]
   strategy: string
@@ -221,6 +256,9 @@ export type PlanState = {
   acceptanceCriteria: { id: string; scope?: string; required?: boolean; description?: string }[]
 }
 export interface JobState {
+  decisionTier?: DecisionTier
+  verificationTier?: VerificationTier
+  recon?: ReconSnapshot
   environment?: Awaited<ReturnType<typeof import('./orchestration/environment.mjs').checkEnvironment>>
   status: string
   plan: PlanState
@@ -283,6 +321,7 @@ export interface JobState {
   subjectHash?: string
   startedAt?: string
   replans: Revision[]
+  recoveryPlan?: { reason: string; rerun: string[]; kept: string[]; feedback: string }
   repairs: Revision[]
   revisionHistory: Revision[]
   pendingRollback?: { rerun: string[]; feedback: string }
@@ -424,6 +463,7 @@ export interface JobRecord {
   writebackIssue?: string
 }
 export interface AgentRun {
+  maxOutputTokens?: number
   quote?: { outputLimit: number; inputLimit?: number }
   onFinalReceipt?: (result: object) => void
   invocationId?: string
@@ -476,6 +516,8 @@ export type RuntimeMember = Driver & {
 export type InputFields = Record<string, unknown>
 
 export interface WorkNode {
+  repairStage?: 'none' | 'R1_INPLACE' | 'R2_HANDOFF' | 'R3_ESCALATED'
+  inPlaceRepairs?: number
   updatedAt?: string
   retryReason?: string
   currentAttemptId?: string
@@ -546,6 +588,7 @@ export interface ProjectSettings {
   live: import('./orchestration/projectScripts.mjs').LiveScripts
 }
 export interface PlanningSettings {
+  tiered?: boolean
   team: {
     mode: string
     size: number

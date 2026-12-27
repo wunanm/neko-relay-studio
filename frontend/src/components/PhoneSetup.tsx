@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
 import type { PhoneChannel, PhoneRequest, PhoneScope, PhoneStatus } from '../types/phone'
 
 type SetupProps = {
@@ -157,12 +157,17 @@ export function PhoneSetup({ data, scope, send, busy, cooldown }: SetupProps) {
         <details>
           <summary>常用手机与证书</summary>
           <label>
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            <input
+              type="checkbox"
+              name="stable"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+            />
             使用固定地址，允许记住手机
           </label>
           <small>
-            首次连接仍需核对数字。以后从同一地址打开相同范围时，可在 30
-            天内免扫码查看。电脑每次需主动开启共享。
+            首次连接仍需核对数字。以后从同一地址打开相同范围时，可在 30 天内免扫码查看。配对时可另选 7
+            天内恢复聊天或计划审批。电脑每次需主动开启共享。
           </small>
           <small>
             证书仅供自己的手机使用。将根证书设为受信任会影响设备的系统信任，请保管好电脑并核对指纹。

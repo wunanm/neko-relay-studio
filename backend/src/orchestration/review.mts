@@ -1,5 +1,11 @@
 export { reviewSchema } from './drivers/shared/outputSchemas.mjs'
 
+// Use one character per reported token as a conservative multilingual allowance.
+export function reviewerLimit(contextChars?: number) {
+  const window = contextChars && Number.isSafeInteger(contextChars) && contextChars > 0 ? contextChars : 32768
+  return Math.min(32000, Math.floor(window * 0.4))
+}
+
 export function reviewPrompt(
   requirement: string,
   submission: string,

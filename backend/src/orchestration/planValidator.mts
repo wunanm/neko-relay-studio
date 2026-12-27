@@ -1,5 +1,6 @@
-import { required } from '../required.mjs'
 import type { StepSpec } from '../contracts.mjs'
+import { required } from '../required.mjs'
+
 // Neko Core v1.1 §6.1–6.2. Pure preflight, no provider or filesystem access.
 const levels = ['low', 'medium', 'high']
 const roles = ['planner', 'architect', 'developer', 'reviewer', 'tester', 'integrator', 'researcher']
@@ -84,11 +85,15 @@ export function validatePlan(
 ) {
   fields(
     plan,
-    'schemaVersion goal taskType complexity risk assumptions blockingQuestions strategy acceptanceCriteria nodes',
+    'schemaVersion goal taskType complexity risk assumptions blockingQuestions strategy acceptanceCriteria nodes decisionTier verificationTier',
     'plan'
   )
   check(
-    plan.schemaVersion === 1 &&
+    (plan.decisionTier === undefined ||
+      (mode === 'smart' && ['L0', 'L1', 'L2'].includes(plan.decisionTier))) &&
+      (plan.verificationTier === undefined ||
+        (mode === 'smart' && ['V0', 'V1', 'V2'].includes(plan.verificationTier))) &&
+      plan.schemaVersion === 1 &&
       goal(plan.goal) &&
       types.includes(plan.taskType) &&
       levels.includes(plan.complexity) &&

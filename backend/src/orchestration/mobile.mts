@@ -32,7 +32,7 @@ function preview(s: {
   return { files, partial }
 }
 
-function gateFor(s: JobState, rights: { approve: unknown; write: unknown }) {
+function gateFor(s: JobState, rights: PhoneRights) {
   const gate =
     s.status === 'awaiting_approval' ? 'plan' : s.status === 'awaiting_merge_approval' ? 'merge' : null
   if (!gate) return null
@@ -43,6 +43,7 @@ function gateFor(s: JobState, rights: { approve: unknown; write: unknown }) {
   else if (s.project?.reviewedExtras) reason = '补充文件需要在桌面端逐项确认'
   else if (s.project?.fileOps) reason = '删除或重命名请在桌面端核对'
   else if (!rights.approve) reason = '当前设备只可查看审批'
+  else if (gate === 'merge' && rights.planOnly) reason = '重连仅恢复计划审批，请在桌面核对交付'
   else if (gate === 'merge' && s.project && !rights.write) reason = '写入文件需在桌面确认'
   else if (gate === 'merge' && preview(s).partial) reason = '候选内容较大，请在桌面查看完整版本'
   else if (gate === 'plan') {
@@ -315,6 +316,9 @@ export function mobile({
     )
       deny(409, '审批版本或候选摘要已变化，请重新核对')
     if (!['approve', 'reject'].includes(input.decision)) deny(400, '请选择审批意见')
+    // A remembered grant cannot accept or discard a delivery. A rejection
+    // would also mutate the task, including when the delivery is text only.
+    if (rights.planOnly && (gate.gate !== 'plan' || gate.reason)) deny(403, gate.reason || '请在桌面核对交付')
     if (gate.reason && input.decision === 'approve') deny(403, gate.reason)
     const binding =
       gate.gate === 'plan'

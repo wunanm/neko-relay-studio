@@ -1,14 +1,15 @@
-import { taskFixture } from './sparseFixture.mjs'
+import assert from 'node:assert/strict'
+import { webcrypto } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
 import { required } from '../required.mjs'
 import { codexPool } from './drivers/codex/pool.mjs'
-import test from 'node:test'
-import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
-import { installTaskStorage, migrateTaskStorage, packTask, unpackTask } from './taskStorage.mjs'
-import { installSearch, indexTask, searchChannels, searchTasks, taskList } from './taskIndex.mjs'
 import { historyBudget } from './roomPrompt.mjs'
-import { trustedPhones } from './trustedPhones.mjs'
-import { webcrypto } from 'node:crypto'
+import { taskFixture } from './sparseFixture.mjs'
+import { indexTask, installSearch, searchChannels, searchTasks, taskList } from './taskIndex.mjs'
+import { installTaskStorage, migrateTaskStorage, packTask, unpackTask } from './taskStorage.mjs'
+import { deviceSubnet, trustedPhones } from './trustedPhones.mjs'
+
 function setup(t: import('node:test').TestContext) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
@@ -84,6 +85,18 @@ test('history reserves room for model, current input and files', () => {
   assert.ok(historyBudget({ contextWindow: 8192 }, prompt) < historyBudget({ contextWindow: 65536 }, prompt))
   assert.equal(historyBudget({ contextWindow: 65536 }, prompt), 32000)
 })
+test('phone network grants use private IPv4 and a /24 or narrower interface mask', () => {
+  assert.equal(deviceSubnet('192.168.10.9', '192.168.10.52', '255.255.0.0'), '192.168.10.0/24')
+  assert.equal(deviceSubnet('192.168.10.9', '192.168.11.52', '255.255.0.0'), undefined)
+  assert.equal(deviceSubnet('172.31.7.136', '172.31.7.141', '255.255.255.240'), '172.31.7.128/28')
+  assert.equal(deviceSubnet('172.31.7.136', '172.31.7.120', '255.255.255.240'), undefined)
+  assert.equal(deviceSubnet('10.0.9.99', '10.0.9.100'), undefined)
+  assert.equal(deviceSubnet('10.0.9.99', '10.0.9.100', '255.255.0.240'), undefined)
+  assert.equal(deviceSubnet('100.64.3.20', '100.64.3.30', '255.255.255.0'), undefined)
+  assert.equal(deviceSubnet('203.0.113.5', '203.0.113.6', '255.255.255.0'), undefined)
+  assert.equal(deviceSubnet('::1', '::1', '255.255.255.0'), undefined)
+})
+
 test('trusted device proof is fresh, scoped, revocable and survives a host restart', async () => {
   let list: Awaited<ReturnType<Parameters<typeof trustedPhones>[0]['read']>> = [],
     now = 100
@@ -111,15 +124,47 @@ test('trusted device proof is fresh, scoped, revocable and survives a host resta
     ).toString('base64')
     return { key, challenge, signature }
   }
+  assert.equal(await host.preferredPort(link, ip, [42147, 52147]), 52147)
+  assert.equal(await host.preferredPort(link, '127.0.0.2', [42147, 52147]), undefined)
   const auth = await proof()
-  assert.equal(await host.authenticate(link, ip, auth), id)
+  const verified = await host.authenticate(link, ip, auth, '127.0.0.1/32')
+  assert.equal(verified?.id, id)
+  assert.equal(verified?.access, undefined)
   assert.equal(await host.authenticate(link, ip, auth), undefined)
   const different = { ...link, channels: ['d'] }
   assert.equal(await host.authenticate(different, ip, await proof(different)), undefined)
   const expired = await proof()
   now += 31000
   assert.equal(await host.authenticate(link, ip, expired), undefined)
+  const permission = { chat: true, approve: true, subnetPrefix: '127.0.0.1/32' }
+  const grantedAt = now
+  await init().remember(link, key, permission)
+  const fallback = { ...link, url: 'https://127.0.0.1:42147' }
+  assert.equal(
+    await host.authenticate(fallback, ip, await proof(fallback), permission.subnetPrefix),
+    undefined
+  )
+  await host.remember(fallback, key, permission)
+  assert.equal(await host.preferredPort(fallback, ip, [52147, 42147]), 42147)
+  assert.equal(await host.authenticate(link, ip, await proof(), permission.subnetPrefix), undefined)
+  await host.remember(link, key, permission)
+  const access = await host.authenticate(link, ip, await proof(), permission.subnetPrefix)
+  assert.deepEqual(access?.access, { chat: true, approve: false, expiresAt: grantedAt + 7 * 86400000 })
+  assert.equal(list[0].access?.write, false)
+  assert.equal((await host.authenticate(link, ip, await proof(), '10.0.1.0/24'))?.access, undefined)
+  assert.equal((await host.authenticate(link, ip, await proof()))?.access, undefined)
+  assert.equal(await host.authenticate(link, '127.0.0.2', await proof(), permission.subnetPrefix), undefined)
+  now += 7 * 86400000
+  const downgraded = await host.authenticate(link, ip, await proof(), permission.subnetPrefix)
+  assert.equal(downgraded?.id, id)
+  assert.equal(downgraded?.access, undefined)
+  now += 23 * 86400000
+  assert.equal(await host.authenticate(link, ip, await proof(), permission.subnetPrefix), undefined)
+  await host.remember(link, key, permission)
+  const pending = await proof()
+  const revoking = host.authenticate(link, ip, pending, permission.subnetPrefix)
   await host.forget(id)
+  assert.equal(await revoking, undefined)
   assert.equal(await host.authenticate(link, ip, await proof()), undefined)
 })
 

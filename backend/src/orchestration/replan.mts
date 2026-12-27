@@ -6,11 +6,167 @@ import { planDigest } from './planner.mjs'
 import { changedFiles, snapshot, templateNodes } from './project.mjs'
 import { countedCalls } from './recovery.mjs'
 import { testOwners, logRevision } from './repair.mjs'
-import { planningPool, assignedTo, replacement, unavailable, assignPlan } from './scheduler.mjs'
+import {
+  planningPool,
+  assignedTo,
+  replacement,
+  unavailable,
+  assignPlan,
+  chooseRecoveryReviewer,
+} from './scheduler.mjs'
 import { transition } from './workflow.mjs'
 
 function conflict(code: string, message: string): never {
   throw Object.assign(Error(message), { status: 409, code })
+}
+
+// R3 asks for a patch to unfinished work. Permissions, roles, budgets and acceptance
+// criteria have no representation in the patch and are inherited from the approved plan.
+export const recoverySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['why', 'steps'],
+  properties: {
+    why: { type: 'string' },
+    steps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'goal'],
+        properties: { id: { type: 'string' }, goal: { type: 'string' } },
+      },
+    },
+  },
+}
+
+export function recoveryPrompt(task: JobRecord) {
+  const s = task.orchestration
+  const hint = required(s.recoveryPlan, 'recoveryPlan')
+  return [
+    '仅为未完成的步骤增量重排。保留已成功的工作、依赖、职责和验收标准。',
+    '按原顺序逐项给出修订目标，解决故障并遵守每步的文件范围。新增路径需要另行申请，不能直接写入。',
+    '仅输出 JSON {"why":"调整原因","steps":[{"id":"原步骤 ID","goal":"修订目标"}]}。以下是需求与数据。',
+    JSON.stringify({
+      requirement: task.command,
+      failure: hint.reason,
+      feedback: hint.feedback,
+      kept: hint.kept,
+      steps: s.plan.nodes
+        .filter((n) => hint.rerun.includes(n.id))
+        .map(({ id, goal, dependsOn, writeScope, role }) => ({ id, goal, dependsOn, writeScope, role })),
+    }),
+  ].join('\n')
+}
+
+function recoveryPatch(text: string, rerun: string[]) {
+  if (text.length > 64000) throw Error('oversized patch')
+  const decoded: unknown = JSON.parse(text)
+  const exact = (v: unknown, keys: string[]): v is Record<string, unknown> =>
+    !!v &&
+    typeof v === 'object' &&
+    !Array.isArray(v) &&
+    Object.keys(v).length === keys.length &&
+    keys.every((k) => Object.hasOwn(v, k))
+  const short = (v: unknown): v is string =>
+    typeof v === 'string' && !!v.trim() && v.length <= 2000 && v.isWellFormed() && !v.includes('\0')
+  if (
+    !exact(decoded, ['why', 'steps']) ||
+    !short(decoded.why) ||
+    !Array.isArray(decoded.steps) ||
+    decoded.steps.length !== rerun.length
+  )
+    throw Error('bad patch')
+  const goals = new Map<string, string>()
+  for (const [i, step] of decoded.steps.entries()) {
+    if (!exact(step, ['id', 'goal']) || step.id !== rerun[i] || !short(step.goal)) throw Error('bad step')
+    goals.set(rerun[i], step.goal)
+  }
+  return { why: decoded.why, goals }
+}
+
+export function finishRecovery(
+  state: JobState,
+  call: import('../contracts.mjs').RecordedCall,
+  text: string,
+  agents: RuntimeMember[],
+  hash: (value: unknown) => string,
+  now: string
+) {
+  try {
+    const recovery = required(state.recoveryPlan, 'recoveryPlan')
+    if (
+      state.status !== 'planning' ||
+      state.decisionTier !== 'L2' ||
+      state.planHash !== planDigest(state, hash) ||
+      state.invocations.some((c) =>
+        ['unknown', 'pending', 'running', 'cancel_requested'].includes(c.status)
+      ) ||
+      state.policy.approval.plan !== 'required' ||
+      state.policy.approval.merge !== 'required'
+    )
+      throw Error('stale recovery')
+    const { why, goals } = recoveryPatch(text, recovery.rerun)
+    // Build the proposal on a private snapshot, with a fresh plan digest. A
+    // malformed patch can never partially overwrite an approved assignment.
+    const proposed = structuredClone(state)
+    delete proposed.recoveryPlan
+    proposed.planning.why = why
+    const plan = structuredClone(proposed.plan)
+    plan.decisionTier = 'L2'
+    plan.verificationTier = 'V2'
+    for (const node of plan.nodes) if (goals.has(node.id)) node.goal = goals.get(node.id)
+    const rerun = [...recovery.rerun]
+    if (!plan.nodes.some((n) => n.independenceRequired)) {
+      const targets = plan.nodes.map((n) => n.id)
+      const reviewer: import('../contracts.mjs').StepSpec = {
+        id: 'review',
+        role: 'reviewer',
+        duty: 'reviewer',
+        goal: '独立核对修订后的交付物与原始验收条件',
+        dependsOn: targets,
+        reviewTargets: targets,
+        writeScope: [],
+        independenceRequired: true,
+        capabilities: ['text'],
+        difficulty: 'medium',
+        deliverables: ['review'],
+        acceptanceIds: plan.acceptanceCriteria.map((c) => c.id),
+        ...(state.planning.engineering && { slot: targets.length + 1 }),
+      }
+      const affordable =
+        countedCalls(state.invocations) + rerun.length + 1 + Number(!!state.planning.visual) <=
+        state.policy.budgets.maxCalls
+      const choice =
+        affordable && !targets.includes(reviewer.id) && chooseRecoveryReviewer(state, reviewer, agents)
+      if (choice) {
+        plan.nodes.push(reviewer)
+        if (plan.strategy === 'single') plan.strategy = 'relay'
+        proposed.assignments[reviewer.id] = choice.agentId
+        proposed.decisions.push(choice)
+        proposed.workflow = 'independent_review'
+        rerun.push(reviewer.id)
+      } else plan.assumptions.push('没有可用且已获授权的独立审查席位或预算。交付内容须人工核对。')
+    }
+    const hint = {
+      reason: recovery.reason,
+      kept: recovery.kept,
+      rerun,
+      changed: [],
+      feedback: recovery.feedback,
+    }
+    const next = revise(proposed, { hint, plan }, hash, now)
+    for (const id of rerun) next.nodeStates[id].repairStage = 'R3_ESCALATED'
+    const receipt = required(
+      next.invocations.find((c) => c.id === call.id),
+      'recovery call'
+    )
+    receipt.resultHash = next.planHash
+    return next
+  } catch {
+    call.validationError = 'INVALID_RECOVERY_PLAN'
+    return { ...state, status: 'blocked', blockedReason: 'INVALID_RECOVERY_PLAN', recoveryPlan: undefined }
+  }
 }
 
 // Only settled work may enter a new version. Never infer a failure from a missing receipt.

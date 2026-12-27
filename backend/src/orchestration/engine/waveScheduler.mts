@@ -1,15 +1,22 @@
-import type { Services } from './services.mjs'
+import type { JobRecord, JobState, RuntimeMember, SqlStore } from '../../contracts.mjs'
 import { required } from '../../required.mjs'
-import type { JobState, JobRecord, RuntimeMember } from '../../contracts.mjs'
-import type { SqlStore } from '../../contracts.mjs'
+import { needsReviewTest, readyNodes } from '../graph.mjs'
 import { integrate } from '../merge.mjs'
-import { visualNode } from '../visualComparison.mjs'
-import { countedCalls, checkpoint } from '../recovery.mjs'
+import { escalateTriage, isPlanning, planDigest, plannerNode } from '../planner.mjs'
+import { checkpoint, countedCalls } from '../recovery.mjs'
+import {
+  allowed,
+  assignedTo,
+  choosePlanner,
+  chooseTriageModel,
+  handoff,
+  planningPool,
+  priorFailure,
+} from '../scheduler.mjs'
 import { planningMinimum } from '../team.mjs'
-import { plannerNode, planDigest, isPlanning } from '../planner.mjs'
-import { choosePlanner, planningPool, allowed, assignedTo, handoff, priorFailure } from '../scheduler.mjs'
-import { readyNodes, needsReviewTest } from '../graph.mjs'
+import { visualNode } from '../visualComparison.mjs'
 import { transition } from '../workflow.mjs'
+import type { Services } from './services.mjs'
 
 export function createWaveScheduler({
   hash,
@@ -183,6 +190,19 @@ export function createWaveScheduler({
     }
   }
 
+  function selectPlanningMember(current: JobState, pool: RuntimeMember[]) {
+    const profiled = withProfiles(pool)
+    const triage = current.decisionTier === 'L1' ? chooseTriageModel(current, profiled) : undefined
+    if (current.decisionTier === 'L1' && !triage) escalateTriage(current)
+    const flagship = choosePlanner(current, profiled, plannerNode)
+    const count = current.planning.memberCount
+    const selected = triage && choosePlanner(current, [triage], plannerNode)
+    current.planning.memberCount = count
+    if (triage && !selected) escalateTriage(current)
+    const selection = selected || flagship
+    return selection
+  }
+
   async function plan(
     id: string,
     controller: AbortController,
@@ -213,7 +233,7 @@ export function createWaveScheduler({
             }
           })
         }
-        const selection = choosePlanner(current, withProfiles(pool), plannerNode)
+        const selection = selectPlanningMember(current, pool)
         if (!selection) return { ...current, status: 'blocked', blockedReason: 'NO_PLANNER' }
         const team = current.planning.team
         if (team && current.planning.memberCount < (team.mode === 'auto' ? 1 : team.size))
@@ -225,7 +245,15 @@ export function createWaveScheduler({
       const task = update(id, 'planningStarted', markStarted)
       if (!task || !isPlanning(task.orchestration)) return
       const call = required(task.orchestration.invocations.at(-1), 'invocation')
-      const next = await invoke(task, call, controller, undefined, pool, false, firstPlan)
+      const child = task.orchestration.decisionTier === 'L1' ? new AbortController() : undefined
+      const stop = () => child?.abort(controller.signal.reason)
+      if (child) {
+        if (controller.signal.aborted) stop()
+        else controller.signal.addEventListener('abort', stop, { once: true })
+      }
+      const next = await invoke(task, call, child ?? controller, undefined, pool, false, firstPlan).finally(
+        () => controller.signal.removeEventListener('abort', stop)
+      )
       if (!next) return
       state = next
     }

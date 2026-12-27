@@ -9,6 +9,7 @@ import { discover } from '../exploration.mjs'
 import { prepareContext } from '../projectContext.mjs'
 import { resolveScripts } from '../projectScripts.mjs'
 import { createTask, fail, hash } from '../taskDefinition.mjs'
+import { prepareDecision } from '../tieredPlan.mjs'
 import type { CommandBody, RouteServices, RunContext, TaskCommand } from './services.mjs'
 
 type ChannelSeat = {
@@ -229,11 +230,15 @@ export function taskCreation(
         )
     }
     await attachContext()
+    if (input.mode === 'smart' && input.planning?.tiered === true) {
+      await prepareDecision(prepared, authorizedInput, agents, hash, options)
+    }
   }
   async function prepareNewTask(scope: string) {
     if (
       !id &&
-      (input.planning?.engineering === true ||
+      (input.planning?.tiered === true ||
+        input.planning?.engineering === true ||
         input.context ||
         input.planning?.directoryOps !== undefined ||
         input.planning?.live ||

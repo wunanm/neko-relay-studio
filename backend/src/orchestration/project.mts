@@ -1,26 +1,26 @@
-import { required } from '../required.mjs'
-import type { StepSpec, JobState, JobRecord, TestReceipt, CaseItem, TurnResult } from '../contracts.mjs'
-import { byteLimit, pathLimit, singleFileLimit } from './reviewBatches.mjs'
-import { stageDirectories } from './directoryOps.mjs'
-import { journalWrite } from './writeback.mjs'
-import { checkOperations } from './fileOps.mjs'
-import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { usesTools, visibleFiles, toolPrompt } from './engineering.mjs'
-import { integratedFiles } from './merge.mjs'
-import { testFailure } from './repair.mjs'
-import { caseResults } from './generatedTests.mjs'
-import { browserResult } from './browserCases.mjs'
-import path from 'node:path'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import type { CaseItem, JobRecord, JobState, StepSpec, TestReceipt, TurnResult } from '../contracts.mjs'
 import {
   checkJavaScriptSyntax,
   normalizeRelativePath,
   parseFileBlocks,
   validateWorkspaceFile,
 } from '../handoffBuilder.mjs'
+import { required } from '../required.mjs'
 import { commitBatch, fingerprint } from '../workspaceFiles.mjs'
+import { browserResult } from './browserCases.mjs'
+import { stageDirectories } from './directoryOps.mjs'
+import { toolPrompt, usesTools, visibleFiles } from './engineering.mjs'
+import { checkOperations } from './fileOps.mjs'
+import { caseResults } from './generatedTests.mjs'
+import { integratedFiles } from './merge.mjs'
+import { testFailure } from './repair.mjs'
+import { byteLimit, pathLimit, singleFileLimit } from './reviewBatches.mjs'
+import { journalWrite } from './writeback.mjs'
 
 // Native node:test is for approved project snapshots only. This additional
 // policy prevents accidental networking; untrusted exploration stays in WASM.
@@ -421,7 +421,15 @@ export async function checkCandidate(
   for (const file of files) {
     const { content } = file
     if (content === null) continue
-    let passed = true
+    let passed = content.isWellFormed() && !content.includes('\0')
+    if (!passed)
+      return {
+        ...result,
+        status: 'failed',
+        reason: 'INVALID_SYNTAX',
+        checks: [...checks, { file: file.path, passed }],
+        files: contents,
+      }
     if (/\.[cm]?js$/i.test(file.path)) {
       passed = await withScratch(async (dir: string) => {
         const target = path.join(dir, `candidate${path.extname(file.path)}`)
@@ -431,6 +439,16 @@ export async function checkCandidate(
     } else if (/\.json$/i.test(file.path)) {
       try {
         JSON.parse(content)
+      } catch {
+        passed = false
+      }
+    } else if (/\.(?:[cm]?ts|tsx|jsx)$/i.test(file.path)) {
+      try {
+        const { transform } = await import('esbuild')
+        await transform(content, {
+          loader: /\.tsx$/i.test(file.path) ? 'tsx' : /\.jsx$/i.test(file.path) ? 'jsx' : 'ts',
+          logLevel: 'silent',
+        })
       } catch {
         passed = false
       }

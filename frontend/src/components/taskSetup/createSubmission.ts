@@ -185,6 +185,7 @@ export function createSubmission(plan: TaskPlan) {
             selection: { candidates: team.pool },
             ...buildTaskContext(),
             planning: {
+              tiered: true,
               ...(subtasks && { subtasks }),
               ...resolvePlanning(),
             },

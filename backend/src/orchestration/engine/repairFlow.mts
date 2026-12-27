@@ -5,12 +5,13 @@ import { interruptReceipt } from '../cliContract.mjs'
 import { integrate } from '../merge.mjs'
 import { visualNode, finishComparison } from '../visualComparison.mjs'
 import { countedCalls } from '../recovery.mjs'
-import { plannerNode, finishPlan } from '../planner.mjs'
+import { finishRecovery } from '../replan.mjs'
+import { plannerNode, finishPlan, escalateTriage } from '../planner.mjs'
 import { handoff } from '../scheduler.mjs'
 import { reuseIntegration } from '../staticWeb.mjs'
 import { advance, recordOutput } from '../graph.mjs'
 import { recordResult } from '../settlement.mjs'
-import { repair, logRevision } from '../repair.mjs'
+import { repair as repairApproved, logRevision, escalateRecovery } from '../repair.mjs'
 import { transition } from '../workflow.mjs'
 import { recordReview } from './review.mjs'
 import { previousFeedback } from './promptBuilder.mjs'
@@ -20,6 +21,8 @@ export function createRepairFlow({
   agents,
   hash,
 }: Services<'withProfiles' | 'agents' | 'hash'>) {
+  const repair = (state: JobState, reason: string, ids: string[], feedback: string, now: string) =>
+    repairApproved(state, reason, ids, feedback, now, () => withProfiles(agents))
   function settle(
     task: JobRecord,
     now: string,
@@ -50,6 +53,45 @@ export function createRepairFlow({
     const lost =
       node.competition?.policy === 'first_success' && state.firstCandidate && state.firstCandidate !== node.id
     const cancelled = state.status === 'cancelling'
+    function planningFailure() {
+      if (!planning) return
+      const reason = result?.reason ?? 'PLANNING_FAILED'
+      call.reason = reason
+      if (state.recoveryPlan)
+        return { ...state, status: 'blocked', blockedReason: reason, recoveryPlan: undefined }
+      if (state.decisionTier !== 'L1') return
+      const stopped =
+        cancelled ||
+        state.status !== 'planning' ||
+        ['CANCELLED', 'EXECUTION_INTERRUPTED', 'USER_ABORTED', 'CONNECTION_CHANGED'].includes(reason)
+      if (
+        stopped ||
+        state.invocations.some((c) => c.status === 'unknown' || c.providerCallState === 'unknown') ||
+        countedCalls(state.invocations) >= state.policy.budgets.maxCalls
+      )
+        return { ...state, status: 'blocked', blockedReason: reason }
+      return escalateTriage(state)
+    }
+    function canEscalateHandoff() {
+      return (
+        call.kind === 'execution' &&
+        state.nodeStates[node.id].repairStage === 'R2_HANDOFF' &&
+        (state.decisionTier === 'L0' || state.decisionTier === 'L1') &&
+        ['QUOTA_EXHAUSTED', 'NEKO_QUOTA_EXHAUSTED', 'TIMEOUT', 'RATE_LIMITED', 'HTTP_429', '429'].includes(
+          call.reason ?? ''
+        )
+      )
+    }
+    const switchMember = () =>
+      handoff(
+        state,
+        node,
+        call.agentId,
+        call.reason ?? 'AGENT_FAILED',
+        withProfiles(planningPool ?? agents),
+        now,
+        call
+      )
     function handleNotStarted() {
       const status = cancelled ? 'cancelled' : 'failed'
       Object.assign(call, { status, endedAt: now, providerCallState: 'definitely_not_executed' })
@@ -62,24 +104,15 @@ export function createRepairFlow({
       if (cancelled) return transition(state, { type: 'cancelProgress' })
       state.nodeStates[call.nodeId].status = 'failed'
       call.reason = result.reason
+      const fallback = planningFailure()
+      if (fallback) return fallback
       if (call.kind === 'visual_review') {
         finishComparison(state, call, null)
         return state
       }
-      if (
-        handoff(
-          state,
-          node,
-          call.agentId,
-          call.reason ?? 'AGENT_FAILED',
-          withProfiles(planningPool ?? agents),
-          now,
-          call
-        )
-      )
-        return state
+      if (switchMember()) return state
       if (planning) return { ...state, status: 'blocked', blockedReason: result.reason || 'PLANNING_FAILED' }
-      if (!racing) state.blockedReason ??= result.reason || 'AGENT_FAILED'
+      if (!racing && !canEscalateHandoff()) state.blockedReason ??= result.reason || 'AGENT_FAILED'
       return state
     }
     if (result?.status === 'not_started') {
@@ -108,7 +141,15 @@ export function createRepairFlow({
       if ((planning || state.status === 'paused') && !cancelled) state.status = 'blocked'
       return cancelled ? transition(state, { type: 'cancelProgress' }) : state
     }
-    if (result?.status === 'unknown') {
+    // A transport timeout after submission is unresolved even if a driver
+    // uses 'failed'. Only an explicit pre-submission refusal can be retried.
+    const ambiguousTimeout =
+      state.decisionTier &&
+      result?.status === 'failed' &&
+      ['TIMEOUT', 'ETIMEDOUT'].includes(result.reason ?? '') &&
+      !result.usage &&
+      !result.receipt
+    if (result?.status === 'unknown' || ambiguousTimeout) {
       return handleUnknown()
     }
     const valid =
@@ -133,28 +174,23 @@ export function createRepairFlow({
       finishComparison(state, call, valid ? result.summary : null)
       return state
     }
+    if (!valid) {
+      const fallback = planningFailure()
+      if (fallback) return fallback
+    }
     // Only explicit refusals are safe after a provider was contacted. Unknown outcomes stop above.
     function handleRefusal() {
       if (
         !valid &&
         !lost &&
         result?.status === 'failed' &&
-        ['NEKO_QUOTA_EXHAUSTED', 'NEKO_LOGIN_REQUIRED', 'QUOTA_EXHAUSTED'].includes(result.reason ?? '')
+        (['NEKO_QUOTA_EXHAUSTED', 'NEKO_LOGIN_REQUIRED', 'QUOTA_EXHAUSTED'].includes(result.reason ?? '') ||
+          (!!state.decisionTier && ['429', 'HTTP_429', 'RATE_LIMITED'].includes(result.reason ?? '')))
       ) {
         call.reason = result.reason
-        if (
-          handoff(
-            state,
-            node,
-            call.agentId,
-            call.reason ?? 'AGENT_FAILED',
-            withProfiles(planningPool ?? agents),
-            now,
-            call
-          )
-        )
-          return state
-        if (state.selection.autoHandoff && !racing && !planning) state.blockedReason ??= call.reason
+        if (switchMember()) return state
+        if (state.selection.autoHandoff && !racing && !planning && !canEscalateHandoff())
+          state.blockedReason ??= call.reason
       }
     }
     const handleRefusalResult = handleRefusal()
@@ -162,6 +198,15 @@ export function createRepairFlow({
 
     function applyPlanning() {
       if (!valid) return { ...state, status: 'blocked', blockedReason: result?.reason ?? 'PLANNING_FAILED' }
+      if (state.recoveryPlan)
+        return finishRecovery(
+          state,
+          call,
+          required(result.summary, 'summary'),
+          withProfiles(planningPool ?? agents),
+          hash,
+          now
+        )
       return finishPlan(
         task,
         call,
@@ -186,7 +231,14 @@ export function createRepairFlow({
       if (valid && result.draft) {
         state.workspaces ??= {}
         state.workspaces[node.id] = result.draft
-        state.nodeStates[node.id] = { status: 'pending', updatedAt: now, repairRound: call.repairRound }
+        const prior = state.nodeStates[node.id]
+        state.nodeStates[node.id] = {
+          status: 'pending',
+          updatedAt: now,
+          repairRound: call.repairRound,
+          repairStage: prior.repairStage,
+          inPlaceRepairs: prior.inPlaceRepairs,
+        }
         return state
       }
       if (valid && state.workspaces) delete state.workspaces[node.id]
@@ -243,6 +295,7 @@ export function createRepairFlow({
         Number(!!state.planning?.visual)
       if (
         !racing &&
+        !state.decisionTier &&
         state.mode === 'smart' &&
         node.writeScope.length &&
         state.project &&
@@ -295,7 +348,67 @@ export function createRepairFlow({
     return applyOutput()
   }
 
+  function recoverWave(state: JobState, now: string) {
+    if (
+      !state.decisionTier ||
+      state.mode !== 'smart' ||
+      state.status !== 'running' ||
+      state.blockedReason ||
+      state.invocations.some((c) =>
+        ['running', 'unknown', 'pending', 'cancel_requested'].includes(c.status)
+      ) ||
+      state.plan.strategy === 'race'
+    )
+      return
+    const failed = state.plan.nodes.filter((n) => state.nodeStates[n.id].status === 'failed')
+    if (!failed.length) return
+    const calls = failed.map((n) =>
+      state.invocations.find((c) => c.attemptId === state.nodeStates[n.id].currentAttemptId)
+    )
+    if (
+      calls.some((c) => c?.status !== 'failed' || c.kind !== 'execution' || c.providerCallState === 'unknown')
+    )
+      return
+    const ids = failed.map((n) => n.id)
+    const conflict = calls.find((c) => ['WRITE_OUT_OF_SCOPE', 'MERGE_UNRESOLVED'].includes(c?.reason ?? ''))
+    const afterHandoff = ids.some((id) => state.nodeStates[id].repairStage === 'R2_HANDOFF')
+    const afterEscalation = ids.some((id) => state.nodeStates[id].repairStage === 'R3_ESCALATED')
+    if (conflict || afterHandoff) {
+      const reason = conflict?.reason ?? calls[0]?.reason ?? 'HANDOFF_FAILED'
+      const feedback = conflict
+        ? '原步骤未能在授权范围内完成。请协调依赖并严格遵守已批准的路径。'
+        : '候补成员未完成步骤，请重新界定原步骤的实现方式。'
+      const proposal = escalateRecovery(state, reason, ids, feedback, now)
+      if (proposal) return proposal
+    }
+    const revisionable = calls.every((c) =>
+      ['INVALID_SYNTAX', 'INVALID_FILE_BLOCKS', 'OUTPUT_LIMIT', 'TEST_FAILED'].includes(c?.reason ?? '')
+    )
+    if (!revisionable) return
+    if (afterEscalation || afterHandoff)
+      return transition(state, { type: 'requestRevision', reason: 'REWORK_LIMIT' })
+    const errors = failed.map((node, i) => {
+      const call = required(calls[i], 'call')
+      const files = state.attempts
+        .find((a) => a.id === call.attemptId)
+        ?.checks?.filter((c) => !c.passed)
+        .map((c) => c.file)
+      return `${node.id} · ${call.reason}${files?.length ? ` · ${files.join('、')}` : ''}`
+    })
+    const syntax = calls.some((c) => c?.reason === 'INVALID_SYNTAX')
+    const feedback = `${errors.join('\n')}\n只修复上述问题并复测。输出受限时精简实现，确保完整交付已分配文件。`
+    const next = repair(state, syntax ? 'syntax' : 'submission', ids, feedback, now)
+    if (next.status === 'running') {
+      for (const call of calls)
+        if (call && ['INVALID_FILE_BLOCKS', 'OUTPUT_LIMIT'].includes(call.reason ?? ''))
+          next.nodeStates[call.nodeId].retryReason = call.reason
+    }
+    return next
+  }
+
   function progress(state: JobState, now: string) {
+    const recovery = recoverWave(state, now)
+    if (recovery) return recovery
     if (
       (state.policy.automation || state.project?.engineering) &&
       !state.blockedReason &&

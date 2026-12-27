@@ -1,34 +1,37 @@
-import type { Services } from './services.mjs'
-import { required } from '../../required.mjs'
 import type {
-  StepSpec,
-  JobState,
-  JobRecord,
-  RecordedCall,
-  TurnResult,
-  RuntimeMember,
   FlightProgress,
+  JobRecord,
+  JobState,
+  RecordedCall,
+  RuntimeMember,
+  SqlStore,
+  StepSpec,
   TerminalEntry,
+  TurnResult,
 } from '../../contracts.mjs'
-import type { SqlStore } from '../../contracts.mjs'
+import { required } from '../../required.mjs'
 import { isLocalCli } from '../cliContract.mjs'
-import { appendTerminal } from '../nativeConsole.mjs'
-import { sharedWriter } from '../merge.mjs'
-import type { reproduceReview } from '../isolatedJs.mjs'
-import { visualNode, comparisonSchema, compareImages } from '../visualComparison.mjs'
+import { triageSchema } from '../decisionRouter.mjs'
+import { toolStep, usesTools } from '../engineering.mjs'
 import { discoveryAccess } from '../exploration.mjs'
-import { usesTools, toolStep } from '../engineering.mjs'
-import { markupPacket, leafModulePrompt } from '../staticContext.mjs'
-import { compilePage, assemblyPrompt, integrationMeter } from '../integration.mjs'
-import { dependencies, nativeKey, nativePrompt, runNativeStep } from '../native.mjs'
 import { fishExchange } from '../fishTools.mjs'
-import { plannerNode, schemaFor, isPlanning } from '../planner.mjs'
-import { checkCandidate } from '../project.mjs'
-import { receiptId, reconcile } from '../settlement.mjs'
-import { readReview } from '../review.mjs'
-import { taskOperations } from '../taskOperations.mjs'
+import { assemblyPrompt, compilePage, integrationMeter } from '../integration.mjs'
+import type { reproduceReview } from '../isolatedJs.mjs'
 import { lessonPrompt } from '../lessons.mjs'
+import { sharedWriter } from '../merge.mjs'
+import { dependencies, nativeKey, nativePrompt, runNativeStep } from '../native.mjs'
+import { appendTerminal } from '../nativeConsole.mjs'
+import { isPlanning, plannerNode, schemaFor } from '../planner.mjs'
+import { checkCandidate } from '../project.mjs'
+import { recoveryPrompt, recoverySchema } from '../replan.mjs'
+import { readReview } from '../review.mjs'
+import { receiptId, reconcile } from '../settlement.mjs'
+import { leafModulePrompt, markupPacket } from '../staticContext.mjs'
+import { taskOperations } from '../taskOperations.mjs'
+import { triagePrompt } from '../tieredPlan.mjs'
+import { compareImages, comparisonSchema, visualNode } from '../visualComparison.mjs'
 import { previousFeedback, promptFor } from './promptBuilder.mjs'
+import type { Services } from './services.mjs'
 
 function hasFileOperations(project: { fileOps?: unknown[] }) {
   return Boolean(project.fileOps)
@@ -123,6 +126,8 @@ export function createTurnExecutor({
     const { id } = task
     const agent = agents.find((a: { agentId: string }) => a.agentId === call.agentId)
     const planning = ['planner', 'plan_repair'].includes(call.kind)
+    const triage = planning && task.orchestration.decisionTier === 'L1'
+    const recovering = planning && !!task.orchestration.recoveryPlan
     const comparing = call.kind === 'visual_review'
     const native = call.kind === 'execution' && call.effectivePermissions.exec === 'native'
     function resolveNode(): StepSpec | undefined {
@@ -275,8 +280,8 @@ export function createTurnExecutor({
           })
         }
         const fish = native && agent.functionCalling
-        const images = fish ? [] : ((await imagesFor?.(task, agent)) ?? [])
-        const skills = comparing || fish ? null : await skillsFor?.(task, agent)
+        const images = fish || triage ? [] : ((await imagesFor?.(task, agent)) ?? [])
+        const skills = comparing || fish || triage || recovering ? null : await skillsFor?.(task, agent)
         const compact =
           native && !hasFileOperations(task.orchestration.project) && !sharedWriter(task.orchestration, node)
         const page =
@@ -309,7 +314,14 @@ export function createTurnExecutor({
                   : promptFor(task, node, agent, context))
           )
         }
-        const prompt = (skills?.text || '') + reminder + matchesPrompt()
+        function requestPrompt() {
+          return recovering
+            ? recoveryPrompt(task)
+            : triage
+              ? triagePrompt(task)
+              : (skills?.text || '') + reminder + matchesPrompt()
+        }
+        const prompt = requestPrompt()
         if (skills?.names.length) context.skills = skills.names
         function resolveFishStringifyFishExchange() {
           return fish
@@ -325,6 +337,7 @@ export function createTurnExecutor({
           function buildRequest() {
             return {
               ...call,
+              ...(triage && { reasoningEffort: 'low', maxOutputTokens: 512 }),
               orchestrationMcp: operations?.credentials,
               markup,
               assembly: !!page || !!leaf,
@@ -360,18 +373,22 @@ export function createTurnExecutor({
                   (context.saved ?? 0) + Math.max(0, required(context.bytes, 'context.bytes') - bytes)
                 context.bytes = bytes
               },
-              outputSchema: planning
-                ? schemaFor(task.orchestration)
-                : comparing
-                  ? comparisonSchema(task.orchestration)
-                  : undefined,
+              outputSchema: recovering
+                ? recoverySchema
+                : triage
+                  ? triageSchema
+                  : planning
+                    ? schemaFor(task.orchestration)
+                    : comparing
+                      ? comparisonSchema(task.orchestration)
+                      : undefined,
             }
           }
           const request = buildRequest()
           const preset = agent.contextPresetFor?.(request)
           if (preset) context.preset = preset
           const queue = flights?.()
-          if (!operations && queue && independent?.(agent, task, call)) {
+          if (!triage && !recovering && !operations && queue && independent?.(agent, task, call)) {
             const { prompt, images, markup, assembly, incremental, outputSchema } = request
             queue.launch(task, call, {
               home: nativeHome,
@@ -389,9 +406,13 @@ export function createTurnExecutor({
             })
             return follow()
           }
-          if (!native) {
+          if (!native) return runReadOnly()
+          async function runReadOnly() {
             if (!agent.run) throw Error('AGENT_NOT_REGISTERED')
-            const response = await agent.run(request)
+            // A driver may not acknowledge cancellation. Once dispatch is possible,
+            // a timeout without a receipt is unknown and cannot trigger automatic replay.
+            const pending = agent.run(request)
+            const response = triage ? await boundedTriage(pending, controller.signal) : await pending
             if (!('status' in response) || typeof response.status !== 'string')
               throw Error('AGENT_INVALID_RESULT')
             return response as TurnResult
@@ -506,7 +527,7 @@ export function createTurnExecutor({
       }
     } catch {
       function resolveResultPickupAgent() {
-        return !result && (pickup || agent?.connection)
+        return !result && (pickup || agent?.connection || triage)
           ? { status: 'unknown' }
           : { status: 'failed', reason: 'AGENT_FAILED', usage: result?.usage }
       }
@@ -517,7 +538,13 @@ export function createTurnExecutor({
       clearTimeout(timer)
     }
     if (lifecycle.closed && !localCliCalls.get(call.id)?.cancelling) return
-    if (controller.signal.aborted && !pickup && !agent?.connection && result?.status !== 'not_started')
+    if (
+      controller.signal.aborted &&
+      !triage &&
+      !pickup &&
+      !agent?.connection &&
+      result?.status !== 'not_started'
+    )
       result = { ...result, status: 'failed', reason: 'EXECUTION_ABORTED' }
     let reviewProbe: Awaited<ReturnType<typeof reproduceReview>>
     if (
@@ -585,4 +612,16 @@ export function createTurnExecutor({
   }
 
   return invoke
+}
+
+export async function boundedTriage<T>(work: Promise<T> | T, signal: AbortSignal) {
+  const stop = Promise.withResolvers<{ status: 'unknown' }>()
+  const abort = () => stop.resolve({ status: 'unknown' })
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  try {
+    return await Promise.race([work, stop.promise])
+  } finally {
+    signal.removeEventListener('abort', abort)
+  }
 }

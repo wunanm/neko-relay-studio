@@ -1,7 +1,8 @@
-import type { JobState, CaseItem } from '../contracts.mjs'
+import type { JobState, CaseItem, RuntimeMember } from '../contracts.mjs'
 import { includeExtras } from './reviewedChanges.mjs'
 import { integratedFiles, integrate } from './merge.mjs'
 import { countedCalls } from './recovery.mjs'
+import { assignedTo, handoff } from './scheduler.mjs'
 import { transition } from './workflow.mjs'
 
 // A relay's final writer owns the integrated file. A race keeps only the chosen lane.
@@ -115,11 +116,82 @@ function restorePoint(s: JobState, p: NonNullable<ReturnType<typeof regressionPo
   includeExtras(s, s.documents)
 }
 
-// Reuse the approved graph, assignments and budget. Reviewers must see every new version.
-export function repair(state: JobState, reason: string, nodeIds: string[], feedback: string, now: string) {
+// Never split an encoded character while limiting error context to the last 4 KiB.
+export function feedbackTail(text: string) {
+  const bytes = Buffer.from(text)
+  let offset = Math.max(0, bytes.length - 4096)
+  while ((bytes[offset] & 0xc0) === 0x80) offset++
+  return bytes.toString('utf8', offset)
+}
+
+const unsettled = (state: JobState) =>
+  state.invocations.some(
+    (c) =>
+      ['pending', 'running', 'cancel_requested', 'unknown'].includes(c.status) ||
+      c.providerCallState === 'unknown'
+  )
+
+// An escalation is a new planning request, never another execution of the failed call.
+// Only the task owner may approve the resulting plan or expand any write scope.
+export function escalateRecovery(
+  state: JobState,
+  reason: string,
+  ids: string[],
+  feedback: string,
+  now: string
+) {
+  if (
+    state.mode !== 'smart' ||
+    (state.decisionTier !== 'L0' && state.decisionTier !== 'L1') ||
+    state.recoveryPlan ||
+    state.blockedReason ||
+    !['running', 'verifying'].includes(state.status) ||
+    !state.planning ||
+    !state.plan ||
+    !ids.length ||
+    unsettled(state) ||
+    state.policy.approval.plan !== 'required' ||
+    state.policy.approval.merge !== 'required' ||
+    state.plan.strategy === 'race' ||
+    (state.replans ?? []).filter((r) => r.reason !== 'USER_AMENDMENT').length >= 2
+  )
+    return
+  const affected = new Set(ids)
+  const rerun: string[] = [],
+    kept: string[] = []
+  for (const n of state.plan.nodes) {
+    if (
+      state.nodeStates[n.id].status !== 'succeeded' ||
+      affected.has(n.id) ||
+      n.dependsOn.some((id) => affected.has(id))
+    ) {
+      affected.add(n.id)
+      rerun.push(n.id)
+    } else kept.push(n.id)
+  }
+  const { maxCalls, maxWallMs } = state.policy.budgets
+  if (
+    !rerun.length ||
+    countedCalls(state.invocations) + 1 + rerun.length + Number(!!state.planning.visual) > maxCalls ||
+    (state.startedAt && Date.parse(now) - Date.parse(state.startedAt) >= maxWallMs)
+  ) {
+    return transition(state, { type: 'requestRevision', reason: 'BUDGET_EXCEEDED' })
+  }
+  const note = feedbackTail(feedback)
+  logRevision(state, 'escalation', reason, rerun, note, now)
+  state.recoveryPlan = { reason, rerun, kept, feedback: note }
+  state.decisionTier = 'L2'
+  state.verificationTier = 'V2'
+  for (const id of rerun) state.nodeStates[id].repairStage = 'R3_ESCALATED'
+  state.nodeStates.planning = { status: 'pending' }
+  state.failureReason = undefined
+  state.status = 'planning'
+  return state
+}
+
+function repairPolicy(state: JobState, reason: string, tiered: boolean) {
   const round = (state.repairs?.length ?? 0) + 1
-  if (reason === 'syntax') state.syntaxIssue = feedback
-  const common = state.policy.automation?.maxReworks ?? (state.project?.engineering ? 2 : 0)
+  const common = state.policy.automation?.maxReworks ?? (state.project?.engineering || tiered ? 2 : 0)
   // Spend restricted rounds first so later functional regressions can still use general rounds.
   function matchesEligible() {
     return (
@@ -133,6 +205,23 @@ export function repair(state: JobState, reason: string, nodeIds: string[], feedb
   const used = (state.repairs ?? []).filter((r) => r.visualReserve).length
   const dedicated = eligible && used < reserved
   const limit = common + (eligible ? reserved : used)
+  return { round, common, dedicated, limit }
+}
+
+// Reuse the approved graph, assignments and budget. Reviewers must see every new version.
+export function repair(
+  state: JobState,
+  reason: string,
+  nodeIds: string[],
+  feedback: string,
+  now: string,
+  pool?: () => RuntimeMember[]
+) {
+  const tiered = state.mode === 'smart' && !!state.decisionTier && state.plan.strategy !== 'race'
+  if (tiered && (state.blockedReason || unsettled(state))) return state
+  if (tiered) feedback = feedbackTail(feedback)
+
+  const { round, common, dedicated, limit } = repairPolicy(state, reason, tiered)
   if (!nodeIds.length) return transition(state, { type: 'requestRevision', reason: 'REWORK_LIMIT' })
   // Roll back only candidate outputs, never the live workspace, receipts or budget.
   const canRestore = state.mode === 'smart' && state.project && state.plan.strategy !== 'race'
@@ -140,7 +229,9 @@ export function repair(state: JobState, reason: string, nodeIds: string[], feedb
   if (rolledBack) {
     nodeIds = rolledBack.nodeIds
     feedback = `已回到上次候选。仍需解决：${rolledBack.feedback}。避免重现本次回归：${feedback}`
+    if (tiered) feedback = feedbackTail(feedback)
   }
+  if (reason === 'syntax') state.syntaxIssue = feedback
   const targets = new Set<string>(nodeIds)
   for (const node of state.plan.nodes) {
     if (node.dependsOn.some((id) => targets.has(id))) targets.add(node.id)
@@ -164,12 +255,46 @@ export function repair(state: JobState, reason: string, nodeIds: string[], feedb
     }
     return transition(state, {
       type: 'requestRevision',
-      reason: round > limit ? 'REWORK_LIMIT' : 'BUDGET_EXCEEDED',
+      reason: exhausted && round <= limit ? 'BUDGET_EXCEEDED' : 'REWORK_LIMIT',
     })
   }
-  if (round > limit || exhausted) {
-    return applyRoundLimitExhausted()
+  const incremental =
+    tiered &&
+    ['syntax', 'submission', 'node_test', 'browser_test', 'project_scripts', 'build'].includes(reason)
+  const handedOff = new Set<string>()
+  function checkLimits() {
+    if (incremental && !exhausted && common > 0 && !rolledBack) {
+      if (nodeIds.some((id) => state.nodeStates[id]?.repairStage === 'R2_HANDOFF')) {
+        return escalateRecovery(state, reason, nodeIds, feedback, now) ?? applyRoundLimitExhausted()
+      }
+      const spent = nodeIds.filter((id) => (state.nodeStates[id]?.inPlaceRepairs ?? 0) >= 2)
+      if (state.policy.automation && round > limit) return applyRoundLimitExhausted()
+      if (spent.length && pool) {
+        // Resolve the approved alternatives together; a partial switch would
+        // leave a parallel graph in a different state from its revision log.
+        const tentative = {
+          ...state,
+          status: 'running',
+          nodeStates: { ...state.nodeStates },
+          handoffs: { ...state.handoffs },
+        }
+        const candidates = pool()
+        for (const id of spent) {
+          const node = state.plan.nodes.find((n) => n.id === id)
+          if (!node || !handoff(tentative, node, assignedTo(state, node), 'R1_EXHAUSTED', candidates, now))
+            return applyRoundLimitExhausted()
+          handedOff.add(id)
+        }
+        state.handoffs = tentative.handoffs
+      }
+      if (spent.length !== handedOff.size) return applyRoundLimitExhausted()
+    }
+    if ((round > limit && !handedOff.size) || exhausted) {
+      return applyRoundLimitExhausted()
+    }
   }
+  const stopped = checkLimits()
+  if (stopped) return stopped
 
   const attemptIds = [...targets].map((id) => state.nodeStates[id].currentAttemptId).filter(Boolean)
   if (rolledBack) restorePoint(state, rolledBack)
@@ -177,7 +302,7 @@ export function repair(state: JobState, reason: string, nodeIds: string[], feedb
     state.repairCheckpoint = candidatePoint(state, reason, nodeIds, feedback, round)
   logRevision(
     state,
-    rolledBack ? 'rollback' : 'repair',
+    rolledBack ? 'rollback' : handedOff.size ? 'handoff' : 'repair',
     reason,
     [...targets],
     feedback,
@@ -197,10 +322,29 @@ export function repair(state: JobState, reason: string, nodeIds: string[], feedb
     ...(rolledBack && { rollbackRound: rolledBack.round }),
     attemptIds,
   })
-  for (const id of targets) {
-    state.nodeStates[id] = { status: 'pending', repairRound: round }
-    if (state.workspaces) delete state.workspaces[id]
+  function resetSteps() {
+    for (const id of targets) {
+      const previous = state.nodeStates[id]
+      const owner = incremental && nodeIds.includes(id)
+      const stage = handedOff.has(id)
+        ? 'R2_HANDOFF'
+        : previous.repairStage === 'R3_ESCALATED'
+          ? previous.repairStage
+          : owner
+            ? 'R1_INPLACE'
+            : previous.repairStage
+      state.nodeStates[id] = {
+        status: 'pending',
+        repairRound: round,
+        ...(tiered && {
+          repairStage: stage ?? 'none',
+          inPlaceRepairs: (previous.inPlaceRepairs ?? 0) + Number(owner && !handedOff.has(id)),
+        }),
+      }
+      if (state.workspaces) delete state.workspaces[id]
+    }
   }
+  resetSteps()
   if (state.planning?.visual) delete state.nodeStates['visual-check']
   for (const report of state.evidence) report.validity = 'superseded'
   for (const criterion of state.acceptance) Object.assign(criterion, { status: 'pending', evidenceIds: [] })

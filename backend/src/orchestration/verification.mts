@@ -1,8 +1,8 @@
-import { required } from '../required.mjs'
-import type { JobRecord } from '../contracts.mjs'
 import { randomUUID } from 'node:crypto'
+import type { JobRecord } from '../contracts.mjs'
+import { required } from '../required.mjs'
 import { acceptanceResults } from './acceptance.mjs'
-import { repair, testOwners } from './repair.mjs'
+import { repair as repairApproved, testOwners } from './repair.mjs'
 import { transition } from './workflow.mjs'
 
 export function verifyDelivery(
@@ -13,7 +13,9 @@ export function verifyDelivery(
     checks,
     documentContext,
     reviewTargets,
+    repair = repairApproved,
   }: {
+    repair?: typeof repairApproved
     hash: (value: unknown) => string
     checks: Record<string, unknown>
     documentContext: typeof import('./engine/review.mjs').documentContext
@@ -108,6 +110,12 @@ export function verifyDelivery(
     }
     const receipt = gateId === 'delivery' && !state.project && !Object.hasOwn(checks, gateId)
     if (gateId === 'delivery' && !state.project && !delivery?.trim()) status = 'failed'
+    if (
+      gateId === 'delivery' &&
+      state.verificationTier === 'V0' &&
+      (!delivery?.isWellFormed() || delivery.includes('\0'))
+    )
+      status = 'failed'
     if (receipt && status === 'passed') status = 'received'
     return {
       id: randomUUID(),

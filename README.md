@@ -2,13 +2,13 @@
 
 <img src="frontend/public/sprites/star-gem.webp" width="76" alt="Neko"/>
 
-# Neko 1.1
+# Neko 1.2
 
 **让几位 AI 工友在同一个群里读代码、讨论方案、互相复核。你来决定哪些修改可以写回。**
 
-[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.1.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
+[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.2.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
 
-[![开源版本 1.1.0](https://img.shields.io/badge/Neko-1.1.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.1.0)
+[![开源版本 1.2.0](https://img.shields.io/badge/Neko-1.2.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.2.0)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-3577b8)](#下载与升级)
 [![代码许可 MIT](https://img.shields.io/badge/code-MIT-427965)](LICENSE)
 
@@ -17,6 +17,15 @@
 ![Neko 1.1 工友群示例，展示点名、引用、交接和独立核对](docs/neko-chat.png)
 
 *Neko 1.1 桌面端 · 猫猫给出检查思路，小克接手复核。截图使用演示数据，可用模型取决于本机接入。*
+
+## 1.2 有哪些变化
+
+- 智能编排可以把纯文本任务和范围明确的单文件修改直接交给一位工友。需要判断范围时，先请一位轻量工友分流。跨模块改动、指定测试套件或多人分工仍保留完整规划。
+- 在桌面确认本轮成员、权限和预算后，符合条件的任务可以直接在隔离工作区开始。修改不会直接写回原项目。已有授权不够或需要运行项目脚本时，应用会要求核对计划。
+- 局部错误可以在原工作区续修。需要换人时只用已授权的工友。新增路径或调整计划须重新确认。上次调用是否执行还不明确时，先核对回执。
+- 常用手机可以单独记住 7 天的会话和计划审批权限。文件写回始终需要另行授权。[查看手机协作说明](#手机协作)
+
+关于自动分流、测试和费用边界，见[智能编排说明](docs/ORCHESTRATION.md)。启动优化、备份和临时文件清理见[桌面维护说明](docs/PERFORMANCE.md)。
 
 ## 三步上手
 
@@ -45,8 +54,20 @@
 2. 手机扫码打开，在两端核对配对数字并在电脑确认。遇到不认识的证书或安全警告时先停下，核对地址与证书，勿将二维码或配对码发给他人。
 3. 默认仅查看。按需在电脑授权后，可用手机参与群聊、私聊、接力和审批。用完关闭共享，或撤销该设备的权限。
 
+常用手机可在「常用手机与证书」开启固定地址。默认使用端口 52147，端口受限或被占用时尝试 42147。地址或端口变化需重新配对。首次配对时选择记住手机，30 天内再次打开同一地址、共享相同的会话和任务时，可免扫码查看。还可以单独勾选「记住此设备的操作权限」，在 7 天内、同一局域网段恢复已选的会话发言与咨询、计划审批。交付审批、写入文件、补充要求和新建任务每次都要重新授权。更换网段或超过 7 天后仅恢复查看权限。
+
+每次共享都要在电脑开启。点标题栏「手机已连接 · 一键断连」会结束本次共享，保留已记住的授权。要取消后续重连，请在「手机协作」撤销在线设备或选择「忘记已配对手机」。重新扫码且只授权本次连接时，旧设备授权会被移除。若提示授权记录无法保存，请先关闭共享，恢复磁盘写入后清除授权记录，再重新配对。
+
 <details>
-<summary>查看圆桌讨论和手机审批示例</summary>
+<summary>查看授权、断连和手机审批示例</summary>
+
+首次配对时单独勾选可记住的操作，弹窗会列出本次可恢复的权限。演示使用本机测试地址，核对码已隐藏。
+
+![桌面授权面板，显示七天权限与写回限制](docs/phone-permissions.png)
+
+连接期间，桌面标题栏提供随时断开的入口。
+
+![工友群标题栏的手机连接状态和断连按钮](docs/phone-connected.png)
 
 选好议题和工友，检查调用上限，再发起讨论。
 
@@ -60,18 +81,18 @@
 
 ## 下载与升级
 
-**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v1.1.0/Neko-Relay-Studio-6.2.2-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v1.1.0/Neko-Relay-Studio-6.2.2-win-x64.exe.sha256)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.1.0)
+**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v1.2.0/Neko-Relay-Studio-6.3.1-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v1.2.0/Neko-Relay-Studio-6.3.1-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v1.2.0/Neko-Relay-Studio-6.3.1-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.2.0)
 
-**GitHub 上的 Neko 1.1 对应桌面构建 6.2.2。** 从 1.0 升级时，应用内版本会从 5.0.6 变成 6.2.2。安装程序和更新清单沿用递增的构建号，便于识别升级与回退。先在「版本与数据」备份资料，另行备份自己的项目。退出应用后安装到原目录。
+**GitHub 上的 Neko 1.2.0 对应桌面构建 6.3.1。** 从 1.1.0 升级后，应用内版本会从 6.2.2 变成 6.3.1。安装程序和更新清单沿用递增的构建号，便于识别升级与回退。先在「版本与数据」备份资料，另行备份自己的项目。退出应用后安装到原目录。
 
 在下载目录打开 PowerShell，计算哈希并与下方完整值核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-6.2.2-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-6.3.1-win-x64.exe
 ```
 
 ```text
-aef8da3372f9c92e3543451a5ae29d47dd34c338222bbd42dbbc2f94e618e24c
+33e660ee50023f535ef344c9c8c3ce9f147f1846e97e16f81a2b60857c59daff
 ```
 
 这个构建使用本机测试签名，尚无 Windows 受信任发布者签名。哈希可用来核对文件是否一致。哈希不符或系统拦截时请停止安装，保留系统防护，不要导入测试签名证书。

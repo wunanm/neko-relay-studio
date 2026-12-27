@@ -1,11 +1,11 @@
-import { createRoot } from 'react-dom/client'
-import { flushSync } from 'react-dom'
 import { memo } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 import { ApprovalAction, ApprovalCard, StepProgress } from '../shared/TaskCards'
 import { keyedRows } from '../viewValues'
-import { diffLines, member, label, renderRequest } from './phoneTask.js'
 import { $ } from './dom'
-import type { Clock, Task, Rights, Snapshot, TaskActions } from './types'
+import { diffLines, label, member, renderRequest } from './phoneTask.js'
+import type { Clock, Rights, Snapshot, Task, TaskActions } from './types'
 
 const done = (status: string) => ['succeeded', 'completed', 'passed'].includes(status)
 function Plan({ task }: { task: Task }) {
@@ -128,9 +128,10 @@ const Approval = memo(function Approval({ task, rights, disabled, actions }: App
     : gate.write
       ? '将候选写入项目。请先在 Diff 核对文件。'
       : '确认当前文字结果并完成任务。'
-  const canAccept = !!rights.approve && !gate.reason && (!gate.write || !!rights.write)
+  const canDecide = !!rights.approve && (!rights.planOnly || (plan && !gate.reason))
+  const canAccept = canDecide && !gate.reason && (!gate.write || !!rights.write)
   function decide(decision: 'approve' | 'reject') {
-    if (disabled || !gate || !rights.approve || (decision === 'approve' && !canAccept)) return
+    if (disabled || !gate || !canDecide || (decision === 'approve' && !canAccept)) return
     const title = decision === 'approve' ? accept : reject
     ask(
       `${title}？`,
@@ -179,7 +180,7 @@ const Approval = memo(function Approval({ task, rights, disabled, actions }: App
         </div>
       )}
       {!plan && !task.targets && !!task.files.length && <p>{task.files[0].content}</p>}
-      {rights.approve && (
+      {canDecide && (
         <div className="row">
           <ApprovalAction
             compact

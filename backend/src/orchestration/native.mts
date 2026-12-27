@@ -174,6 +174,8 @@ export function nativeKey(
   const rewind = state.repairs?.findLast((r) => r.rollbackRound && r.nodeIds?.includes(node.id))
   if (rewind) identity.push('rollback', rewind.round)
   if (state.replans?.at(-1)?.rollbackIds?.includes(node.id)) identity.push('restored-plan', state.planVersion)
+  if (state.nodeStates?.[node.id]?.repairStage === 'R3_ESCALATED')
+    identity.push('recovery', state.planVersion)
   if (state.project.fileOps) identity.push(operationsFor(state, node))
   if (member.connection?.connectionId === 'dsh-direct')
     identity.push(

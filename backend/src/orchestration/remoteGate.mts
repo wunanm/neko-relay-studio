@@ -1,7 +1,9 @@
 import type { PhoneRequest, PhoneRights, PhoneStatus } from '../../../frontend/src/types/phone.js'
 import { required } from '../required.mjs'
 import type { mobileChannels } from './mobileChannels.mjs'
-import type { trustedPhones } from './trustedPhones.mjs'
+import { deviceSubnet, type trustedPhones } from './trustedPhones.mjs'
+
+type VerifiedPhone = NonNullable<Awaited<ReturnType<ReturnType<typeof trustedPhones>['authenticate']>>>
 export type ApprovedDevice = Device & { rights: PhoneRights }
 export type PhoneOptions = {
   tls: (
@@ -10,7 +12,7 @@ export type PhoneOptions = {
   ) => Promise<{ key: string | Buffer; cert: string | Buffer; fingerprint: string; caFingerprint?: string }>
   trusted?: ReturnType<typeof trustedPhones>
   exportCertificate?: () => unknown
-  addresses?: () => { address: string; name: string }[]
+  addresses?: () => { address: string; name: string; netmask?: string }[]
   now?: () => number
 }
 export type PhoneInput = {
@@ -96,7 +98,7 @@ export function deny(status: number, message: string): never {
 
 function localAddresses() {
   return Object.entries(networkInterfaces()).flatMap(([name, list]) =>
-    required(list, 'list').flatMap(({ family, address, internal }) => {
+    required(list, 'list').flatMap(({ family, address, internal, netmask }) => {
       const [a, b] = address.split('.').map(Number)
       return family === 'IPv4' &&
         !internal &&
@@ -104,7 +106,7 @@ function localAddresses() {
           (a === 192 && b === 168) ||
           (a === 172 && b >= 16 && b <= 31) ||
           (a === 100 && b >= 64 && b <= 127))
-        ? [{ name, address }]
+        ? [{ name, address, netmask }]
         : []
     })
   )
@@ -129,6 +131,8 @@ async function readJson(req: import('node:http').IncomingMessage) {
 export type Device = {
   id: string
   identity?: string
+  subnetPrefix?: string
+  resumed?: boolean
   ids: string[]
   channels: string[]
   until: number
@@ -147,6 +151,7 @@ export type Device = {
 type Link = {
   devices: Map<string, Device>
   until: number
+  address: string
   pinUntil?: number
   code?: string | null
   cookie: string
@@ -202,10 +207,21 @@ export function remoteGate({
     required(link.server, 'link.server').closeAllConnections()
     for (const socket of link.sockets) socket.destroy()
   }
+  function sameNetwork(link: Link, device: Device) {
+    if (!device.resumed || (!device.rights?.chat && !device.rights?.approve)) return true
+    const network = addresses().find(({ address }) => address === link.address)
+    return (
+      !!network &&
+      !!device.subnetPrefix &&
+      deviceSubnet(link.address, device.ip, network.netmask) === device.subnetPrefix
+    )
+  }
   function expire() {
     if (!active) return
     if (now() >= active.until) return stop()
-    for (const d of active.devices.values()) if (now() >= d.until) remove(active, d.id)
+    for (const d of active.devices.values()) {
+      if (now() >= d.until || !sameNetwork(active, d)) remove(active, d.id)
+    }
     if (now() >= required(active.pinUntil, 'active.pinUntil')) active.code = null
   }
   function issue() {
@@ -214,25 +230,7 @@ export function remoteGate({
     required(active, 'active').code = pin()
     required(active, 'active').pinUntil = Math.min(required(active, 'active').until, now() + 3 * minute)
   }
-  async function join(
-    link: Link,
-    req: import('node:http').IncomingMessage,
-    res: import('node:http').ServerResponse,
-    input: { challenge: string; key: string; signature: string; code: string }
-  ) {
-    if (link.devices.size >= 4) deny(409, '已达到设备上限')
-    if (link.stable && input.challenge) {
-      const identity = await required(trusted, 'trusted').authenticate(
-        link,
-        required(req.socket.remoteAddress, 'remoteAddress'),
-        input
-      )
-      if (!identity || active !== link || link.devices.size >= 4) deny(403, '请重新配对')
-      if ([...link.devices.values()].some((item) => item.identity === identity))
-        deny(409, '此手机已在当前共享中连接')
-      return issueSession(link, req, res, input, identity)
-    }
-    const ip = required(req.socket.remoteAddress, 'remoteAddress')
+  function checkPin(link: Link, ip: string, input: { code: string; key: string }) {
     for (const [key, value] of attempts) if (value.until <= now()) attempts.delete(key)
     if (!attempts.has(ip) && attempts.size >= 256) deny(429, '配对请求过多')
     const bucket = attempts.get(ip) ?? { count: 0, until: now() + minute }
@@ -250,15 +248,46 @@ export function remoteGate({
     }
     attempts.delete(ip)
     cooldown = 0
+    if (link.stable && input.key && [...link.devices.values()].some((item) => item.key === input.key))
+      deny(409, '此手机已在当前共享中连接')
     link.code = null
-    return issueSession(link, req, res, input)
+  }
+  async function join(
+    link: Link,
+    req: import('node:http').IncomingMessage,
+    res: import('node:http').ServerResponse,
+    input: { challenge: string; key: string; signature: string; code: string }
+  ) {
+    const ip = required(req.socket.remoteAddress, 'remoteAddress')
+    const local = req.socket.localAddress
+    const network = link.stable && addresses().find((a) => a.address === local)
+    const subnetPrefix = network ? deviceSubnet(local, ip, network.netmask) : undefined
+    if (link.stable && input.challenge) {
+      const verified = await required(trusted, 'trusted').authenticate(link, ip, input, subnetPrefix)
+      expire()
+      if (!verified || active !== link || !verified.current()) deny(403, '请重新配对')
+      const prior = [...link.devices.values()].find((item) => item.key === input.key)
+      if (prior) {
+        // Never steal an active tab's cookie, bypass a fresh PIN check, or keep an
+        // old tab's broader permissions alive when issuing a replacement session.
+        if (prior.identity !== verified.id || prior.streams.size || prior.busy)
+          deny(409, '此手机已在当前共享中连接')
+        remove(link, prior.id)
+      }
+      if (link.devices.size >= 4) deny(409, '已达到设备上限')
+      return issueSession(link, req, res, input, subnetPrefix, verified)
+    }
+    if (link.devices.size >= 4) deny(409, '已达到设备上限')
+    checkPin(link, ip, input)
+    return issueSession(link, req, res, input, subnetPrefix)
   }
   function issueSession(
     link: Link,
     req: import('node:http').IncomingMessage,
     res: import('node:http').ServerResponse,
     input: { key: string },
-    identity?: string
+    subnetPrefix?: string,
+    verified?: VerifiedPhone
   ) {
     const id = randomBytes(8).toString('hex'),
       proof = secret()
@@ -276,14 +305,23 @@ export function remoteGate({
       requests: new Map(),
     }
     if (link.stable && typeof input.key === 'string' && input.key.length <= 180)
-      Object.assign(device, { key: input.key })
-    if (identity)
-      Object.assign(device, {
-        identity,
-        check: undefined,
-        until: link.until,
-        rights: { chat: false, approve: false, write: false, amend: false, member: null },
-      })
+      Object.assign(device, { key: input.key, subnetPrefix })
+    if (verified) {
+      const { access } = verified
+      device.identity = verified.id
+      device.resumed = true
+      delete device.check
+      device.until = Math.min(link.until, verified.until, access?.expiresAt ?? link.until)
+      device.rights = {
+        chat: access?.chat === true,
+        approve: access?.approve === true,
+        ...(access?.approve && { planOnly: true }),
+        write: false,
+        amend: false,
+        member: null,
+      }
+      if (device.rights.chat) device.handoffs = chat?.handoffs?.()
+    }
     link.devices.set(id, device)
     res.setHeader(
       'Set-Cookie',
@@ -293,7 +331,7 @@ export function remoteGate({
         '.' +
         device.cookie +
         '; Path=/; Max-Age=' +
-        Math.ceil((link.until - now()) / 1000) +
+        Math.ceil(((verified ? device.until : link.until) - now()) / 1000) +
         '; Secure; HttpOnly; SameSite=Strict'
     )
     return { check: device.check, proof }
@@ -331,8 +369,8 @@ export function remoteGate({
   ) {
     const { d, id, check } = authenticate(link, req)
     if (req.url === '/leave') {
-      if (d.identity) await required(trusted, 'trusted').forget(d.identity)
       remove(link, id)
+      if (d.identity) await required(trusted, 'trusted').forget(d.identity)
       return send(200, { left: true })
     }
     if (!d.rights) {
@@ -420,6 +458,37 @@ export function remoteGate({
       })
     }
   }
+  async function listen(server: import('node:https').Server, link: Link) {
+    const { stable, address } = link
+    // Windows may reserve 52147 for virtual networking. Never alter OS
+    // reservations. A different fixed origin requires a fresh pairing.
+    const ports = stable ? [52147, 42147] : [0]
+    const preferred = stable ? await trusted?.preferredPort(link, address, ports) : undefined
+    if (preferred) ports.sort((a, b) => Number(b === preferred) - Number(a === preferred))
+    if (closed) return
+    for (const port of ports) {
+      try {
+        await new Promise<void>((ok, fail) => {
+          const listening = () => {
+            server.off('error', error)
+            ok()
+          }
+          const error = (cause: Error) => {
+            server.off('listening', listening)
+            fail(cause)
+          }
+          server.once('error', error)
+          server.once('listening', listening)
+          server.listen(port, address)
+        })
+        break
+      } catch (error) {
+        if (!stable || !['EACCES', 'EADDRINUSE'].includes(String(errorInfo(error).code))) throw error
+        if (port === ports.at(-1)) throw Error('手机固定端口均不可用。请检查端口占用或取消固定地址。')
+      }
+    }
+    return true
+  }
   async function start({
     address,
     task,
@@ -449,6 +518,7 @@ export function remoteGate({
       if (closed) return
       const link: Link = {
         task,
+        address,
         channels: [...channels],
         title,
         fingerprint,
@@ -470,10 +540,7 @@ export function remoteGate({
         link.sockets.add(s)
         s.on('close', () => link.sockets.delete(s))
       })
-      await new Promise((ok, fail) => {
-        server.once('error', fail)
-        server.listen(stable ? 52147 : 0, address, () => ok(undefined))
-      })
+      if (!(await listen(server, link))) return
       if (closed) {
         server.close()
         return
@@ -497,7 +564,7 @@ export function remoteGate({
       starting = false
     }
   }
-  async function allow(input: Extract<PhoneRequest, { action: 'allow' }>) {
+  function checkedDevice(input: Extract<PhoneRequest, { action: 'allow' }>) {
     const { id } = input
     const link = required(active, 'active'),
       d = link.devices.get(id)
@@ -505,6 +572,7 @@ export function remoteGate({
       !d ||
       active !== link ||
       !link.devices.has(id) ||
+      d.busy ||
       d.rights ||
       !d.check ||
       !sameSecret(input.check, d.check)
@@ -512,20 +580,49 @@ export function remoteGate({
       throw Error('配对请求已失效')
     if (input.member && (!link.task || !members().some((a) => a.id === input.member)))
       throw Error('请选择可用的文字成员')
-    if (input.remember === true && link.stable && d.key) {
-      const identity = await required(trusted, 'trusted').remember(link, d.key)
-      if (active !== link || !link.devices.has(id) || d.rights || now() >= d.until) {
-        await required(trusted, 'trusted').forget(identity)
-        throw Error('手机授权已过期')
-      }
-      d.identity = identity
+    return { link, d, id }
+  }
+  async function saveTrust<T>(change: Promise<T>) {
+    try {
+      return await change
+    } catch (cause) {
+      throw Error(
+        '手机授权变更未能确认保存，已暂停自动重连。重启后旧授权可能仍然有效。请关闭共享，恢复磁盘写入后清除授权记录。',
+        { cause }
+      )
     }
+  }
+  async function allow(input: Extract<PhoneRequest, { action: 'allow' }>) {
+    const { link, d, id } = checkedDevice(input)
     const canChat = link.channels.length > 0 && input.chat === true
+    const approve = !!link.task && input.approve === true
+    const permission =
+      input.rememberAccess === true && d.subnetPrefix && (canChat || approve)
+        ? { subnetPrefix: d.subnetPrefix, chat: canChat, approve }
+        : undefined
+    if (input.rememberAccess === true && (!permission || input.remember !== true || !link.stable || !d.key))
+      throw Error('请先选择记住手机，并在同一局域网段明确授权会话或计划审批')
+    if (link.stable && d.key) {
+      d.busy = true
+      try {
+        const trust = required(trusted, 'trusted')
+        const identity =
+          input.remember === true ? await saveTrust(trust.remember(link, d.key, permission)) : undefined
+        if (!identity) await saveTrust(trust.forgetKey(d.key))
+        if (active !== link || !link.devices.has(id) || d.rights || now() >= d.until) {
+          if (identity) await saveTrust(trust.forget(identity))
+          throw Error('手机授权已过期')
+        }
+        d.identity = identity
+      } finally {
+        d.busy = false
+      }
+    }
     if (canChat) d.handoffs = chat?.handoffs?.()
     d.rights = {
       chat: canChat,
-      approve: !!link.task && input.approve === true,
-      write: !!link.task && input.approve === true && input.write === true,
+      approve,
+      write: approve && input.write === true,
       amend: !!link.task && input.amend === true,
       member: input.member || null,
     }
@@ -533,10 +630,11 @@ export function remoteGate({
     delete d.check
   }
   async function forgetDevices() {
-    await required(trusted, 'trusted').forget()
     const link = active
-    if (!link) return
-    for (const device of link.devices.values()) if (device.identity) remove(link, device.id)
+    if (link)
+      for (const device of link.devices.values())
+        if (device.identity || (!device.rights && device.busy)) remove(link, device.id)
+    await saveTrust(required(trusted, 'trusted').forget())
   }
   async function changeSharing(input: PhoneRequest) {
     expire()
@@ -551,15 +649,23 @@ export function remoteGate({
     if (action === 'allow') return allow(input)
     if (action !== 'revoke') throw Error('未知配对操作')
     const { id } = input
-    const identity = active.devices.get(id)?.identity
+    const device = active.devices.get(id)
+    // A refreshed tab has a new id, and an expired session may still have a
+    // remembered grant. Never acknowledge revocation of a stale UI row.
+    if (!device) throw Error('手机连接已变化，本次未撤销授权。请刷新后重试，或选择「忘记已配对手机」。')
     remove(active, id)
-    if (identity) await required(trusted, 'trusted').forget(identity)
+    if (device.identity) await saveTrust(required(trusted, 'trusted').forget(device.identity))
   }
 
   async function desktop(input: PhoneRequest): Promise<PhoneStatus> {
     await changeSharing(input)
     const availableChannels = await chat?.available()
-    const pairing = trusted ? { persistent: true, remembered: await trusted.count().catch(() => 0) } : {}
+    const pairing = trusted
+      ? await trusted.count().then(
+          (remembered) => ({ persistent: true, remembered }),
+          () => ({ trustError: true })
+        )
+      : {}
     const link = active
     if (!link) return { addresses: addresses(), cooldown, availableChannels, ...pairing }
     const { task, title, until, url, code, pinUntil, fingerprint } = link
@@ -577,15 +683,18 @@ export function remoteGate({
       members: members(),
       ...pairing,
       ...(link.stable && { caFingerprint: link.caFingerprint }),
-      devices: [...link.devices.values()].map(({ id, check, ip, until, rights, key, identity }) => ({
-        ...(key && { canRemember: true }),
-        ...(identity && { remembered: true }),
-        id,
-        check,
-        ip,
-        until,
-        rights,
-      })),
+      devices: [...link.devices.values()].map(
+        ({ id, check, ip, until, rights, key, identity, subnetPrefix, resumed }) => ({
+          ...(key && { canRemember: true, subnetPrefix }),
+          ...(identity && { remembered: true }),
+          ...(resumed && { resumed: true }),
+          id,
+          check,
+          ip,
+          until,
+          rights,
+        })
+      ),
     }
   }
   return {

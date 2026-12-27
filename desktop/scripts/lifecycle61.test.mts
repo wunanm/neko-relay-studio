@@ -1,15 +1,16 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, mkdir, writeFile, readdir, copyFile } from 'node:fs/promises'
-import path from 'node:path'
-import os from 'node:os'
-import { X509Certificate, createHash } from 'node:crypto'
-import { Worker } from 'node:worker_threads'
+import { createHash, webcrypto, X509Certificate } from 'node:crypto'
 import { once } from 'node:events'
-import { phoneOptions } from '../phoneTls.mjs'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { Worker } from 'node:worker_threads'
 import { rpcPeer } from '../enginePort.mjs'
-import { trimPackages } from '../packageRetention.mjs'
 import { installMemory, memoryDir, memoryInstalled } from '../memoryAssets.mjs'
+import { trimPackages } from '../packageRetention.mjs'
+import { phoneOptions } from '../phoneTls.mjs'
+
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 async function fixture(t: import('node:test').TestContext) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'neko-maintenance-'))
@@ -71,6 +72,55 @@ test('optional phone trust retains the issuer across sessions, rotates leaves an
     assert.equal(leaf.checkIP('192.168.1.10'), '192.168.1.10')
     assert.equal(leaf.ca, false)
   }
+})
+test('failed phone revocation refuses stale grants on restart and supports an explicit reset', async (t) => {
+  const profile = await fixture(t)
+  let fail = false
+  const options = () =>
+    phoneOptions(
+      profile,
+      {
+        isEncryptionAvailable: () => true,
+        encryptString: async (text: string) => {
+          if (fail) throw Error('simulated encryption failure')
+          return Buffer.from(text)
+        },
+        decryptString: async (bytes: Buffer) => bytes.toString(),
+      },
+      () => {}
+    )
+  const trust = () => {
+    const value = options().trusted
+    assert.ok(value)
+    return value
+  }
+  const pair = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ])
+  const key = Buffer.from(await webcrypto.subtle.exportKey('spki', pair.publicKey)).toString('base64')
+  const link = { url: 'https://127.0.0.1:52147', channels: ['a'] }
+  const first = trust()
+  const id = await first.remember(link, key, { chat: true, approve: false, subnetPrefix: '127.0.0.1/32' })
+  assert.equal(await first.count(), 1)
+  fail = true
+  await assert.rejects(first.forget(id), /暂停自动重连/)
+  fail = false
+  await assert.rejects(first.count(), /暂停自动重连/)
+  const restarted = trust()
+  await assert.rejects(restarted.count(), /暂停自动重连/)
+  await restarted.forget()
+  assert.equal(await trust().count(), 0)
+  const marker = path.join(profile, 'mobile-devices-pending.json')
+  await mkdir(marker)
+  await assert.rejects(restarted.forget(), /暂停自动重连/)
+  await assert.rejects(restarted.count(), /暂停自动重连/)
+  await rm(marker, { recursive: true })
+  await writeFile(path.join(profile, 'mobile-devices.json'), '{damaged')
+  const damaged = trust()
+  await assert.rejects(damaged.count(), /暂停自动重连/)
+  await damaged.forget()
+  assert.equal(await trust().count(), 0)
 })
 test('private engine channel propagates cancellation, rejects unregistered calls and disconnects cleanly', async () => {
   let server: ReturnType<typeof rpcPeer>,

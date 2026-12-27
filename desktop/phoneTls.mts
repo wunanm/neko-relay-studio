@@ -30,10 +30,11 @@ export async function phoneTls(ip: string, ca?: { key: string; cert: string }) {
   return { key: privateKey, cert: pem, fingerprint: new X509Certificate(pem).fingerprint256 }
 }
 
-import path from 'node:path'
-import { exists, readJson, writeJson } from './profileStore.mjs'
-import { trustedPhones } from '../backend/src/orchestration/trustedPhones.mjs'
+import { unlink } from 'node:fs/promises'
 import { isIPv4 } from 'node:net'
+import path from 'node:path'
+import { trustedPhones } from '../backend/src/orchestration/trustedPhones.mjs'
+import { exists, readJson, writeJson } from './profileStore.mjs'
 
 async function makeRoot() {
   const pair = await makeKeys()
@@ -91,9 +92,19 @@ export function phoneOptions(
     (pending ??= authority().finally(() => {
       pending = undefined
     }))
+  // An interrupted write must never make the previous grant active again.
+  // Check only on demand so damaged phone data cannot block desktop startup.
+  const pendingDevices = file('devices-pending')
   const trusted = trustedPhones({
-    read: async () => (await load('devices')) ?? [],
-    write: (items: unknown) => store('devices', items),
+    read: async () => {
+      if (await exists(pendingDevices)) throw Error('手机授权更新中断，请清除授权记录后重新配对。')
+      return (await load('devices')) ?? []
+    },
+    write: async (items: unknown) => {
+      await writeJson(pendingDevices, { pending: true })
+      await store('devices', items)
+      await unlink(pendingDevices)
+    },
   })
   return {
     trusted,

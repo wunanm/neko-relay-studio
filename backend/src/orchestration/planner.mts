@@ -1,15 +1,17 @@
-import { required } from '../required.mjs'
-import type { StepSpec, JobState, JobRecord, RuntimeMember } from '../contracts.mjs'
+import type { JobRecord, JobState, RuntimeMember, StepSpec } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mjs'
-import { pathLimit } from './reviewBatches.mjs'
-import { duties, teamPlan, teamInstructions, planningMinimum } from './team.mjs'
-import { logRevision } from './repair.mjs'
-import { countedCalls } from './recovery.mjs'
+import { required } from '../required.mjs'
 import { browserInstructions } from './browserCases.mjs'
+import { parseTriage } from './decisionRouter.mjs'
+import { singlePlan } from './engine/plans.mjs'
 import { caseInstructions, generatedTestFile, generateSuite, testKinds } from './generatedTests.mjs'
 import { names, projectPlan, templateNodes } from './project.mjs'
-import { transition } from './workflow.mjs'
+import { countedCalls } from './recovery.mjs'
+import { logRevision } from './repair.mjs'
+import { pathLimit } from './reviewBatches.mjs'
 import { assignPlan } from './scheduler.mjs'
+import { duties, planningMinimum, teamInstructions, teamPlan } from './team.mjs'
+import { transition } from './workflow.mjs'
 
 const string = { type: 'string' }
 const list = (items: { type: string }) => ({ type: 'array', items })
@@ -89,6 +91,7 @@ export const plannerNode = {
 export const isPlanning = (state: JobState) => state.status === 'planning' && !!state.planning
 
 import { businessFile } from './exploration.mjs'
+
 function ensure(ok: unknown, code: string): asserts ok {
   if (!ok) throw Object.assign(Error(code), { code })
 }
@@ -123,6 +126,9 @@ export function planningPrompt(task: JobRecord) {
           : planning.pytest
             ? '交付 Python project，按指定的 .py 文件拆分业务模块。pytest 自动发现已有测试，禁止修改测试、依赖或配置。集成步骤依赖所有需要联调的实现。'
             : resolvePlanningPythonPython(),
+    ...(task.orchestration.verificationTier === 'V2' && planning.team?.size > 1
+      ? ['最后安排独立 reviewer 核对完整交付，预留一个独立成员席位，遵守指定人数及职责。']
+      : []),
     ...(planning.team
       ? teamInstructions(planning.team, planning.engineering, planning.native)
       : [
@@ -217,6 +223,31 @@ function validateShape(value: unknown, schema: Schema, batches: boolean, key?: s
   }
 }
 
+function requireTeamReview(state: JobState, steps: Parameters<typeof teamPlan>[1]['steps']) {
+  if (state.verificationTier === 'V2' && !steps.some((step) => step.duty === 'reviewer')) {
+    const team = state.planning.team
+    const slots = state.planning.engineering ? new Set(steps.map((node) => node.slot)).size : steps.length
+    if (team.mode === 'auto' && slots < Math.min(team.size, state.planning.memberCount)) {
+      steps.push({
+        duty: 'reviewer',
+        goal: '独立核对所有交付物与验收条件',
+        files: [],
+        after: [],
+        ...(state.planning.engineering && { slot: slots + 1 }),
+      })
+    } else if (
+      team.size > 1 &&
+      state.planning.memberCount > 1 &&
+      Object.keys(team.roles ?? {}).length < team.size
+    ) {
+      throw Object.assign(Error('REVIEW_REQUIRED'), {
+        code: 'REVIEW_REQUIRED',
+        hint: '请留出一个名额，在计划最后加入独立 reviewer。',
+      })
+    }
+  }
+}
+
 function decode(text: string, task: JobRecord) {
   const state = task.orchestration
   const { files, references, test, proposeFiles } = state.planning
@@ -243,6 +274,7 @@ function decode(text: string, task: JobRecord) {
           acceptanceCriteria: JobState['plan']['acceptanceCriteria']
         }
   if (state.planning.team) {
+    requireTeamReview(state, steps)
     if (!reviewBudget && countedCalls(state.invocations) + steps.length > state.policy.budgets.maxCalls)
       ensure(false, 'BUDGET_EXCEEDED')
     ;({ plan, project } = teamPlan(task, draft, state.planning.memberCount))
@@ -384,9 +416,92 @@ export function planDigest(state: JobState, hash: (value: unknown) => string) {
   })
 }
 
+// Local and triaged work use the same plan validators and assignment machinery as a flagship plan.
+// No artificial invocation (or zero-usage receipt) is recorded for a local decision.
+export function routineDraft(task: JobRecord, result: import('../contracts.mjs').L1TriageOutput) {
+  const { team, engineering } = task.orchestration.planning
+  const { writeScope, taskType, difficulty, why, acceptance, needsIndependentReview } = result
+  const basic = singlePlan(task.command, writeScope)
+  const duty = Object.values(team?.roles ?? {})[0] ?? basic.nodes[0].role
+  const steps = [
+    {
+      goal: task.command,
+      files: writeScope,
+      ...(team && { duty, after: [], ...(engineering && { slot: 1 }) }),
+    },
+    ...(needsIndependentReview
+      ? [
+          {
+            goal: '独立核对原始需求和交付物',
+            files: [],
+            ...(team && { duty: 'reviewer', after: [1], ...(engineering && { slot: 2 }) }),
+          },
+        ]
+      : []),
+  ]
+  return JSON.stringify({
+    deliverable: writeScope.length ? 'project' : 'text',
+    strategy: team ? 'team' : needsIndependentReview ? 'review_loop' : basic.strategy,
+    taskType,
+    difficulty,
+    why,
+    acceptance,
+    steps,
+  })
+}
+
+export function escalateTriage(state: JobState) {
+  state.decisionTier = 'L2'
+  state.verificationTier = 'V2'
+  state.nodeStates.planning = { status: 'pending' }
+  return state
+}
+
+function triageVerification(result: import('../contracts.mjs').L1TriageOutput) {
+  return result.needsIndependentReview ? 'V2' : result.writeScope.length ? 'V1' : 'V0'
+}
+
+function validateTriage(task: JobRecord, text: string) {
+  const { planning, recon } = task.orchestration
+  const { files, proposeFiles, textOnly, engineering, references, test } = planning
+  if (!recon) return null
+  const output = parseTriage(text, recon, {
+    command: task.command,
+    workspacePath: task.workspacePath,
+    mode: 'smart',
+    planning: { files, proposeFiles, textOnly, engineering, references, ...(test && { test }) },
+  })
+  if (!output || output.route === 'escalate_complex') return null
+  return output
+}
+
+function planPolicy(state: JobState, plan: JobState['plan'], project: ReturnType<typeof decode>['project']) {
+  const request = state.planning
+  const policy = { ...state.policy }
+  if (request.generateTests) {
+    // Text-only plans and purely manual criteria must never inherit an automatic write.
+    const requested = policy.automation
+    policy.automation = project?.suite
+      ? {
+          maxReworks: requested?.maxReworks ?? 2,
+          ...(request.visual && requested?.visualReserve && { visualReserve: requested.visualReserve }),
+          autoDeliver:
+            !project.live &&
+            requested?.autoDeliver === true &&
+            (project.suite.complete || !!(request.visual && project.suite.companions)),
+        }
+      : undefined
+  }
+  if (state.verificationTier === 'V2' && !plan.nodes.some((node) => node.independenceRequired)) {
+    if (policy.automation) policy.automation = { ...policy.automation, autoDeliver: false }
+    plan.assumptions.push('当前授权未包含独立核对席位。请人工核对交付内容。')
+  }
+  return policy
+}
+
 export function finishPlan(
   task: JobRecord,
-  call: import('../contracts.mjs').RecordedCall,
+  call: import('../contracts.mjs').RecordedCall | undefined,
   text: string,
   agents: RuntimeMember[],
   hash: (value: unknown) => string,
@@ -395,28 +510,24 @@ export function finishPlan(
   const state = task.orchestration
   const request = state.planning
   try {
-    const { plan, project, why, acceptance } = decode(text, task)
-    const { assignments, decisions, standby } = assignPlan(plan, state, agents)
-    const policy = { ...state.policy }
-    if (request.generateTests) {
-      // Text-only plans and purely manual criteria must never inherit an automatic write.
-      const requested = policy.automation
-      policy.automation = project?.suite
-        ? {
-            maxReworks: requested?.maxReworks ?? 2,
-            ...(request.visual && requested?.visualReserve && { visualReserve: requested.visualReserve }),
-            autoDeliver:
-              !project.live &&
-              requested?.autoDeliver === true &&
-              (project.suite.complete || !!(request.visual && project.suite.companions)),
-          }
-        : undefined
+    if (state.decisionTier === 'L1') {
+      const result = validateTriage(task, text)
+      if (!result) return escalateTriage(state)
+      state.verificationTier = triageVerification(result)
+      text = routineDraft(task, result)
     }
+    const { plan, project, why, acceptance } = decode(text, task)
+    if (state.decisionTier) {
+      if (plan.nodes.some((n) => n.role === 'reviewer')) state.verificationTier = 'V2'
+      Object.assign(plan, { decisionTier: state.decisionTier, verificationTier: state.verificationTier })
+    }
+    const { assignments, decisions, standby } = assignPlan(plan, state, agents)
+    const policy = planPolicy(state, plan, project)
     const reviewNode = plan.nodes.find((n: { role: string }) => n.role === 'reviewer')
     const reviewer = reviewNode && agents.find((a) => a.agentId === assignments[reviewNode.id])
     const visualAgent = reviewer?.capabilities?.inputTypes?.includes('image')
       ? reviewer.agentId
-      : call.agentId
+      : call?.agentId
     const proposed = {
       ...state,
       policy,
@@ -428,7 +539,7 @@ export function finishPlan(
         ...request,
         why,
         acceptance,
-        invocationId: call.id,
+        ...(call && { invocationId: call.id }),
         ...(request.visual && { visualAgent }),
       },
       workflow: plan.nodes.some((n: StepSpec) => n.independenceRequired)
@@ -447,11 +558,13 @@ export function finishPlan(
         planHash: planDigest(proposed as JobState, hash),
       }
     )
-    call.resultHash = required(next, 'next').planHash
+    if (call) call.resultHash = required(next, 'next').planHash
     return next
   } catch (e) {
     const code = e instanceof SyntaxError ? 'INVALID_PLAN_JSON' : String(errorInfo(e).code ?? 'INVALID_PLAN')
+    if (!call) throw e
     call.validationError = code
+    if (state.decisionTier === 'L1') return escalateTriage(state)
     const fixCases = state.policy.automation && ['INVALID_TEST_CASE', 'VISUAL_CASE_REQUIRED'].includes(code)
     const canCorrect = !request.repair || (fixCases && request.corrections === 1)
     const needed = planningMinimum(request.team) + Number(!!request.visual)

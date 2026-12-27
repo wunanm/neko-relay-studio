@@ -388,6 +388,110 @@ export function replacement(state: JobState, node: StepSpec, reason: string, age
   if (choices.length) return decision(node, choices[0], choices, state.planVersion + 1)
 }
 
+// Only use seats that could lawfully plan this request. A fallback to the
+// regular planner is preferable to an extra heavyweight classification call.
+export function chooseTriageModel(state: JobState, pool: RuntimeMember[]): RuntimeMember | undefined {
+  const team = state.planning?.team
+  const candidates = pool.filter((agent) => {
+    if (
+      (team && !team.members.includes(agent.agentId)) ||
+      !allowed(agent, state, true) ||
+      agent.metered ||
+      agent.priced ||
+      agent.health?.status !== 'available' ||
+      agent.health.remaining === 0 ||
+      (state.context?.attachments?.length && !agent.capabilities?.inputTypes?.includes('image'))
+    )
+      return false
+    const low =
+      agent.reasoningEffort === 'low' ||
+      agent.effort === 'low' ||
+      (!agent.reasoningEffort && agent.agentId === 'codex') ||
+      /(?:^|[-_.:/])(?:flash|haiku|low|hydrogen)(?:$|[-_.:/])/i.test(agent.modelId ?? '')
+    if (!low) return false
+    try {
+      return !agent.current || agent.current()
+    } catch {
+      return false
+    }
+  })
+  const rows = rank(
+    { id: 'planning', role: 'planner', capabilities: ['text'], writeScope: [], dependsOn: [] },
+    state,
+    candidates
+  )
+  const eligible = rows.map((row) =>
+    required(
+      candidates.find((a) => a.agentId === row.agentId),
+      'triage member'
+    )
+  )
+  return (
+    eligible.find((a) => {
+      const acp = a.capabilities?.acp
+      return acp && 'state' in acp && acp.state === 'connected'
+    }) ?? eligible[0]
+  )
+}
+
+function family(agent: RuntimeMember) {
+  const model = agent.modelId?.toLowerCase()
+  if (!model) return
+  if (/(?:^|[/:])(?:gpt|o[1-9]|codex)/.test(model)) return 'gpt'
+  return model.match(/(?:^|[/:])(claude|gemini|deepseek|kimi|qwen|llama|mistral|grok)/)?.[1]
+}
+
+function distinctProviders(agents: RuntimeMember[]) {
+  const ids = new Map(agents.map((a) => [a.agentId, a]))
+  return (author: string, reviewer: string) => {
+    const a = ids.get(author),
+      b = ids.get(reviewer)
+    if (!a || !b) return false
+    if (a.providerId && b.providerId && a.providerId !== b.providerId) return true
+    const first = family(a),
+      second = family(b)
+    return !!first && !!second && first !== second
+  }
+}
+
+// Reuse the exact assignment solver for constrained teams. Never replace a
+// fixed seat or silently skip a planner in order to change model families.
+function reviewTeam(
+  nodes: StepSpec[],
+  choices: ReturnType<typeof rank>[],
+  team: JobState['planning']['team'],
+  planner: string | undefined,
+  different: ReturnType<typeof distinctProviders>
+) {
+  const initial = matchTeam(nodes, choices, team, planner)
+  const review = nodes.findIndex((n) => n.independenceRequired)
+  if (
+    review < 0 ||
+    initial.every((row, i) => i === review || different(row.agentId, initial[review].agentId))
+  )
+    return initial
+  for (const { agentId } of choices[review]) {
+    if (!team.members.includes(agentId)) continue
+    const constrained = choices.map((rows, i) =>
+      rows.filter((row) => (i === review ? row.agentId === agentId : different(row.agentId, agentId)))
+    )
+    if (constrained.some((rows) => !rows.length)) continue
+    try {
+      return matchTeam(nodes, constrained, team, planner)
+    } catch (error) {
+      if (
+        !(
+          error instanceof Error &&
+          'code' in error &&
+          ['TEAM_UNAVAILABLE', 'TEAM_ROLE_CONFLICT'].includes(String(error.code))
+        )
+      )
+        throw error
+    }
+  }
+  return initial
+}
+
 export function choosePlanner(state: JobState, agents: RuntimeMember[], node: StepSpec) {
   const team = state.planning?.team
   if (team) agents = agents.filter((a) => team.members.includes(a.agentId))
@@ -410,14 +514,22 @@ export function choosePlanner(state: JobState, agents: RuntimeMember[], node: St
 export function assignPlan(plan: JobState['plan'], state: JobState, agents: RuntimeMember[]) {
   const assignments: Record<string, string> = {}
   const decisions: ReturnType<typeof decision>[] = []
-  const choices = plan.nodes.map((node) => rank(node, state, agents, plan))
+  const different = distinctProviders(agents)
+  const choices = plan.nodes.map((node) =>
+    rank(node, state, agents, plan).filter(
+      (row) =>
+        (!node.selection?.pinned || row.agentId === node.selection.pinned) &&
+        (!node.selection?.candidates || node.selection.candidates.includes(row.agentId))
+    )
+  )
   if (choices.some((rows) => !rows.length))
     throw Object.assign(Error('没有可用成员'), { code: 'NO_ELIGIBLE_MEMBER' })
   const team = state.planning?.team
   if (team) {
-    const planner = state.invocations.findLast(
-      (c) => c.kind === 'planner' || c.kind === 'plan_repair'
-    )?.agentId
+    const planner =
+      state.decisionTier === 'L1'
+        ? undefined
+        : state.invocations.findLast((c) => c.kind === 'planner' || c.kind === 'plan_repair')?.agentId
     // Schedule distinct people, then reuse each binding across its ordered steps.
     const groups = new Map<string | number, number[]>()
     plan.nodes.forEach((node, i) => {
@@ -437,11 +549,12 @@ export function assignPlan(plan: JobState['plan'], state: JobState, agents: Runt
         ]
       })
     )
-    const selected = matchTeam(
+    const selected = reviewTeam(
       indexes.map((group) => plan.nodes[group[0]]),
       common,
       team,
-      planner
+      planner,
+      different
     )
     const owners = new Map([...groups.keys()].map((key, i) => [key, selected[i].agentId]))
     const standby: Record<string, string[]> = {}
@@ -473,7 +586,14 @@ export function assignPlan(plan: JobState['plan'], state: JobState, agents: Runt
         (n, r) => n + (Number.isFinite(r.priority) ? r.priority : state.selection.preferred.length),
         0
       )
-    pairs.sort((a, b) => cost(a) - cost(b) || b[0].score + b[1].score - (a[0].score + a[1].score))
+    const independent = (pair: ReturnType<typeof rank>) =>
+      Number(!!plan.nodes[last].independenceRequired && different(pair[0].agentId, pair[1].agentId))
+    pairs.sort(
+      (a, b) =>
+        independent(b) - independent(a) ||
+        cost(a) - cost(b) ||
+        b[0].score + b[1].score - (a[0].score + a[1].score)
+    )
     ;[selected[last - 1], selected[last]] = pairs[0]
   }
   plan.nodes.forEach((node, i) => {
@@ -500,6 +620,29 @@ export function assignPlan(plan: JobState['plan'], state: JobState, agents: Runt
   return { assignments, decisions, standby }
 }
 
+// Keep all retained assignments intact. A recovery reviewer must not be a
+// past or current author, or take a seat reserved by a fixed team.
+export function chooseRecoveryReviewer(state: JobState, node: StepSpec, pool: RuntimeMember[]) {
+  const team = state.planning.team
+  if (team && (team.mode !== 'auto' || state.plan.nodes.length >= team.size)) return
+  const authors = new Set(state.plan.nodes.map((n) => assignedTo(state, n)))
+  for (const attempt of state.attempts)
+    if (state.plan.nodes.some((n) => n.id === attempt.nodeId)) authors.add(attempt.agentId)
+  const candidates = pool.filter(
+    (a) =>
+      !authors.has(a.agentId) &&
+      !a.explicit &&
+      !a.metered &&
+      !a.priced &&
+      (!team || team.members.includes(a.agentId)) &&
+      state.selection.candidates?.includes(a.agentId)
+  )
+  const choices = rank(node, state, candidates)
+  const different = distinctProviders(pool)
+  const best = choices.find((c) => [...authors].every((id) => different(id, c.agentId))) ?? choices[0]
+  return best && decision(node, best, choices, state.planVersion + 1)
+}
+
 export const assignedTo = (state: JobState, node: StepSpec) =>
   state.handoffs?.[node.id]?.to ?? state.assignments?.[node.id] ?? node.selection?.pinned
 
@@ -513,15 +656,24 @@ export function handoff(
   now: string,
   call?: { id: string }
 ) {
+  const planning = node.role === 'planner'
+  const tiered = !planning && state.decisionTier && state.mode === 'smart'
+  const recoverable =
+    tiered && ['429', 'HTTP_429', 'RATE_LIMITED', 'TIMEOUT', 'R1_EXHAUSTED'].includes(reason)
   if (
     !state.selection.autoHandoff ||
     state.handoffs?.[node.id] ||
-    !unavailable.has(reason) ||
+    (!unavailable.has(reason) && !recoverable) ||
+    state.nodeStates[node.id]?.repairStage === 'R3_ESCALATED' ||
+    state.invocations.some((c) => c.status === 'unknown') ||
+    (reason === 'TIMEOUT' &&
+      !state.invocations.some(
+        (c) => c.id === call?.id && c.providerCallState === 'definitely_not_executed'
+      )) ||
     state.blockedReason ||
     !['queued', 'running', 'planning'].includes(state.status)
   )
     return false
-  const planning = node.role === 'planner'
   const approved = planning ? state.selection.candidates : state.standby?.[node.id]
   if (!approved?.length) return false
   const team = state.planning?.team
@@ -556,7 +708,7 @@ export function handoff(
       ).length
   const { maxCalls, maxWallMs } = state.policy.budgets
   if (
-    countedCalls(state.invocations) + remaining > maxCalls ||
+    countedCalls(state.invocations) + remaining + Number(!!state.planning?.visual) > maxCalls ||
     (state.startedAt && Date.parse(now) - Date.parse(state.startedAt) >= maxWallMs)
   )
     return false
@@ -588,6 +740,11 @@ export function handoff(
     status: 'pending',
     updatedAt: now,
     repairRound: state.nodeStates[node.id].repairRound,
+    ...(tiered && {
+      repairStage: 'R2_HANDOFF',
+      inPlaceRepairs: state.nodeStates[node.id].inPlaceRepairs,
+      retryReason: state.nodeStates[node.id].retryReason,
+    }),
   }
   return true
 }

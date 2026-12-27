@@ -7,6 +7,7 @@ import { inspectDelivery, literals } from './delivery.mjs'
 import type { ChannelDirectory } from './drivers/channelMembers.mjs'
 import { bindMember } from './drivers/channelMembers.mjs'
 import { readDecision, relayInstructions } from './drivers/relayTool.mjs'
+import { reviewerLimit } from './review.mjs'
 import type { Body, Result, Room, Roster } from './roomTypes.mjs'
 import { runRoundtable } from './roundtable.mjs'
 
@@ -54,13 +55,17 @@ export function approval(body: Body, group: Channel, directory: ChannelDirectory
   requireValid(body.relay?.mode == null || body.relay.mode === 'pipeline')
   const roster = approvedRoster(body, group, directory)
   const { limit } = body.relay
-  const reviewLimit = body.relay.extended === true ? 12000 : 1200
   const { reviewer, maxChars, reworks = 0, compact = true, format = 'text' } = body.relay
   requireValid(['text', 'line', 'json'].includes(format))
   requireValid(typeof compact === 'boolean' && Number.isInteger(reworks) && reworks >= 0 && reworks <= 3)
   requireValid(!reworks || (reviewer && limit >= 2 + 2 * reworks))
   requireValid(reviewer == null || (roster.has(reviewer) && reviewer !== body.target))
   requireValid(maxChars == null || (Number.isSafeInteger(maxChars) && maxChars > 0 && maxChars <= 32000))
+  const reviewerKey = reviewer && roster.get(reviewer)?.key
+  const context = reviewerKey ? directory.routes.get(reviewerKey)?.option.contextWindow : undefined
+  const limitByContext = reviewerLimit(context)
+  // Older saved grants without long-form consent must not silently disclose more text.
+  const reviewLimit = body.relay.extended === true ? limitByContext : Math.min(1200, limitByContext)
   const workers = [...roster.values()].filter((m) => m.id !== reviewer)
   const names = workers.map(({ id, name, role }) => ({ id, name, role }))
   const questions = new Set(),
@@ -121,7 +126,7 @@ export function approval(body: Body, group: Channel, directory: ChannelDirectory
         result.reworks >= reworks ||
         !author ||
         draft.length > reviewLimit ||
-        note.length > (reviewLimit === 1200 ? 800 : 2400) ||
+        note.length > (body.relay?.extended === true ? 2400 : 800) ||
         this.index + 2 > limit ||
         !usage ||
         !fingerprint(note) ||

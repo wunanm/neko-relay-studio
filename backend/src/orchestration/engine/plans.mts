@@ -13,7 +13,7 @@ interface ResponseNode {
   reviewTargets?: string[]
   independenceRequired?: boolean
 }
-export function singlePlan(command: string) {
+export function singlePlan(command: string, writeScope: string[] = []) {
   return {
     schemaVersion: 1,
     goal: command,
@@ -24,19 +24,24 @@ export function singlePlan(command: string) {
     blockingQuestions: [],
     strategy: 'single',
     acceptanceCriteria: [
-      { id: 'delivery', description: '交付符合需求的文本结果', required: true, scope: 'integrated_tree' },
+      {
+        id: 'delivery',
+        description: writeScope.length ? '仅修改授权文件并通过定向检查' : '交付符合需求的文本结果',
+        required: true,
+        scope: 'integrated_tree',
+      },
     ],
     nodes: [
       {
         id: 'respond',
-        role: 'researcher',
+        role: writeScope.length ? 'developer' : 'researcher',
         goal: command,
         difficulty: 'low',
         capabilities: ['text'],
         dependsOn: [],
-        deliverables: ['result.md'],
+        deliverables: writeScope.length ? [...writeScope] : ['result.md'],
         acceptanceIds: ['delivery'],
-        writeScope: [],
+        writeScope,
       },
     ] as ResponseNode[],
   }

@@ -53,7 +53,14 @@ export type Delta = {
   chunk?: { key: string; offset: number; text: string }
 }
 export type RoomFrame = Delta & { snapshot?: Delta; resumed?: boolean }
-export type Rights = { chat?: boolean; approve?: boolean; write?: boolean; amend?: boolean; member?: string }
+export type Rights = {
+  chat?: boolean
+  approve?: boolean
+  planOnly?: boolean
+  write?: boolean
+  amend?: boolean
+  member?: string
+}
 export type TaskRef = { id: string; status: string; title: string }
 export type Task = TaskRef & {
   labels?: Record<string, string>

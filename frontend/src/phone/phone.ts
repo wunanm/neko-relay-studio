@@ -1,7 +1,8 @@
 import { $ } from './dom'
-import type { Snapshot, Payload } from './types'
 import { phoneChat, phoneTask } from './phoneChat.js'
 import { phoneEvents, phoneRequests } from './phoneStream.js'
+import type { Payload, Snapshot } from './types'
+
 const requests = phoneRequests()
 const time = (value: string | number) =>
   value ? new Date(value).toLocaleTimeString('zh-CN', { hour12: false }) : ''
@@ -188,7 +189,7 @@ async function accessDevice(value?: CryptoKeyPair) {
 }
 const encodeDevice = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
 async function phoneIdentity(create = false) {
-  if (location.port !== '52147' || !crypto.subtle) return
+  if (!['52147', '42147'].includes(location.port) || !crypto.subtle) return
   let pair = await accessDevice()
   if (!pair && create) {
     pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
