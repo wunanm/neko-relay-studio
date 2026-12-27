@@ -2,25 +2,32 @@
 
 <img src="frontend/public/sprites/star-gem.webp" width="76" alt="Neko"/>
 
-# Neko 1.2
-
-> 此开发分支用于验证 6.4.0。公开下载仍是 1.2.0（构建 6.3.1）。开发版会升级任务库格式，请使用独立测试目录。详见[工作区和存储迁移](docs/WORKSPACE.md)。
+# Neko 1.3
 
 **让几位 AI 工友在同一个群里读代码、讨论方案、互相复核。你来决定哪些修改可以写回。**
 
-[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.2.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
+[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.3.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
 
-[![开源版本 1.2.0](https://img.shields.io/badge/Neko-1.2.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.2.0)
+[![开源版本 1.3.0](https://img.shields.io/badge/Neko-1.3.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.3.0)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-3577b8)](#下载与升级)
 [![代码许可 MIT](https://img.shields.io/badge/code-MIT-427965)](LICENSE)
 
 </div>
 
-![Neko 1.1 工友群示例，展示点名、引用、交接和独立核对](docs/neko-chat.png)
+![在任务详情中核对外部修改和工友的修改，选择要保留的内容](docs/workspace-review.png)
 
-*Neko 1.1 桌面端 · 猫猫给出检查思路，小克接手复核。截图使用演示数据，可用模型取决于本机接入。*
+*Neko 1.3 桌面端 · 两处修改碰到同一行时，在写回前逐段核对。截图使用演示数据。*
 
-## 1.2 有哪些变化
+## 1.3 有哪些变化
+
+- **保留同时发生的修改。** 你在另一个编辑器里改了无关文件，工友仍能交付。同一文件中互不重叠的改动会合并成新候选，等你看过最终差异再写回。冲突可逐段选择。
+- **工友只拿到获准的快照。** 每个工作区有独立的文件和 Git 元数据，不接入原仓对象库或历史。大批小文件可提前准备，交付前再核验。
+- **任务记录按需读取。** 查看列表时先读摘要，打开任务再载入明细。过去的操作回执继续保留所引用的内容。
+- **更容易核对发出的材料。** 转任务时，主动上传的文本和项目源码引用分开选择。窄窗口下仍可返回会话和断开手机。长差异可以分段浏览。
+
+**5,000 个文件实测**　Linux 内存文件系统从零创建工作区用时 80.50–118.38 毫秒。Windows 11 的 NTFS 从零创建用时 **3,520.78 毫秒**。提前建好后，重新核验并交给另一进程用时 59.92–67.99 毫秒。预建尚未完成时，工友仍需等待。安装后另做的 24 次调度复验有一次用时 354.34 毫秒。 [了解测试条件和限制](docs/PERFORMANCE.md#工作区耗时)
+
+## 怎样分工和审批
 
 - 智能编排可以把纯文本任务和范围明确的单文件修改直接交给一位工友。需要判断范围时，先请一位轻量工友分流。跨模块改动、指定测试套件或多人分工仍保留完整规划。
 - 在桌面确认本轮成员、权限和预算后，符合条件的任务可以直接在隔离工作区开始。修改不会直接写回原项目。已有授权不够或需要运行项目脚本时，应用会要求核对计划。
@@ -36,6 +43,15 @@
 1. **把工友请进群。** 在「工友」检查本机接入，在「消息」点 ＋ 建群。可以让小龙用 Codex，让猫猫和小克通过 Antigravity 使用 Gemini 和 Claude，让大肥鱼通过百炼使用 DeepSeek。接入一位就能开始私聊。
 2. **先查一遍代码。** 在「群项目」关联目录，选一位支持只读查阅的工友，勾选「探索」，再发送「从提交订单到扣库存，哪些地方可能重试？请列出文件和函数」。发出后只授权本次查阅，回复里可以展开阅读记录。
 3. **再决定改哪里。** 引用发现，请另一位工友核对。选中合适的回复点「转任务」，写清验收条件，例如「同一订单重复提交两次，库存只减少一次」。在右侧「任务详情」里查看进度、差异、终端和预览，确认后再写回。
+
+<details>
+<summary>查看转任务时的资料选择和授权示例</summary>
+
+示例选中了工友原稿和本轮文本附件。展开「预览提交的需求和参考资料」可以核对本轮提交的文字。还需在底部确认授权范围、调用上限和时限。
+
+![新建工程任务，四份参考资料中选择两份，底部显示权限和预算](docs/task-consent.png)
+
+</details>
 
 ## 什么时候用圆桌，什么时候用接力
 
@@ -83,18 +99,20 @@
 
 ## 下载与升级
 
-**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v1.2.0/Neko-Relay-Studio-6.3.1-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v1.2.0/Neko-Relay-Studio-6.3.1-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v1.2.0/Neko-Relay-Studio-6.3.1-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.2.0)
+**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v1.3.0/Neko-Relay-Studio-6.4.0-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v1.3.0/Neko-Relay-Studio-6.4.0-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v1.3.0/Neko-Relay-Studio-6.4.0-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.3.0)
 
-**GitHub 上的 Neko 1.2.0 对应桌面构建 6.3.1。** 从 1.1.0 升级后，应用内版本会从 6.2.2 变成 6.3.1。安装程序和更新清单沿用递增的构建号，便于识别升级与回退。先在「版本与数据」备份资料，另行备份自己的项目。退出应用后安装到原目录。
+**GitHub 上的 Neko 1.3.0 对应桌面构建 6.4.0。** 从 1.2.0 升级时，应用内版本会从 6.3.1 变成 6.4.0。
+
+**这次升级会迁移任务库。** 先在「版本与数据」创建备份。退出 Neko 后另存一份完整应用资料，独立备份项目，再安装到原目录。旧版不能直接打开迁移后的任务库。回退时请恢复升级前的整套应用和资料。[查看升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
 
 在下载目录打开 PowerShell，计算哈希并与下方完整值核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-6.3.1-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-6.4.0-win-x64.exe
 ```
 
 ```text
-33e660ee50023f535ef344c9c8c3ce9f147f1846e97e16f81a2b60857c59daff
+e1ef342f22da11568d80bf2162abe4ac515aef8c73ae15688e85b8459edff3dc
 ```
 
 这个构建使用本机测试签名，尚无 Windows 受信任发布者签名。哈希可用来核对文件是否一致。哈希不符或系统拦截时请停止安装，保留系统防护，不要导入测试签名证书。
@@ -125,6 +143,8 @@ npm --prefix frontend run build
 npm --prefix desktop run brand
 npm --prefix desktop start
 ```
+
+如需编译工作区加速组件，请先准备 C++ 构建工具并运行 `npm run build:workspace`，详见[构建和验证隔离对象池](docs/WORKSPACE.md#构建和验证隔离对象池)。
 
 环境变量仅对当前 PowerShell 会话及其子进程生效。下次调试时重新设置这三个变量。修改前端后重新构建，测试命令和目录说明见[贡献指南](CONTRIBUTING.md)。
 
