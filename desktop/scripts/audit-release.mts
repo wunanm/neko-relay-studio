@@ -2,10 +2,10 @@
 // includes paths, user settings, request IDs, prompts or task database contents.
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { inventory } from './audit-installed.mjs'
+import { inventory } from './audit-installed.mts'
 import { readFile, writeFile, realpath, readdir } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
-import { parseManifest, checkSetup } from '../updates.mjs'
+import { parseManifest, checkSetup } from '../updates.mts'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const { values, positionals: inputs } = parseArgs({
@@ -45,7 +45,7 @@ type ReleaseRun = {
 }
 const modes = ['fresh', 'adapter', 'upgrade']
 async function collect(inputs: string[]) {
-  const { verificationRoot } = await import('../../backend/scripts/verification-temp.mjs')
+  const { verificationRoot } = await import('../../backend/scripts/verification-temp.mts')
   const base = await realpath(verificationRoot)
   const dist = values.dist ? await realpath(values.dist) : path.join(root, 'desktop/dist')
   const runs: Record<string, ReleaseRun> = {}

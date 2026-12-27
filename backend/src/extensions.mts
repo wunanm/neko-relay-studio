@@ -1,6 +1,6 @@
-import { errorInfo } from './errorInfo.mjs'
-import { hostSettings } from './settings.mjs'
-import { httpError } from './store.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { hostSettings } from './settings.mts'
+import { httpError } from './store.mts'
 
 type StageCounts = () => Record<string, number> | Promise<Record<string, number>>
 type State = { enabled: boolean; grants: string[] }

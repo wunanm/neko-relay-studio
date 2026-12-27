@@ -1,5 +1,5 @@
-import { required } from '../required.mjs'
-import { errorInfo } from '../errorInfo.mjs'
+import { required } from '../required.mts'
+import { errorInfo } from '../errorInfo.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -17,10 +17,10 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises'
-import { captureBaseline, loadBaseline } from './workspace/baseline.mjs'
-import { diffManifest, scanManifest, sha256 } from './workspace/manifest.mjs'
-import { limits } from './workspace/policy.mjs'
-import { createMemberWorkspace, workspacePolicy } from './workspace/materialize.mjs'
+import { captureBaseline, loadBaseline } from './workspace/baseline.mts'
+import { diffManifest, scanManifest, sha256 } from './workspace/manifest.mts'
+import { limits } from './workspace/policy.mts'
+import { createMemberWorkspace, workspacePolicy } from './workspace/materialize.mts'
 
 async function setup(t: import('node:test').TestContext) {
   const parent = await mkdtemp(path.join(tmpdir(), 'neko-b0-'))

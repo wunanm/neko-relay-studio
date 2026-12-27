@@ -1,14 +1,14 @@
-import { taskFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { taskFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { pretrain } from '../../scripts/pretrain-history.mjs'
-import { installExperience } from './experience.mjs'
-import { trainDecision } from './decisionNetwork.mjs'
+import { pretrain } from '../../scripts/pretrain-history.mts'
+import { installExperience } from './experience.mts'
+import { installDecisionNetwork, trainDecision } from '../../scripts/experiments/decisionNetwork.mts'
 
 function task(id: string, origin = 'measured', generation = 1) {
   const file = 'private-path.ts',
@@ -103,7 +103,7 @@ test('历史预训练只带走已归因的特征，重跑共享权重，重算�
   assert.equal(readFileSync(file).includes('private-'), false)
   const db = new DatabaseSync(file)
   try {
-    const learned = installExperience(db, false, { strategy: 'offline' })
+    const learned = installExperience(db, false, { strategy: 'offline', install: installDecisionNetwork })
     const change = (action: string) =>
       learned.change({ action, expectedRevision: learned.report().revision, confirmed: true })
     const weights = () => db.prepare('SELECT model FROM core_networks').get()?.model

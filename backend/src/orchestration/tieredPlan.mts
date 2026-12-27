@@ -1,8 +1,8 @@
 import type { DraftInput, JobRecord, JobState, RuntimeMember } from '../contracts.mjs'
-import { routeDecision, triageSchema } from './decisionRouter.mjs'
-import { escalateTriage, finishPlan, routineDraft } from './planner.mjs'
-import { recon } from './recon.mjs'
-import { planningMinimum } from './team.mjs'
+import { routeDecision, triageSchema } from './decisionRouter.mts'
+import { escalateTriage, finishPlan, routineDraft } from './planner.mts'
+import { recon } from './recon.mts'
+import { planningMinimum } from './team.mts'
 
 export async function prepareDecision(
   task: JobRecord,

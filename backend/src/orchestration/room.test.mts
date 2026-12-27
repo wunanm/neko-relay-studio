@@ -32,7 +32,7 @@ async function migrateRoom(request: FixtureRequest, task: JobRecord) {
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 test('room / notes, mentions, thread scope, private boundaries, no replay and restart', async (t) => {
   const calls: string[] = []
@@ -199,8 +199,8 @@ test('desktop archive / legacy running records remain byte-identical on launch a
   const { mkdtemp, rm, writeFile, readFile } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const path = await import('node:path')
-  const { createRelayServer } = await import('../server.mjs')
-  const { tcpPort } = await import('../tcpPort.mjs')
+  const { createRelayServer } = await import('../server.mts')
+  const { tcpPort } = await import('../tcpPort.mts')
   const root = await mkdtemp(path.join(tmpdir(), 'neko-archive-')),
     file = path.join(root, 'tasks.json')
   const original = JSON.stringify([
@@ -251,8 +251,8 @@ test('consultation / only channels deliver opt-in records to local and compatibl
   const { mkdtemp, rm } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const path = await import('node:path')
-  const { createRelayServer } = await import('../server.mjs')
-  const { tcpPort } = await import('../tcpPort.mjs')
+  const { createRelayServer } = await import('../server.mts')
+  const { tcpPort } = await import('../tcpPort.mts')
   const root = await mkdtemp(path.join(tmpdir(), 'neko-chat-context-'))
   const seen: unknown[] = []
   const server = await createRelayServer({

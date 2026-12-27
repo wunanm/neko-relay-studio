@@ -13,7 +13,6 @@ const sourceFiles = execFileSync('git', ['ls-files', '--cached', '--others', '--
     (name) =>
       /\.(?:[cm]?[jt]sx?|css|jsonc?)$/i.test(name) &&
       !/(?:^backend\/models\/|(?:^|\/)package-lock\.json$)/.test(name) &&
-      name !== 'packages/protocol/runtime.mjs' &&
       existsSync(path.join(root, name))
   )
 const files = process.argv.includes('--channels')

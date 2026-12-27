@@ -4,7 +4,7 @@ import { createServer as httpServer } from 'node:http'
 import { createServer as httpsServer } from 'node:https'
 import { homedir, networkInterfaces } from 'node:os'
 import path from 'node:path'
-import { createRelayServer } from './server.mjs'
+import { createRelayServer } from './server.mts'
 
 const digest = (value: string) => createHash('sha256').update(value).digest()
 

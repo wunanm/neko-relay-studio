@@ -1,4 +1,4 @@
-import { childEnv } from '../backend/src/runtimeSafety.mjs'
+import { childEnv } from '../backend/src/runtimeSafety.mts'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'

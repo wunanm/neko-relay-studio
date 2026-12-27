@@ -1,10 +1,10 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState, RecordedCall } from '../contracts.mjs'
-import { includeExtras } from './reviewedChanges.mjs'
-import { reviewBatches } from './reviewBatches.mjs'
-import { integrate, integratedFiles } from './merge.mjs'
-import { checkpoint, pendingReceipts } from './recovery.mjs'
-import { transition } from './workflow.mjs'
+import { includeExtras } from './reviewedChanges.mts'
+import { reviewBatches } from './reviewBatches.mts'
+import { integrate, integratedFiles } from './merge.mts'
+import { checkpoint, pendingReceipts } from './recovery.mts'
+import { transition } from './workflow.mts'
 
 const done = (status: string) => status === 'succeeded' || status === 'skipped'
 

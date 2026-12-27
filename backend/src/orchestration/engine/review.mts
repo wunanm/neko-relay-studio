@@ -1,7 +1,7 @@
 import type { JobState, RecordedCall } from '../../contracts.mjs'
-import { reviewText } from '../project.mjs'
-import { readReview } from '../review.mjs'
-import { previousFeedback } from './promptBuilder.mjs'
+import { reviewText } from '../project.mts'
+import { readReview } from '../review.mts'
+import { previousFeedback } from './promptBuilder.mts'
 
 export function reviewTargets(state: JobState) {
   return state.plan.nodes
@@ -15,7 +15,7 @@ export function recordReview(
   text: string,
   now: string,
   hash: (value: unknown) => string,
-  probe?: Awaited<ReturnType<typeof import('../isolatedJs.mjs').reproduceReview>>
+  probe?: Awaited<ReturnType<typeof import('../isolatedJs.mts').reproduceReview>>
 ) {
   const verdict = readReview(
     text,

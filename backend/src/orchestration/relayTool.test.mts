@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readDecision } from './drivers/relayTool.mjs'
+import { readDecision } from './drivers/relayTool.mts'
 
 const decision = { action: 'done', text: '已完成喵！', to: '', question: '', options: [] }
 const payload = JSON.stringify(decision)

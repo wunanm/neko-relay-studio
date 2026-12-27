@@ -1,9 +1,9 @@
 import type { JobRecord, JobState, RuntimeMember, SqlStore } from '../../contracts.mjs'
-import { required } from '../../required.mjs'
-import { needsReviewTest, readyNodes } from '../graph.mjs'
-import { integrate } from '../merge.mjs'
-import { escalateTriage, isPlanning, planDigest, plannerNode } from '../planner.mjs'
-import { checkpoint, countedCalls } from '../recovery.mjs'
+import { required } from '../../required.mts'
+import { needsReviewTest, readyNodes } from '../graph.mts'
+import { integrate } from '../merge.mts'
+import { escalateTriage, isPlanning, planDigest, plannerNode } from '../planner.mts'
+import { checkpoint, countedCalls } from '../recovery.mts'
 import {
   allowed,
   assignedTo,
@@ -12,10 +12,10 @@ import {
   handoff,
   planningPool,
   priorFailure,
-} from '../scheduler.mjs'
-import { planningMinimum } from '../team.mjs'
-import { visualNode } from '../visualComparison.mjs'
-import { transition } from '../workflow.mjs'
+} from '../scheduler.mts'
+import { planningMinimum } from '../team.mts'
+import { visualNode } from '../visualComparison.mts'
+import { transition } from '../workflow.mts'
 import type { Services } from './services.mjs'
 
 export function createWaveScheduler({
@@ -30,7 +30,7 @@ export function createWaveScheduler({
   update,
   markStarted,
   participants,
-  read,
+  readMembers,
 }: Services<
   | 'hash'
   | 'progress'
@@ -43,8 +43,8 @@ export function createWaveScheduler({
   | 'update'
   | 'markStarted'
   | 'participants'
-  | 'read'
->) {
+> &
+  Required<Services<'readMembers'>>) {
   // Reserve a whole ready wave in one transaction. A failed sibling cannot start a partial batch.
   function wave(task: JobRecord, now: string, db: SqlStore, pool: RuntimeMember[]) {
     const initial = task.orchestration
@@ -207,7 +207,7 @@ export function createWaveScheduler({
     id: string,
     controller: AbortController,
     state: JobState,
-    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
+    firstPlan?: import('../desktopLaunch.mts').FirstPlan
   ) {
     // Keep transient quota failures local to this planning request.
     const pool = await planningPool(state, agents, controller.signal)
@@ -262,7 +262,7 @@ export function createWaveScheduler({
   function waitOffline(id: string, state: JobState) {
     if (!isOnline || isOnline()) return false
     const remote = (a?: RuntimeMember) => a?.connection && a.providerId !== 'local'
-    const agents = participants(read(id))
+    const agents = participants(readMembers(id))
     const needsConnection = isPlanning(state)
       ? agents.filter((a: RuntimeMember) => allowed(a, state, true)).every(remote)
       : (visualNode(state) ? [required(visualNode(state), 'visualNode')] : readyNodes(state)).some((node) =>

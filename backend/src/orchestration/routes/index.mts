@@ -1,8 +1,8 @@
-import { validateRequest } from '../../../../packages/protocol/runtime.mjs'
-import { channelRoutes } from './channels.mjs'
-import { projectRoutes } from './projects.mjs'
-import { systemRoutes } from './system.mjs'
-import { taskRoutes } from './tasks.mjs'
+import { validateRequest } from '../../../../packages/protocol/index.mts'
+import { channelRoutes } from './channels.mts'
+import { projectRoutes } from './projects.mts'
+import { systemRoutes } from './system.mts'
+import { taskRoutes } from './tasks.mts'
 
 export function createRoutes(services: import('./services.mjs').RouteServices) {
   // Preserve the original lookup order. A family delegates only unmatched requests.

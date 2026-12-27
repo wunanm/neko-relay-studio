@@ -5,8 +5,8 @@ import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
-import { createRelayServer } from '../../backend/src/server.mjs'
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
+import { createRelayServer } from '../../backend/src/server.mts'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 
 const folder = mkdtempSync(path.join(tmpdir(), 'neko-room-'))
 const output = process.env.NEKO_UI_LOG

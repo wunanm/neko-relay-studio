@@ -1,10 +1,10 @@
+import { lazy, Suspense } from 'react'
+import { coreLabel as label, nameOf } from '../../services/core'
 import { ensureValue } from '../../viewValues'
 import { GitDelivery } from '../GitDelivery'
-import { lazy, Suspense } from 'react'
-import { nameOf, coreLabel as label } from '../../services/core'
-
-import type { DeskModel } from './useDesk'
 import { FilePreview } from './Evidence'
+import type { DeskModel } from './useDesk'
+
 const UsageLedger = lazy(() => import('../UsageLedger'))
 export function DeskResults({ model }: { model: DeskModel }) {
   const {
@@ -12,6 +12,7 @@ export function DeskResults({ model }: { model: DeskModel }) {
     onPreview,
     current,
     ledger,
+    writeback,
     state,
     status,
     busy,
@@ -89,9 +90,12 @@ export function DeskResults({ model }: { model: DeskModel }) {
     )
   }
   const renderCandidateFiles = () => {
-    if (!state || !project || !current || !state.documents) return null
+    const documents = writeback.display?.documents
+    const source = writeback.display?.project?.source
+    if (!state || !project || !current || !documents) return null
     const fileTitle = () => {
       if (status === 'completed') return '已写入项目'
+      if (writeback.view?.review) return '最终写入文件'
       if (state.syntaxIssue) return '上次通过语法检查的候选'
       if (needsRevision) return '待修改文件'
       return conflict ? '原候选文件' : '候选文件'
@@ -99,13 +103,14 @@ export function DeskResults({ model }: { model: DeskModel }) {
     return (
       <>
         <h3>{fileTitle()}</h3>
+        {project.writebackSource && <p>已按确认的最终差异写入。以下验收结果仅覆盖合并前的候选。</p>}
         {batches?.length ? (
           <section aria-label="分批审阅">
             <p>
               {status === 'awaiting_merge_approval'
                 ? `已核对 ${accepted.length} / ${batches.length} 批`
                 : `共 ${batches.length} 批`}{' '}
-              · {Object.keys(state.documents).length} 个文件。变更后需要重新核对。
+              · {Object.keys(documents).length} 个文件。变更后需要重新核对。
             </p>
             {batches.map((g, i) => (
               <details key={g.id}>
@@ -113,7 +118,7 @@ export function DeskResults({ model }: { model: DeskModel }) {
                   第 {i + 1} 批 · {g.changes} / {g.files.length} 个文件有变化 · {Math.ceil(g.bytes / 1024)}{' '}
                   KiB {accepted.includes(g.id) && ' · 已核对'}
                 </summary>
-                <FilePreview files={state.documents ?? {}} original={project.source} paths={g.files} />
+                <FilePreview files={documents} original={source} paths={g.files} />
                 {status === 'awaiting_merge_approval' && (
                   <label className="core-option">
                     <input
@@ -136,14 +141,15 @@ export function DeskResults({ model }: { model: DeskModel }) {
             ))}
           </section>
         ) : (
-          <FilePreview files={state.documents} original={project.source} />
+          <FilePreview files={documents} original={source} />
         )}
         {status === 'completed' && <GitDelivery key={current.id + current.updatedAt} id={current.id} />}
-        {Object.entries(state.documents).some(([file, body]) => body != null && /\.html?$/i.test(file)) && (
-          <button type="button" disabled={busy || !online} onClick={onPreview}>
-            {status === 'completed' ? '预览已交付网页' : '预览候选网页'}
-          </button>
-        )}
+        {!writeback.view?.review &&
+          Object.entries(documents).some(([file, body]) => body != null && /\.html?$/i.test(file)) && (
+            <button type="button" disabled={busy || !online} onClick={onPreview}>
+              {status === 'completed' ? '预览已交付网页' : '预览候选网页'}
+            </button>
+          )}
         {status === 'awaiting_test' && (
           <>
             <p>请先检查候选代码。运行测试会在临时目录执行代码，请仅运行可信内容。此时不会写入项目。</p>
@@ -201,7 +207,8 @@ export function DeskResults({ model }: { model: DeskModel }) {
             oldTextCheck && e.gateId === 'delivery'
               ? '旧版记录 · 内容待核对'
               : e.validity === 'valid'
-                ? (conflict ? '原候选' : '') + label(e.status)
+                ? (conflict || writeback.view?.review || project?.writebackSource ? '原候选' : '') +
+                  label(e.status)
                 : '已失效'
           const formatEvidenceLabel = () =>
             e.gateId === 'node_test'

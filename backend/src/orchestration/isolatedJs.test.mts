@@ -1,15 +1,15 @@
-import { stepFixture, stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stepFixture, stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { captureBaseline } from './workspace/baseline.mjs'
-import { isolatedTests } from './isolatedJs.mjs'
-import { discoveryAccess } from './exploration.mjs'
-import { testCandidate } from './project.mjs'
-import { toolStep, toolPermissions } from './engineering.mjs'
+import { captureBaseline } from './workspace/baseline.mts'
+import { isolatedTests } from './isolatedJs.mts'
+import { discoveryAccess } from './exploration.mts'
+import { testCandidate } from './project.mts'
+import { toolStep, toolPermissions } from './engineering.mts'
 
 const suite = (
   ...cases: { kind?: string; expected: unknown; input?: unknown; [field: string]: unknown }[]
@@ -139,7 +139,7 @@ test('探索读取 / 仅使用不可变的授权源码，搜索、构建与自�
   assert.equal((await step({ tool: 'test' })).toolEvent?.status, 'passed')
   state.workspaces.n.turns = 8
   assert.equal((await step({ tool: 'read', path: 'inc.ts' })).reason, 'TOOL_LIMIT')
-  const { sha256 } = await import('./workspace/manifest.mjs')
+  const { sha256 } = await import('./workspace/manifest.mts')
   await writeFile(
     path.join(
       pool,

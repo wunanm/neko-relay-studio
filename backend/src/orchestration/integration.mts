@@ -1,7 +1,7 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StepSpec, JobState, JobRecord } from '../contracts.mjs'
-import { associations } from './visualPairs.mjs'
-import { skillHints } from './skillHints.mjs'
+import { associations } from './visualPairs.mts'
+import { skillHints } from './skillHints.mts'
 
 // Restrict compilation to small classic-script pages. Never evaluate the source.
 function apiSummary(source: string) {
@@ -168,7 +168,7 @@ export function integrationMeter(
   return { used, limit, status }
 }
 
-export { patchSchema } from './drivers/shared/outputSchemas.mjs'
+export { patchSchema } from './drivers/shared/outputSchemas.mts'
 
 // Resolve every edit against the same approved version before applying any.
 export function patchScript(prior: string, edits: { before: string; after: string }[]) {

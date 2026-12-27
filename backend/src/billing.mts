@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import { runtimePaths } from './localPaths.mjs'
+import { runtimePaths } from './localPaths.mts'
 
 export const ALIYUN_CRED_FILE = runtimePaths.credentials
 const ENDPOINT = 'https://business.aliyuncs.com/'

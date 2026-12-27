@@ -1,7 +1,7 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readReview } from './review.mjs'
+import { readReview } from './review.mts'
 
 test('Codex 复审要求原文依据，上轮问题未解决或仍有冲突读法时不能通过', () => {
   const draft = '大肥鱼写计划，确认后由大肥鱼撰写、Codex独立审查再执行。'

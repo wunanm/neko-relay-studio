@@ -1,5 +1,5 @@
 import type { JobState } from '../contracts.mjs'
-import { webHints } from './staticWeb.mjs'
+import { webHints } from './staticWeb.mts'
 
 // Rank only unique reciprocal matches. A hint never substitutes for image evidence.
 const normalize = (s: string) =>

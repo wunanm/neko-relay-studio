@@ -1,11 +1,11 @@
-import { stepFixture, stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stepFixture, stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import type { AgentRun } from '../contracts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { subtaskGrant } from './taskOperations.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { subtaskGrant } from './taskOperations.mts'
 
 const ok = (summary: string) => ({ status: 'succeeded', summary, usage: { input: 51, output: 12 } })
 const plan = {
@@ -250,8 +250,8 @@ test('子任务默认关闭，拒绝越权、超额与同席不同档', () => {
 
 import path from 'node:path'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { childWorkspace, draftFiles } from './childDraft.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { childWorkspace, draftFiles } from './childDraft.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 test('子任务文件只取已审批的源文件，拒绝测试、引用、越界和无效提案', async () => {
   const files = [

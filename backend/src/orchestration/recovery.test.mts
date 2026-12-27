@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const ok = (summary: string) => ({ status: 'succeeded', summary })
 const model = (agentId: string, run: unknown) => ({

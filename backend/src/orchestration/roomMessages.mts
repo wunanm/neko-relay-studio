@@ -1,6 +1,6 @@
 import type { ChatBody, SqlStore } from '../contracts.mjs'
-import type { Channel } from './channels.mjs'
-import { columns, fail } from './roomPrompt.mjs'
+import type { Channel } from './channels.mts'
+import { columns, fail } from './roomPrompt.mts'
 import type { Access, Bound, Message, RelayPlan, RoomOwner } from './roomTypes.mjs'
 export function add(
   db: SqlStore,

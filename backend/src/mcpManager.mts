@@ -1,13 +1,13 @@
-import { errorInfo } from './errorInfo.mjs'
+import { errorInfo } from './errorInfo.mts'
 
 type ToolManifest = { hash: string; identity: string; names: string[] }
 type ServerSnapshot = { name: string; url: string; pin?: ToolManifest }
 type StoredServer = ServerSnapshot & { id: string; previous?: ServerSnapshot }
 
 import { createHash, randomUUID } from 'node:crypto'
-import { endpoint, session } from './mcpHttp.mjs'
-import { hostSettings } from './settings.mjs'
-import { httpError } from './store.mjs'
+import { endpoint, session } from './mcpHttp.mts'
+import { hostSettings } from './settings.mts'
+import { httpError } from './store.mts'
 
 type State = { schema: number; servers: StoredServer[]; history: object[] }
 type Client = ReturnType<typeof session>

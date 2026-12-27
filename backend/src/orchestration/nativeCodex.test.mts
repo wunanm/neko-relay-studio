@@ -1,5 +1,5 @@
-import { required } from '../required.mjs'
-import { tcpPort } from '../tcpPort.mjs'
+import { required } from '../required.mts'
+import { tcpPort } from '../tcpPort.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -7,8 +7,8 @@ import { once } from 'node:events'
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { codexStream } from '../codexStream.mjs'
-import { nativeConsole } from './nativeConsole.mjs'
+import { codexStream } from '../codexStream.mts'
+import { nativeConsole } from './nativeConsole.mts'
 
 // Optional real binary test. Only fixture prompts and a local Responses endpoint.
 test('Codex app-server / fresh process resumes a persisted thread', {

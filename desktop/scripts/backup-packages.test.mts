@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, unlink, writeFile
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { backupPackages } from './backup-packages.mjs'
+import { backupPackages } from './backup-packages.mts'
 
 const version = '6.0.1'
 const name = `Neko-Relay-Studio-${version}-win-x64.exe`

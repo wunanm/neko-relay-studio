@@ -1,5 +1,5 @@
 // Shared evidence fields consumed by the local verification scripts.
-import { unpackTask as unpack } from '../src/orchestration/taskStorage.mjs'
+import { unpackTask as unpack } from '../src/orchestration/taskStorage.mts'
 export function unpackTask(db: Parameters<typeof unpack>[0], body: unknown) {
   if (typeof body !== 'string') throw Error('Snapshot task body is missing or malformed')
   return unpack(db, body)

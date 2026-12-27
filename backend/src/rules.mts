@@ -1,9 +1,9 @@
 import { lstat, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { errorInfo } from './errorInfo.mjs'
-import { readWorkspaceText } from './handoffBuilder.mjs'
-import { httpError } from './store.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { readWorkspaceText } from './handoffBuilder.mts'
+import { httpError } from './store.mts'
 
 export function family(model: string) {
   if (model.startsWith('neko:claude')) return 'claude'

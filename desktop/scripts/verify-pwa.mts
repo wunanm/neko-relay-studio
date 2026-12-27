@@ -4,8 +4,8 @@ import { strict as assert } from 'node:assert'
 import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
-import { phoneFixture } from './phoneChatFixture.mjs'
-import { exercisePhone } from './phoneChatChecks.mjs'
+import { phoneFixture } from './phoneChatFixture.mts'
+import { exercisePhone } from './phoneChatChecks.mts'
 
 const env = process.env
 assert.equal(process.platform, 'linux')

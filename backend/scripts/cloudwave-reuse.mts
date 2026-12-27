@@ -1,16 +1,16 @@
-import type { PlanNode } from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+import type { PlanNode } from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 // Offline counterfactual: replay the first presentation repair against actual
 // attempts, invoke the same reuse decision, then rebuild. No model calls.
-import './verification-temp.mjs'
+import './verification-temp.mts'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { reuseIntegration } from '../src/orchestration/staticWeb.mjs'
-import { advance } from '../src/orchestration/graph.mjs'
-import { integrationBuild } from '../src/orchestration/moduleBuild.mjs'
+import { reuseIntegration } from '../src/orchestration/staticWeb.mts'
+import { advance } from '../src/orchestration/graph.mts'
+import { integrationBuild } from '../src/orchestration/moduleBuild.mts'
 
 const db = new DatabaseSync(path.join(process.argv[2], 'orchestration.sqlite'), { readOnly: true })
 function readBenchmarkState() {

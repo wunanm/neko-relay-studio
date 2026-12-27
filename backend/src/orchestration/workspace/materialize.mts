@@ -1,10 +1,10 @@
 import { writeFile, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { baselineManifest, baselineBytes } from './baseline.mjs'
-import { initializeLocalGit } from './localGit.mjs'
-import { scanManifest } from './manifest.mjs'
-import { handle, publish } from './journal.mjs'
-import { checkName, contains, fail, localDirectory, policyVersion } from './policy.mjs'
+import { baselineManifest, baselineBytes } from './baseline.mts'
+import { initializeLocalGit } from './localGit.mts'
+import { scanManifest } from './manifest.mts'
+import { handle, publish } from './journal.mts'
+import { checkName, contains, fail, localDirectory, policyVersion } from './policy.mts'
 
 function relativeName(name: string) {
   for (const part of name.split('/')) {
@@ -103,7 +103,7 @@ export async function materialize(
         await writeFile(dest, data, { flag: 'wx', mode: entry.executable ? 0o700 : 0o600, signal })
       }
     const { baselineHash } = baseline
-    const actual = await scanManifest(root, { ...options, signal })
+    const actual = await scanManifest(root, { ...options, signal, parallelRead: true })
     signal?.throwIfAborted()
     if (actual.baselineHash !== baselineHash || actual.excluded.some((e) => e.path !== '.git'))
       fail('MATERIALIZATION_MISMATCH', '工作区文件与基线不一致。')

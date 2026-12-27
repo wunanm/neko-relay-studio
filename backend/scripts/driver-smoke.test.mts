@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { externalCliAgents } from '../src/orchestration/externalCli.mjs'
-import { textAgents } from '../src/orchestration/textAgents.mjs'
-import { channelDirectory } from '../src/orchestration/drivers/channelMembers.mjs'
-import { memberRegistry } from '../src/orchestration/drivers/memberRegistry.mjs'
-import { parseFlags, smoke } from './driver-smoke.mjs'
+import { externalCliAgents } from '../src/orchestration/externalCli.mts'
+import { textAgents } from '../src/orchestration/textAgents.mts'
+import { channelDirectory } from '../src/orchestration/drivers/channelMembers.mts'
+import { memberRegistry } from '../src/orchestration/drivers/memberRegistry.mts'
+import { parseFlags, smoke } from './driver-smoke.mts'
 
 const env = {
   NEKO_CLAUDE_ENABLED: '1',

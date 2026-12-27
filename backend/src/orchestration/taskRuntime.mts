@@ -1,13 +1,13 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StoreHandle, StepSpec, JobRecord, RuntimeMember } from '../contracts.mjs'
-import { nativeExecution, skillTarget } from './drivers/catalog.mjs'
-import { catSeat } from './drivers/antigravity/models.mjs'
-import { appendTerminal } from './nativeConsole.mjs'
-import { contextImages } from './projectContext.mjs'
+import { nativeExecution, skillTarget } from './drivers/catalog.mts'
+import { catSeat } from './drivers/antigravity/models.mts'
+import { appendTerminal } from './nativeConsole.mts'
+import { contextImages } from './projectContext.mts'
 import path from 'node:path'
-import { createEngine } from './engine.mjs'
-import { channelDirectory, bindMember } from './drivers/channelMembers.mjs'
-import { hash } from './taskDefinition.mjs'
+import { createEngine } from './engine.mts'
+import { channelDirectory, bindMember } from './drivers/channelMembers.mts'
+import { hash } from './taskDefinition.mts'
 
 export function createTaskRuntime({
   localAgents,
@@ -54,7 +54,7 @@ export function createTaskRuntime({
   localAgents: RuntimeMember[]
   schedulingWeights?: object
   store: StoreHandle
-  runtime: ReturnType<typeof import('./driverPools.mjs').driverRuntime>
+  runtime: ReturnType<typeof import('./driverPools.mts').driverRuntime>
   get: (id: string) => JobRecord
   options: { protectedPaths: string[]; includeOutputs?: string[] }
   models: RuntimeMember[]
@@ -112,11 +112,7 @@ export function createTaskRuntime({
       )
       .map((a) => a.agentId)
   }
-  function participants(
-    task: Pick<JobRecord, 'channelSeats'> & {
-      orchestration: Partial<Pick<JobRecord['orchestration'], 'project' | 'planning'>>
-    }
-  ) {
+  function participants(task: import('./engine/services.mjs').ParticipantScope) {
     if (!task?.channelSeats || task.orchestration.project || task.orchestration.planning) return agents
     const directory = directoryForChat()
     return task.channelSeats.flatMap((m) => {
@@ -132,6 +128,10 @@ export function createTaskRuntime({
     prepareSeats: runtime.prepareSeats,
     checks,
     read: get,
+    readMembers(id) {
+      const header = store.readHeader(id)
+      return header && !header.partial ? header : get(id)
+    },
     env,
     environment,
     mcp,

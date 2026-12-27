@@ -18,17 +18,17 @@ type PreparedContext = {
   permissions: Record<string, string>
   attachments: string[]
 }
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StepSpec, JobState, JobRecord, RuntimeMember } from '../contracts.mjs'
 import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { material } from '../library.mjs'
-import { decodeImage, imagePaths, saveImage } from '../media.mjs'
-import { names } from './project.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { material } from '../library.mts'
+import { decodeImage, imagePaths, saveImage } from '../media.mts'
+import { names } from './project.mts'
 
 const invalid = (message: string, status = 400) => {
   throw Object.assign(Error(message), { status, code: 'INVALID_PROJECT_CONTEXT' })

@@ -1,7 +1,7 @@
 import type { JobRecord, RecordedCall, SqlStore, TerminalEntry } from '../contracts.mjs'
 // Durable journal for already filtered member output. Never accept raw provider
 // transcripts, tool arguments or interactive PTY data here.
-import { appendTerminal } from './nativeConsole.mjs'
+import { appendTerminal } from './nativeConsole.mts'
 
 const channels = new Set(['stream', 'message', 'command', 'stdout', 'exit', 'tool', 'limit'])
 export const pageSize = 64

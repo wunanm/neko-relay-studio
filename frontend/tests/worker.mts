@@ -6,7 +6,7 @@ import { mkdtempSync, appendFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import { launchFixture } from '../../backend/scripts/verify-worker.mjs'
+import { launchFixture } from '../../backend/scripts/verify-worker.mts'
 
 const folder = mkdtempSync(path.join(tmpdir(), 'neko-worker-ui-'))
 app.setPath('userData', folder)

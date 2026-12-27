@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { copyFile, lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { errorInfo } from './errorInfo.mjs'
-import { protectedFile } from './runtimeSafety.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { protectedFile } from './runtimeSafety.mts'
 
 export function createError(message: string, status = 500) {
   return Object.assign(new Error(message), { status })

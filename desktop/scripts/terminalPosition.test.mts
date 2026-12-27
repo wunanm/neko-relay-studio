@@ -1,9 +1,9 @@
-import { terminalPosition } from '../terminalPosition.mjs'
+import { terminalPosition } from '../terminalPosition.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 import path from 'node:path'
 
 test('terminal bookmark / serialized updates, isolation, no PTY content, clearing', async (t) => {

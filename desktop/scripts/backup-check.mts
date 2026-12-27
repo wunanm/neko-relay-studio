@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import inventory from './runtime-inventory.cjs'
+import inventory from './runtime-inventory.cts'
 
 const parts = ['App', 'UserData'] as const
 const optional = new Set(['dock_config.json', 'Neko Relay Studio.lnk'])

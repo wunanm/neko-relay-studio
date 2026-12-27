@@ -1,6 +1,6 @@
-import { billing } from './billing.mjs'
+import { billing } from './billing.mts'
 import type { AgentRun } from './contracts.mjs'
-import { errorInfo } from './errorInfo.mjs'
+import { errorInfo } from './errorInfo.mts'
 export function fishMode(input: { fishMode?: string; directBailian?: boolean }) {
   return input?.fishMode && ['auto', 'direct', 'harness', 'switch'].includes(input?.fishMode)
     ? input.fishMode

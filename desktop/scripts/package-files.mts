@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { runtimeFiles, frontendFiles, engineEntry, runtimeContent } from './runtimeFiles.mjs'
+import { runtimePath, runtimeFiles, frontendFiles, engineEntry, runtimeContent } from './runtimeFiles.mts'
 
 export function platformTarget(platform: string = process.platform, arch: string = process.arch) {
   if (
@@ -26,7 +26,7 @@ export async function stageApplication(root: string, app: string, version: strin
   const target = platformTarget()
   const copied: Array<string> = []
   async function copy(rel: string) {
-    const src = path.join(root, rel),
+    const src = runtimePath(root, rel),
       dest = path.join(app, rel)
     if (!(await lstat(src)).isFile()) throw Error(`运行时文件缺失或为链接 ${rel}`)
     await mkdir(path.dirname(dest), { recursive: true })

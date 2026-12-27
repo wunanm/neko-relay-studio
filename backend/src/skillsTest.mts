@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { createSkills } from './skills.mjs'
+import { createSkills } from './skills.mts'
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'neko-skills-'))
 const task = (id: string) => ({ workspacePath: path.join(root, id) })

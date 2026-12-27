@@ -1,13 +1,13 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { bailianResources, quote } from './ledger.mjs'
-import { textAgents } from './textAgents.mjs'
-import { bailianModel } from '../team.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { bailianResources, quote } from './ledger.mts'
+import { textAgents } from './textAgents.mts'
+import { bailianModel } from '../team.mts'
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 test('百炼直连 1214 携带原图，绑定模型授权并为图片留出预算', async (t) => {

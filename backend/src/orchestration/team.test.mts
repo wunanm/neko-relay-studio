@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFile, readFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const ok = (summary: string) => ({
   status: 'succeeded',

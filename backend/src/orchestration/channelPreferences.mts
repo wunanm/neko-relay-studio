@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { SqlStore } from '../contracts.mjs'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
 
 export function installPreferences(db: SqlStore) {
   const firstInstall = !db
@@ -82,7 +82,7 @@ export function boundRoot(db: SqlStore, id: string) {
 }
 export async function preferenceChange(
   db: SqlStore,
-  channel: import('./channels.mjs').Channel,
+  channel: import('./channels.mts').Channel,
   body: {
     action: string
     path: string

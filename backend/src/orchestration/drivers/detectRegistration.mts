@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { registration } from './catalog.mjs'
+import { registration } from './catalog.mts'
 
 // Never execute a discovered binary or return an absolute path, identity or credential.
 export async function detectRegistration(id: string, env: NodeJS.ProcessEnv) {

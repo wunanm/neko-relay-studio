@@ -1,6 +1,6 @@
-import { errorInfo } from '../../../errorInfo.mjs'
-import type { executeNativeTool } from '../../nativeToolExecution.mjs'
-import { CompletionResponseError, type CompletionInvoker, type ToolCall } from '../shared/completion.mjs'
+import { errorInfo } from '../../../errorInfo.mts'
+import type { executeNativeTool } from '../../nativeToolExecution.mts'
+import { CompletionResponseError, type CompletionInvoker, type ToolCall } from '../shared/completion.mts'
 
 import type { Message, NativeToolRequest, ToolContext } from '../shared/driver.mjs'
 export type { NativeToolRequest } from '../shared/driver.mjs'

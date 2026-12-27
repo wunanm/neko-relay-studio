@@ -1,5 +1,5 @@
 import type { JobRecord, StepSpec } from '../contracts.mjs'
-import type { Driver, RuntimeContext } from './drivers/runtime.mjs'
+import type { Driver, RuntimeContext } from './drivers/runtime.mts'
 import type { RouteConnection } from './routes/services.mjs'
 
 type OrchestrationConfig = {
@@ -10,15 +10,15 @@ type OrchestrationConfig = {
   requiredGates?: string[]
   nativeHome?: string
   fileOptions?: { includeOutputs?: string[]; protectedPaths?: string[] }
-  mcp?: ReturnType<typeof import('../mcpManager.mjs').createMcpManager>
-  skills?: ReturnType<typeof import('../skills.mjs').createSkills>
+  mcp?: ReturnType<typeof import('../mcpManager.mts').createMcpManager>
+  skills?: ReturnType<typeof import('../skills.mts').createSkills>
   pythonExecutable?: string
   pythonWheels?: string
   cardsAllowed?: () => Promise<boolean>
   legacyTask?: () => Promise<(id: string) => unknown>
-  projectBook?: ReturnType<typeof import('../projects.mjs').projects>
+  projectBook?: ReturnType<typeof import('../projects.mts').projects>
   memberHub?: RuntimeContext['memberHub']
-  phone?: import('./remoteGate.mjs').PhoneOptions
+  phone?: import('./remoteGate.mts').PhoneOptions
   schedulingWeights?: object
   localAgents?: Driver[]
   checks?: object
@@ -36,20 +36,20 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { SqlStore } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { createApiStore } from './apiStore.mjs'
-import { collaborationRecords } from './consultation.mjs'
-import { driverRuntime } from './driverPools.mjs'
-import { mobile } from './mobile.mjs'
-import { notifier } from './notifications.mjs'
-import { connectionFailure } from './recovery.mjs'
-import { createRecoveryCoordinator } from './recoveryCoordinator.mjs'
-import { proposeContinuation } from './replan.mjs'
-import { createRoutes } from './routes/index.mjs'
-import { projectServices } from './routes/projects.mjs'
-import { fail, hash, stage } from './taskDefinition.mjs'
-import { createTaskRuntime } from './taskRuntime.mjs'
-import { terminalTarget } from './workspace/checkpoint.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { createApiStore } from './apiStore.mts'
+import { collaborationRecords } from './consultation.mts'
+import { driverRuntime } from './driverPools.mts'
+import { mobile } from './mobile.mts'
+import { notifier } from './notifications.mts'
+import { connectionFailure } from './recovery.mts'
+import { createRecoveryCoordinator } from './recoveryCoordinator.mts'
+import { proposeContinuation } from './replan.mts'
+import { createRoutes } from './routes/index.mts'
+import { projectServices } from './routes/projects.mts'
+import { fail, hash, stage } from './taskDefinition.mts'
+import { createTaskRuntime } from './taskRuntime.mts'
+import { terminalTarget } from './workspace/checkpoint.mts'
 
 export function createOrchestrationApi({
   dataFile,
@@ -203,6 +203,9 @@ export function createOrchestrationApi({
         'engine'
       )
     } catch (error) {
+      // An external edit requires a fresh desktop decision. Keep the existing
+      // gate open without retrying the auto-delivery or reserving more calls.
+      if (errorInfo(error).code === 'WRITEBACK_REVIEW_REQUIRED') return
       update(task.id, 'deliveryBlocked', (current: JobRecord) => {
         const state = current.orchestration
         if (state.status !== 'awaiting_merge_approval' || state.subjectHash !== subjectHash) return

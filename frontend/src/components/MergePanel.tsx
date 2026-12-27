@@ -1,10 +1,15 @@
-import { useState } from 'react'
 import { GitMerge, GitPullRequestArrow } from 'lucide-react'
+import { useState } from 'react'
 import { nameOf, type Task } from '../services/core'
 import './MergePanel.css'
 
 type Choice = { id: string; nodeId: string }
-type Props = { state: Task['orchestration']; disabled: boolean; resolve: (choices: Choice[]) => void }
+type Props = {
+  external?: NonNullable<Task['orchestration']['mergePending']>['files']
+  state: Task['orchestration']
+  disabled: boolean
+  resolve: (choices: Choice[]) => void
+}
 const statusText = {
   merged: '已自动合并',
   delegated: '等待集成裁决',
@@ -19,25 +24,38 @@ const snippet = (value: string | null) =>
       ? '（空内容）'
       : value.replaceAll('\r\n', '\n').replace(/\n$/, ' ↵')
 
-export function MergePanel({ state: s, disabled, resolve }: Props) {
+export function MergePanel({ state: s, disabled, resolve, external }: Props) {
   const [picks, setPicks] = useState<Record<string, string>>({})
-  const pending = s.status === 'blocked' && s.blockedReason === 'MERGE_CONFLICT' ? s.mergePending : undefined
+  const pending = external
+    ? { files: external }
+    : s.status === 'blocked' && s.blockedReason === 'MERGE_CONFLICT'
+      ? s.mergePending
+      : undefined
   const conflicts = pending?.files.flatMap((f) => f.conflicts) ?? []
   const selected = conflicts.filter((c) => picks[c.id])
-  const member = (id: string) => nameOf(s.handoffs?.[id]?.to ?? s.assignments?.[id] ?? id)
+  const groups =
+    external?.map(({ file }) => ({ file, writers: ['disk', 'agent'], resolver: undefined })) ??
+    s.project?.shared
+  const title = external ? '核对外部修改' : '共享文件合并'
+  const member = (id: string) =>
+    external
+      ? id === 'disk'
+        ? '磁盘版本'
+        : '任务候选'
+      : nameOf(s.handoffs?.[id]?.to ?? s.assignments?.[id] ?? id)
   return (
-    <section className="merge-view" aria-label="共享文件合并">
+    <section className="merge-view" aria-label={title}>
       <header>
         <GitMerge size={17} />
-        <strong>共享文件合并</strong>
+        <strong>{title}</strong>
         <small aria-live="polite">
           {pending
             ? `已选择 ${selected.length} / ${conflicts.length}`
             : `三方合并 · ${s.project?.shared?.length} 个文件`}
         </small>
       </header>
-      {s.project?.shared?.map(({ file, writers, resolver }) => {
-        const row = s.integration?.find((r) => r.file === file)
+      {groups?.map(({ file, writers, resolver }) => {
+        const row = external ? undefined : s.integration?.find((r) => r.file === file)
         const items = pending?.files.find((f) => f.file === file)?.conflicts
         return (
           <div className="merge-file" key={file}>
@@ -89,9 +107,11 @@ export function MergePanel({ state: s, disabled, resolve }: Props) {
       {pending ? (
         <footer>
           <small>
-            {window.desktopAPI?.project
-              ? '保留其他位置的改动。裁决后继续执行与验收，写回项目时仍需确认。'
-              : '请在 Neko 桌面端选择冲突处理方式。'}
+            {external
+              ? '未冲突的行会自动保留。选择完成后预览最终差异，确认写入前不会修改项目。'
+              : window.desktopAPI?.project
+                ? '保留其他位置的改动。裁决后继续执行与验收，写回项目时仍需确认。'
+                : '请在 Neko 桌面端选择冲突处理方式。'}
           </small>
           <button
             type="button"
@@ -100,7 +120,7 @@ export function MergePanel({ state: s, disabled, resolve }: Props) {
             onClick={() => resolve(selected.map((c) => ({ id: c.id, nodeId: picks[c.id] })))}
           >
             <GitPullRequestArrow size={15} />
-            确认裁决并继续
+            {external ? '预览合并结果' : '确认裁决并继续'}
           </button>
         </footer>
       ) : (

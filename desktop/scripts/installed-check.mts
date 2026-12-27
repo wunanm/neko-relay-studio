@@ -1,12 +1,12 @@
 // Each verification starts with a fresh ESM cache. A query on the entry
 // module alone does not invalidate its transitive imports across upgrades.
 import assert from 'node:assert/strict'
-import { sampleProject } from './release-fixture.mjs'
+import { sampleProject } from './release-fixture.mts'
 import path from 'node:path'
 import { mkdir, writeFile, readFile, realpath, lstat } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 
 const [directory, operation, version, file] = process.argv.slice(2)
 const root = await realpath(directory)

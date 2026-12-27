@@ -1,18 +1,18 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { ArchiveTask } from './archiveReader.mjs'
+import type { ArchiveTask } from './archiveReader.mts'
 
 type LocalServices = {
   workspace: {
     workspaceTask: (id: string) => Promise<ArchiveTask> | ArchiveTask
-    projectBook: ReturnType<typeof import('./projects.mjs').projects>
+    projectBook: ReturnType<typeof import('./projects.mts').projects>
     store: { list: () => Promise<ArchiveTask[]> }
     projectRoot: string
     fileOptions: { protectedPaths?: string[] }
   }
   tools: {
-    mcp: ReturnType<typeof import('./mcpManager.mjs').createMcpManager>
-    skills: ReturnType<typeof import('./skills.mjs').createSkills>
-    extensions: ReturnType<typeof import('./extensions.mjs').createExtensions>
+    mcp: ReturnType<typeof import('./mcpManager.mts').createMcpManager>
+    skills: ReturnType<typeof import('./skills.mts').createSkills>
+    extensions: ReturnType<typeof import('./extensions.mts').createExtensions>
   }
   host: {
     env: NodeJS.ProcessEnv
@@ -23,29 +23,29 @@ type LocalServices = {
 }
 
 import path from 'node:path'
-import { validateRequest } from '../../packages/protocol/runtime.mjs'
-import { agents, catModels, nekoQuotaDetailed } from './agents.mjs'
-import { billing } from './billing.mjs'
-import { getBridgeHealth, loadAvailableModels } from './bridges.mjs'
-import { readWorkspaceText, validateWorkspaceFile } from './handoffBuilder.mjs'
-import { BACKEND_REVISION, decodePathPart, readJson, sendJson } from './httpTransport.mjs'
-import { kimiReady } from './kimi.mjs'
-import { manage, upload } from './library.mjs'
-import { accountQuota } from './limits.mjs'
+import { validateRequest } from '../../packages/protocol/index.mts'
+import { agents, catModels, nekoQuotaDetailed } from './agents.mts'
+import { billing } from './billing.mts'
+import { getBridgeHealth, loadAvailableModels } from './bridges.mts'
+import { readWorkspaceText, validateWorkspaceFile } from './handoffBuilder.mts'
+import { BACKEND_REVISION, decodePathPart, readJson, sendJson } from './httpTransport.mts'
+import { kimiReady } from './kimi.mts'
+import { manage, upload } from './library.mts'
+import { accountQuota } from './limits.mts'
 import {
   listWorkspaceTree,
   openLocalTarget,
   pickDirectoryDialogWin32,
   tryServeFrontendStatic,
-} from './localExplorer.mjs'
-import { decodeImage, saveImage } from './media.mjs'
-import { collectHistory } from './performance.mjs'
-import { acpReady, nekoAcpReady } from './protocol.mjs'
-import { enumField, optionalString, requiredString } from './requestFields.mjs'
-import { assign, readings } from './schedule.mjs'
-import { httpError } from './store.mjs'
-import { checkProxy, fishAvailable, proxyPort } from './team.mjs'
-import { computeUnifiedDiff } from './workspaceDiff.mjs'
+} from './localExplorer.mts'
+import { decodeImage, saveImage } from './media.mts'
+import { collectHistory } from './performance.mts'
+import { acpReady, nekoAcpReady } from './protocol.mts'
+import { enumField, optionalString, requiredString } from './requestFields.mts'
+import { assign, readings } from './schedule.mts'
+import { httpError } from './store.mts'
+import { checkProxy, fishAvailable, proxyPort } from './team.mts'
+import { computeUnifiedDiff } from './workspaceDiff.mts'
 export function localRoutes({ workspace, tools, host }: LocalServices) {
   const { workspaceTask, projectBook, store, projectRoot, fileOptions } = workspace
   const { mcp, skills, extensions } = tools

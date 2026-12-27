@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { brand, version } from './branding.mjs'
+import { brand, version } from './branding.mts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const desktopRoot = path.resolve(__dirname, '..')
@@ -28,7 +28,11 @@ async function main() {
     ),
     'utf8'
   )
-  await fs.writeFile(path.join(resourcesAppDir, 'boot.mjs'), "import '../../../../../main.mjs';\n", 'utf8')
+  await fs.writeFile(
+    path.join(resourcesAppDir, 'boot.mjs'),
+    "import '../../../../../../.dist-node/desktop/main.mjs';\n",
+    'utf8'
+  )
 
   // 2. 生成带有 Neko 图标和版本信息的桌面启动程序。
   const staged = path.join(desktopRoot, `neko-build-${process.pid}.exe`)

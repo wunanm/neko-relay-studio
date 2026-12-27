@@ -5,9 +5,9 @@ type JobRecord = Pick<Job, 'id' | 'workspacePath' | 'attachmentIds'>
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { errorInfo } from './errorInfo.mjs'
-import { normalizeRelativePath, readWorkspaceText, validateWorkspaceFile } from './handoffBuilder.mjs'
-import { httpError } from './store.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { normalizeRelativePath, readWorkspaceText, validateWorkspaceFile } from './handoffBuilder.mts'
+import { httpError } from './store.mts'
 
 const max = 8 * 1024 * 1024
 const hash = (task: JobRecord, buf: Buffer) =>

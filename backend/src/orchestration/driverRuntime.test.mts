@@ -1,8 +1,8 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { driverRuntime, type MemberHooks } from './drivers/runtime.mjs'
-import { textAgents } from './textAgents.mjs'
+import { driverRuntime, type MemberHooks } from './drivers/runtime.mts'
+import { textAgents } from './textAgents.mts'
 
 test('injected pools keep under-review routes tied to active members across configuration changes', async () => {
   const main = { agentId: 'demo' },

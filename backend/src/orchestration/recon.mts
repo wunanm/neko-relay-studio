@@ -2,9 +2,9 @@ import { constants, type Stats } from 'node:fs'
 import { lstat, open, opendir } from 'node:fs/promises'
 import path from 'node:path'
 import type { DraftInput, ReconSnapshot } from '../contracts.mjs'
-import { normalizeRelativePath, validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { localWorkspace, protectedFile } from '../runtimeSafety.mjs'
-import { exclusion, localDirectory } from './workspace/policy.mjs'
+import { normalizeRelativePath, validateWorkspaceFile } from '../handoffBuilder.mts'
+import { localWorkspace, protectedFile } from '../runtimeSafety.mts'
+import { exclusion, localDirectory } from './workspace/policy.mts'
 
 type Options = { protectedPaths?: string[] }
 type Runner = ReconSnapshot['detectedRunners'][number]

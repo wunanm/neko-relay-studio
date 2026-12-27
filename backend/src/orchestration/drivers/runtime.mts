@@ -1,6 +1,6 @@
 import type { RuntimeMember } from '../../contracts.mjs'
-import { refreshesPool, registration } from './catalog.mjs'
-import { cliCapabilities } from './cliContract.mjs'
+import { refreshesPool, registration } from './catalog.mts'
+import { cliCapabilities } from './cliContract.mts'
 
 // Factories are injected by the host. Network requests and project files cannot register code.
 import type { Driver, PoolFactory, RuntimeContext } from './shared/driver.mjs'

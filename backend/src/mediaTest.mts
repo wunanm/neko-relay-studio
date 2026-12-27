@@ -1,12 +1,12 @@
-import { required } from './required.mjs'
-import { tcpPort } from './tcpPort.mjs'
+import { required } from './required.mts'
+import { tcpPort } from './tcpPort.mts'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import os from 'node:os'
 import path from 'node:path'
 import { mkdtemp, writeFile, mkdir, rm, symlink } from 'node:fs/promises'
-import { createRelayServer } from './server.mjs'
-import { saveImage, decodeImage, references, imagePaths } from './media.mjs'
+import { createRelayServer } from './server.mts'
+import { saveImage, decodeImage, references, imagePaths } from './media.mts'
 const root = await mkdtemp(path.join(os.tmpdir(), 'neko-media-'))
 const ws = path.join(root, 'sample')
 const task = {

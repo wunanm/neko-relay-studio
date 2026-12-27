@@ -1,12 +1,12 @@
-import { bindMember, channelDirectory } from './drivers/channelMembers.mjs'
-import { required } from '../required.mjs'
+import { bindMember, channelDirectory } from './drivers/channelMembers.mts'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { installLedger } from './ledger.mjs'
-import { installBudgets } from './dailyBudget.mjs'
-import { makePrompt } from './roomPrompt.mjs'
-import { reserve } from './roomTurns.mjs'
+import { installLedger } from './ledger.mts'
+import { installBudgets } from './dailyBudget.mts'
+import { makePrompt } from './roomPrompt.mts'
+import { reserve } from './roomTurns.mts'
 
 test('channel library / normalized image paths use the image boundary and the same receipt as attachments', (t) => {
   const db = new DatabaseSync(':memory:')

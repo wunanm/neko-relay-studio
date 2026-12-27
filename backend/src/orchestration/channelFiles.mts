@@ -1,9 +1,9 @@
 import type { JobRecord } from '../contracts.mjs'
-import { readWorkspaceText, validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { listWorkspaceTree } from '../localExplorer.mjs'
+import { readWorkspaceText, validateWorkspaceFile } from '../handoffBuilder.mts'
+import { listWorkspaceTree } from '../localExplorer.mts'
 
-import { protectedFile } from '../runtimeSafety.mjs'
-import { checkName, exclusion } from './workspace/policy.mjs'
+import { protectedFile } from '../runtimeSafety.mts'
+import { checkName, exclusion } from './workspace/policy.mts'
 
 function ordinaryName(name: string) {
   try {

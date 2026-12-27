@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { errorInfo } from './errorInfo.mjs'
+import { errorInfo } from './errorInfo.mts'
 
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -14,11 +14,11 @@ import {
   catVariants,
   NEKO_MODEL_CATALOG,
   NEKO_MODELS,
-} from './orchestration/drivers/antigravity/models.mjs'
+} from './orchestration/drivers/antigravity/models.mts'
 
 export { catSeat, catTiers, catVariants, NEKO_MODEL_CATALOG, NEKO_MODELS }
 
-import { DEFAULT_GPT_MODEL_CATALOG, REASONING_EFFORTS } from './orchestration/drivers/codex/models.mjs'
+import { DEFAULT_GPT_MODEL_CATALOG, REASONING_EFFORTS } from './orchestration/drivers/codex/models.mts'
 
 export { DEFAULT_GPT_MODEL_CATALOG, REASONING_EFFORTS }
 export function httpError(status: number, message: string) {

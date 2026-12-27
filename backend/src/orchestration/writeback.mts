@@ -1,4 +1,4 @@
-type WriteEdits = Parameters<typeof import('../workspaceFiles.mjs').commitBatch>[1]
+type WriteEdits = Parameters<typeof import('../workspaceFiles.mts').commitBatch>[1]
 type WriteStep = {
   path: string
   old: string | null | boolean
@@ -15,7 +15,10 @@ type WriteHook = (event: {
   kind: string
 }) => unknown
 type WriteStore = Pick<import('../contracts.mjs').StoreHandle, 'saveWrite' | 'beginWrite' | 'dropWrite'>
+
+import { type Revision, verifiedReceipt, type WritebackReview, workspaceIdentity } from './incremental.mts'
 export interface WriteJournal {
+  revisions?: Revision[]
   id: string
   token: string
   pid: number
@@ -28,25 +31,33 @@ export interface WriteJournal {
   active: boolean
   abortRequested?: boolean
   steps: WriteStep[]
-  input: { expectedUpdatedAt: unknown; subjectHash?: string; gate?: string; decision?: string }
+  input: {
+    reviewedWriteback?: WritebackReview
+    reviewedBatches?: string[]
+    expectedUpdatedAt: unknown
+    subjectHash?: string
+    gate?: string
+    decision?: string
+  }
 }
 type WriteTransaction = {
   commit?: (db: SqlStore) => unknown
   rollback: () => Promise<void>
   cleanup: () => Promise<void>
 }
-import type { JobRecord } from '../contracts.mjs'
-import type { SqlStore } from '../contracts.mjs'
+
 // Write-ahead record in the same SQLite database as the approved task. The
-// immutable task supplies both versions of each file. No recovery command
+// immutable task supplies both versions except where a signed-off disk merge
+// requires separate before and after bytes in the same record. No recovery command
 // trusts a file or path supplied by the workspace itself.
-import { randomUUID, createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, readFile, rename, rmdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { fingerprint } from '../workspaceFiles.mjs'
-import { localDirectory } from './workspace/policy.mjs'
-import { directoryPath, verifyDirectories } from './directoryOps.mjs'
+import type { JobRecord, SqlStore } from '../contracts.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { fingerprint } from '../workspaceFiles.mts'
+import { directoryPath, verifyDirectories } from './directoryOps.mts'
+import { localDirectory } from './workspace/policy.mts'
 
 const sha = (data: string) => createHash('sha256').update(data).digest('hex')
 const digest = (data: string | null) => (data === null ? null : sha(data))
@@ -102,13 +113,18 @@ async function current(root: string, step: WriteStep, options: WriteOptions) {
   return fingerprint((await validateWorkspaceFile(root, step.path, options)).absolute)
 }
 
-function bytesFor(task: JobRecord, step: WriteStep, undo: boolean) {
+function bytesFor(task: JobRecord, row: WriteJournal, step: WriteStep, undo: boolean) {
   const { project, documents } = task.orchestration
-  const text = undo
-    ? Object.hasOwn(project.source, step.path)
-      ? project.source[step.path]
-      : null
-    : documents[step.path]
+  const revision = row.revisions?.find((r) => r.file === step.path)
+  const text = revision
+    ? undo
+      ? revision.before
+      : revision.after
+    : undo
+      ? Object.hasOwn(project.source, step.path)
+        ? project.source[step.path]
+        : null
+      : documents[step.path]
   if ((text !== null && typeof text !== 'string') || digest(text) !== (undo ? step.old : step.hash))
     conflict(step.path)
   return text
@@ -122,7 +138,7 @@ async function cleanTemp(ctx: ReturnType<typeof context>, index: number, undo: b
   const { root, row, task, options } = ctx,
     step = row.steps[index]
   if (step.dir) return
-  const text = bytesFor(task, step, undo)
+  const text = bytesFor(task, row, step, undo)
   if (text === null) return
   const { absolute } = await validateWorkspaceFile(root, tempName(row, index), options)
   const staged = await readFile(absolute).catch(missing)
@@ -143,7 +159,7 @@ async function change(ctx: ReturnType<typeof context>, index: number, undo: bool
     else await rmdir(absolute) // never recursive
   } else {
     const { absolute } = await validateWorkspaceFile(root, step.path, options)
-    const text = bytesFor(task, step, undo)
+    const text = bytesFor(task, row, step, undo)
     if (text === null) await unlink(absolute)
     else {
       const { absolute: temp } = await validateWorkspaceFile(root, tempName(row, index), options)
@@ -213,7 +229,7 @@ async function undoWrite(ctx: ReturnType<typeof context>, restart: boolean) {
   // leaves the journal available, including after another abrupt shutdown.
   for (const step of row.steps.slice(0, row.cursor)) {
     if ((await current(root, step, options)) !== step.hash) conflict(step.path)
-    if (!step.dir) bytesFor(task, step, true)
+    if (!step.dir) bytesFor(task, row, step, true)
   }
   row.mode = restart && !row.abortRequested && prior !== 'abort' ? 'rewind' : 'abort'
   store.saveWrite(row)
@@ -242,6 +258,14 @@ export async function recoverWrite(
   onWriteback?: WriteHook
 ) {
   const root = await identity(task.workspacePath)
+  if (row.revisions || row.input.reviewedWriteback) {
+    if (
+      row.actor !== 'desktop' ||
+      !row.revisions ||
+      !verifiedReceipt(task, row.revisions, row.input.reviewedWriteback)
+    )
+      conflict(row.id)
+  }
   if (
     root.key !== row.key ||
     root.physical !== row.physical ||
@@ -266,12 +290,14 @@ export async function journalWrite(
     store,
     actor,
     input,
+    revisions,
     retry,
     onWriteback,
   }: {
     store: WriteStore
     actor: string
     input: WriteJournal['input']
+    revisions?: Revision[]
     retry?: { id: string; token: string }
     onWriteback?: WriteHook
   }
@@ -284,17 +310,22 @@ export async function journalWrite(
     pid: process.pid,
     actor,
     input,
+    revisions,
     ...(await identity(root)),
     mode: 'write',
     cursor: 0,
     active: false,
     steps: await stepsFor(task, edits, options),
   }
+  const pinned = task.orchestration.project.workspaceIdentity
+  if (pinned && pinned !== (await workspaceIdentity(root))) conflict(root)
+  if (revisions && (actor !== 'desktop' || !verifiedReceipt(task, revisions, input.reviewedWriteback)))
+    conflict(task.id)
   const ctx = context(task, row, store, options, onWriteback)
   for (const step of row.steps)
     if (!step.dir) {
-      bytesFor(task, step, false)
-      bytesFor(task, step, true)
+      bytesFor(task, row, step, false)
+      bytesFor(task, row, step, true)
     }
   store.beginWrite(row, retry)
   transaction.push({
@@ -316,6 +347,11 @@ export async function journalWrite(
     ctx.notify('recorded', i)
   }
   for (const step of row.steps) if ((await current(root, step, options)) !== step.hash) conflict(step.path)
+  for (const revision of revisions ?? []) {
+    if (revision.before !== revision.after) continue
+    const { absolute } = await validateWorkspaceFile(root, revision.file, options)
+    if ((await fingerprint(absolute)) !== digest(revision.before)) conflict(revision.file)
+  }
   await verifyDirectories(root, task.orchestration.project, options, true)
   ctx.notify('verified', row.cursor)
 }

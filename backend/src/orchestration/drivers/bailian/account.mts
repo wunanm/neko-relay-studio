@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { SqlStore } from '../../../contracts.mjs'
-import { bindBailian } from './cli.mjs'
-import { bailianModel as modelId, rates } from './pricing.mjs'
+import { bindBailian } from './cli.mts'
+import { bailianModel as modelId, rates } from './pricing.mts'
 
 export { rates }
 

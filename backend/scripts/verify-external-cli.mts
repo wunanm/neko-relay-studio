@@ -1,14 +1,14 @@
 // Exercise the actual CLI parsers and process lifecycle against a fixed local
 // responder. Run only in a fresh Linux network namespace with loopback up.
-import { tcpPort } from '../src/tcpPort.mjs'
+import { tcpPort } from '../src/tcpPort.mts'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-import { externalCliAgents } from '../src/orchestration/externalCli.mjs'
-import { command } from '../src/orchestration/projectProcess.mjs'
+import { externalCliAgents } from '../src/orchestration/externalCli.mts'
+import { command } from '../src/orchestration/projectProcess.mts'
 
 assert.equal(process.platform, 'linux')
 const interfaces = Object.values(networkInterfaces()).flatMap((rows) => rows ?? [])

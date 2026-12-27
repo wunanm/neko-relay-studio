@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { completion } from '../kimi.mjs'
-import { parseNeko } from '../agents.mjs'
-import { createCatTeam } from './catAgents.mjs'
+import { completion } from '../kimi.mts'
+import { parseNeko } from '../agents.mts'
+import { createCatTeam } from './catAgents.mts'
 
 test('a direct tool request may reconnect only before connection and only once', async (t) => {
   const run = () =>

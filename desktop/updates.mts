@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { isIP } from 'node:net'
-import { childEnv } from '../backend/src/runtimeSafety.mjs'
+import { childEnv } from '../backend/src/runtimeSafety.mts'
 import { createPublicKey, verify } from 'node:crypto'
 import { mkdir, mkdtemp, rm, rename, stat } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
@@ -8,8 +8,8 @@ import { pipeline } from 'node:stream/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { writeJson, sha, exists } from './profileStore.mjs'
-import { runtimeLimit, readRuntime } from './portableRuntime.mjs'
+import { writeJson, sha, exists } from './profileStore.mts'
+import { runtimeLimit, readRuntime } from './portableRuntime.mts'
 
 export type ReleaseConfig = {
   mode: string

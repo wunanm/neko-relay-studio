@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { lstat, realpath, readdir, unlink, rmdir } from 'node:fs/promises'
-import { sha } from './profileStore.mjs'
+import { sha } from './profileStore.mts'
 type PackageState = {
   version?: string
   installed?: string

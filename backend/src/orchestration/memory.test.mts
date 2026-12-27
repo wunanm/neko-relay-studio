@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const book = 'orchestration/memory'
 const save = (workspacePath: string, version: number, text: string) => ({

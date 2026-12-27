@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { JobRecord, JobState, SqlStore, TokenCount } from '../contracts.mjs'
-import { required } from '../required.mjs'
-import { CompletionTrace } from './drivers/shared/completionTrace.mjs'
-import { budgetIssue } from './dailyBudget.mjs'
+import { required } from '../required.mts'
+import { CompletionTrace } from './drivers/shared/completionTrace.mts'
+import { budgetIssue } from './dailyBudget.mts'
 
 const conflict = (message: string) => Object.assign(Error(message), { status: 409 })
 

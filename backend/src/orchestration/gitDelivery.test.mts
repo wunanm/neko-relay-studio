@@ -1,4 +1,4 @@
-import { taskFixture } from './sparseFixture.mjs'
+import { taskFixture } from './sparseFixture.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { gitDelivery, publishDraft } from './gitDelivery.mjs'
+import { gitDelivery, publishDraft } from './gitDelivery.mts'
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
 test('Git / real isolated repo, exact subset in independent branch, staged file unchanged, stale preview refused', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'neko git 中文-'))

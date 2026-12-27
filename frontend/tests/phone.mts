@@ -7,10 +7,10 @@ import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain, session } from 'electron'
-import { type RememberedPhone, trustedPhones } from '../../backend/src/orchestration/trustedPhones.mjs'
-import { createRelayServer } from '../../backend/src/server.mjs'
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
-import { phoneTls } from '../../desktop/phoneTls.mjs'
+import { type RememberedPhone, trustedPhones } from '../../backend/src/orchestration/trustedPhones.mts'
+import { createRelayServer } from '../../backend/src/server.mts'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
+import { phoneTls } from '../../desktop/phoneTls.mts'
 
 const folder = mkdtempSync(path.join(os.tmpdir(), 'neko-pwa-'))
 app.setPath('userData', folder)

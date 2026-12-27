@@ -1,8 +1,18 @@
-import type { Dimensions, LearningAgent } from './experience.mjs'
+import type { Dimensions, LearningAgent } from './experience.mts'
 import { createHash } from 'node:crypto'
 
 // A symmetric Beta(3,3) prior keeps the first few work items close to neutral.
 export const firstPassPrior = (successes: number, attempts: number) => (successes + 3) / (attempts + 6)
+
+export const fileTypes = (files: string[]) => [
+  ...new Set(
+    (files ?? [])
+      .map((file) => file.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase())
+      .filter((x) => x !== undefined)
+  ),
+]
+
+export const blendHistory = (prior: number, probability: number) => prior * 0.7 + probability * 0.3
 
 function nativeFamily(group: Dimensions, connectionId: string) {
   const { agentId, modelId, providerId } = group

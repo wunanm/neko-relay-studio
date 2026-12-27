@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { InputFields } from '../contracts.mjs'
 import {
   copyFile,
@@ -13,11 +13,11 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import path from 'node:path'
-import { parseToml, command, problem } from './projectProcess.mjs'
-import { sha256 } from './workspace/manifest.mjs'
-import { localDirectory, contains } from './workspace/policy.mjs'
-import { hostTools } from './hostTools.mjs'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
+import { parseToml, command, problem } from './projectProcess.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { localDirectory, contains } from './workspace/policy.mts'
+import { hostTools } from './hostTools.mts'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
 
 const requireLock = (ok: boolean) => {
   if (!ok) throw problem('PYTEST_REQUIREMENTS')
@@ -186,7 +186,7 @@ export async function prepareLockedPython(
   },
   request: { confirmed?: boolean; digest?: string; online?: boolean } = {}
 ) {
-  const { pythonPlan, preparePython, manifests, cleanEnv } = await import('./pythonEnv.mjs')
+  const { pythonPlan, preparePython, manifests, cleanEnv } = await import('./pythonEnv.mts')
   const lock = await readPythonLock(root, options)
   if (!lock) throw Error('需要带 wheel 哈希的 uv.lock 或 poetry.lock，并锁定 pytest。')
   const exe = hostTools(root).regular(pythonExecutable ?? ''),

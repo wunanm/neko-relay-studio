@@ -1,4 +1,4 @@
-import { acpHelp } from '../shared/acpDiscovery.mjs'
+import { acpHelp } from '../shared/acpDiscovery.mts'
 export async function detectAcp(
   exe: string,
   _env: NodeJS.ProcessEnv,

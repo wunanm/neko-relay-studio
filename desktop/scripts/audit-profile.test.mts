@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { installTaskStorage, packTask } from '../../backend/src/orchestration/taskStorage.mjs'
-import { auditProfile } from './audit-profile.mjs'
+import { installTaskStorage, packTask } from '../../backend/src/orchestration/taskStorage.mts'
+import { auditProfile } from './audit-profile.mts'
 
 test('audit results survive task storage migration and reject incomplete events, invocations and file objects', () => {
   const profile = mkdtempSync(path.join(tmpdir(), 'neko-audit-format-'))

@@ -1,4 +1,4 @@
-import type { projectAdapter } from './adapterCatalog.mjs'
+import type { projectAdapter } from './adapterCatalog.mts'
 export type Report = {
   status: string
   adapter?: ReturnType<typeof projectAdapter>

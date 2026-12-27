@@ -1,7 +1,7 @@
 import type { RoomFrame, Snapshot } from '../../../frontend/src/phone/types.ts'
 import type { AgentRun, FixtureRequest, JobRecord } from '../contracts.mjs'
-import { required } from '../required.mjs'
-import { tcpPort } from '../tcpPort.mjs'
+import { required } from '../required.mts'
+import { tcpPort } from '../tcpPort.mts'
 
 type MobileReply = Partial<Snapshot> & {
   challenge?: string
@@ -25,11 +25,11 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { phoneTls } from '../../../desktop/phoneTls.mjs'
+import { phoneTls } from '../../../desktop/phoneTls.mts'
 import { eventParser } from '../../../frontend/src/phone/phoneStream.ts'
-import { createRelayServer } from '../server.mjs'
-import { tasks, waitFor } from './fixture.mjs'
-import { type RememberedPhone, trustedPhones } from './trustedPhones.mjs'
+import { createRelayServer } from '../server.mts'
+import { tasks, waitFor } from './fixture.mts'
+import { type RememberedPhone, trustedPhones } from './trustedPhones.mts'
 
 const address = '127.0.0.1'
 async function setup(t: import('node:test').TestContext, withChat = false, stable = false) {

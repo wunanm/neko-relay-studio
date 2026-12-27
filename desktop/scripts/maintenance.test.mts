@@ -5,9 +5,9 @@ import { mkdtemp, rm, mkdir, readFile, writeFile, symlink } from 'node:fs/promis
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { profileStore, sha, readJson, writeJson, exists } from '../profileStore.mjs'
-import { maintenance } from '../maintenance.mjs'
-import { updateStore, parseManifest, publishPackage, feedAddress, redirectAddress } from '../updates.mjs'
+import { profileStore, sha, readJson, writeJson, exists } from '../profileStore.mts'
+import { maintenance } from '../maintenance.mts'
+import { updateStore, parseManifest, publishPackage, feedAddress, redirectAddress } from '../updates.mts'
 
 async function temp(t: import('node:test').TestContext) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'neko-version-'))
@@ -56,6 +56,44 @@ test('任务库恢复、切换中断与失败回退都保留本机原生目录�
   const blank = await alt.save()
   await assert.rejects(alt.swap(blank.id), /链接/)
   assert.deepEqual(await readJson(record), { local: true })
+})
+
+test('超长历史任务可备份和读取，任务对象损坏时不得生成新备份', async (t) => {
+  const store = profileStore(await temp(t), '6.4.0')
+  await mkdir(store.live, { recursive: true })
+  const db = new DatabaseSync(path.join(store.live, 'orchestration.sqlite'))
+  const { installTaskStorage, migrateTaskStorage, packTask } = await import(
+    '../../backend/src/orchestration/taskStorage.mts'
+  )
+  try {
+    db.exec(`PRAGMA journal_mode=WAL;
+        CREATE TABLE core_tasks(id TEXT PRIMARY KEY,body TEXT NOT NULL);
+        CREATE TABLE core_commands(scope TEXT PRIMARY KEY,response TEXT NOT NULL)`)
+    installTaskStorage(db)
+    migrateTaskStorage(db)
+    db.exec('BEGIN IMMEDIATE')
+    const body = packTask(db, {
+      id: 'old',
+      workspacePath: 'project',
+      title: '旧标题'.repeat(5000),
+      orchestration: {
+        status: 'completed',
+        events: [],
+        invocations: [],
+        documents: { file: 'x'.repeat(512) },
+      },
+    })
+    db.prepare("INSERT INTO core_tasks VALUES('old',?)").run(body)
+    db.exec('COMMIT')
+    assert.ok(Buffer.byteLength(body) < 16 * 1024)
+    const valid = await store.save()
+    assert.equal((await store.verify(valid.id)).tasks, 1)
+    db.exec("UPDATE core_task_objects SET body='null'")
+    await assert.rejects(store.save(), /摘要校验失败/)
+    assert.equal((await store.list()).length, 1)
+  } finally {
+    db.close()
+  }
 })
 
 test('旧版导入带 WAL、记忆、附件，保留本机授权，恢复启动中断和损坏备份', async (t) => {

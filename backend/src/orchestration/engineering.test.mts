@@ -1,15 +1,15 @@
-import { stepFixture, stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stepFixture, stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { buildModules } from './moduleBuild.mjs'
-import { toolStep, toolPrompt } from './engineering.mjs'
-import { parseFileBlocks } from '../handoffBuilder.mjs'
-import { quote } from './ledger.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { buildModules } from './moduleBuild.mts'
+import { toolStep, toolPrompt } from './engineering.mts'
+import { parseFileBlocks } from '../handoffBuilder.mts'
+import { quote } from './ledger.mts'
 
 const ok = (value: unknown) => ({
   status: 'succeeded',
@@ -86,7 +86,7 @@ async function start(
 test('两人三步，读取前置成果，联调失败只修复集成步骤，通过真实构建和 Node 测试后确认写入', async (t) => {
   let integrated = false
   const spec = plan([
-    step(1, 'backend', 'api.mjs'),
+    step(1, 'backend', 'api.mts'),
     step(2, 'frontend', 'view.mjs'),
     step(2, 'frontend', 'index.mjs', [1]),
   ])
@@ -106,7 +106,7 @@ test('两人三步，读取前置成果，联调失败只修复集成步骤，�
       }) => {
         if (kind === 'planner') return spec
         if (nodeId === 'work1')
-          return ok({ tool: 'write', path: 'api.mjs', content: 'export const percent=50;', done: true })
+          return ok({ tool: 'write', path: 'api.mts', content: 'export const percent=50;', done: true })
         if (nodeId === 'work2')
           return ok({ tool: 'write', path: 'view.mjs', content: "export const label=n=>n+'%';", done: true })
         integrated = prompt.includes('export const percent=50') && prompt.includes('export const label')
@@ -117,7 +117,7 @@ test('两人三步，读取前置成果，联调失败只修复集成步骤，�
           content:
             'import {' +
             (repairRound ? 'percent' : 'missing as percent') +
-            "} from './api.mjs';import {label} from './view.mjs';export const value=label(percent);",
+            "} from './api.mts';import {label} from './view.mjs';export const value=label(percent);",
         })
       }
     )
@@ -160,7 +160,7 @@ test('同一任务三人交付：截断后重试，返工引入构建回归时�
   const counts: Record<string, number> = { work1: 0, work2: 0, work3: 0 }
   let retryPrompt = ''
   const spec = plan([
-    step(1, 'backend', 'api.mjs'),
+    step(1, 'backend', 'api.mts'),
     step(2, 'frontend', 'view.mjs'),
     step(3, 'developer', 'index.mjs', [1, 2]),
   ])
@@ -169,7 +169,7 @@ test('同一任务三人交付：截断后重试，返工引入构建回归时�
       if (kind === 'planner') return spec
       const turn = ++counts[nodeId]
       if (nodeId === 'work1')
-        return ok({ tool: 'write', path: 'api.mjs', content: 'export const n=50;', done: true })
+        return ok({ tool: 'write', path: 'api.mts', content: 'export const n=50;', done: true })
       if (nodeId === 'work2')
         return turn === 1
           ? { status: 'failed', reason: 'OUTPUT_LIMIT' }
@@ -179,8 +179,8 @@ test('同一任务三人交付：截断后重试，返工引入构建回归时�
         turn === 1
           ? "export const value='original-49%';"
           : turn === 2
-            ? "import {missing} from './api.mjs';export const value=missing;"
-            : "import {n} from './api.mjs';import {label} from './view.mjs';export const value=label(n);"
+            ? "import {missing} from './api.mts';export const value=missing;"
+            : "import {n} from './api.mts';import {label} from './view.mjs';export const value=label(n);"
       return ok({ tool: 'write', path: 'index.mjs', content, done: true })
     })
   )

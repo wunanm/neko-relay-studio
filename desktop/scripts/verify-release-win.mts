@@ -1,19 +1,19 @@
 // Windows release acceptance. Always use disposable directories. Never run an
 // installer against the user's normal installation, registry or shortcuts.
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 import assert from 'node:assert/strict'
-import { sampleProject } from './release-fixture.mjs'
+import { sampleProject } from './release-fixture.mts'
 import path from 'node:path'
 import { mkdir, mkdtemp, readFile, writeFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import { auditProfile } from './audit-profile.mjs'
+import { auditProfile } from './audit-profile.mts'
 import { once } from 'node:events'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 
 assert.equal(process.platform, 'win32')
 const desktop = path.resolve(import.meta.dirname, '..')
@@ -127,7 +127,17 @@ async function install(version: string, file = setup(version)) {
 async function installedCheck(action: string, version: string, file = '') {
   const { stdout } = await promisify(execFile)(
     process.execPath,
-    [path.join(import.meta.dirname, 'installed-check.mjs'), root, action, version, file],
+    [
+      path.join(
+        import.meta.dirname,
+        import.meta.filename.endsWith('.mts') ? '../../.dist-node/desktop/scripts' : '.',
+        'installed-check.mjs'
+      ),
+      root,
+      action,
+      version,
+      file,
+    ],
     { windowsHide: true, timeout: 300000, ...(cleanUpgrade && { env }) }
   )
   if (stdout.trim()) console.log(stdout.trim())
@@ -489,7 +499,16 @@ async function maintenance(action: string, arg = '') {
   assert.ok(!child)
   const { stdout } = await promisify(execFile)(
     process.execPath,
-    [path.join(import.meta.dirname, 'installed-maintenance.mjs'), root, action, arg],
+    [
+      path.join(
+        import.meta.dirname,
+        import.meta.filename.endsWith('.mts') ? '../../.dist-node/desktop/scripts' : '.',
+        'installed-maintenance.mjs'
+      ),
+      root,
+      action,
+      arg,
+    ],
     { windowsHide: true, timeout: 120000 }
   )
   return JSON.parse(stdout.trim())

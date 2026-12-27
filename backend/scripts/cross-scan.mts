@@ -4,14 +4,14 @@ import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { viewports } from '../src/orchestration/browserCases.mjs'
+import { viewports } from '../src/orchestration/browserCases.mts'
 
 export async function scan({
   browser,
   s,
   dir,
 }: {
-  browser: ReturnType<typeof import('./verification-browser.mjs').verificationBrowser>['browser']
+  browser: ReturnType<typeof import('./verification-browser.mts').verificationBrowser>['browser']
   s: {
     project: { source: Record<string, string>; references: string[]; files: string[] }
     documents: Record<string, string>

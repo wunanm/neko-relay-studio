@@ -127,3 +127,17 @@
     width: 100%;
   }
 }
+
+.merge-notice {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 14px;
+  background: var(--bg-2);
+  color: var(--fg-1);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.6;
+}

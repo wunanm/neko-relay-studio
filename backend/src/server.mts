@@ -2,9 +2,9 @@ import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
-import { getBridgeHealth } from './bridges.mjs'
-import type { createEcosystem } from './ecosystem.mjs'
-import { createExtensions } from './extensions.mjs'
+import { getBridgeHealth } from './bridges.mts'
+import type { createEcosystem } from './ecosystem.mts'
+import { createExtensions } from './extensions.mts'
 import {
   BACKEND_REVISION,
   CORS_HEADERS,
@@ -12,27 +12,27 @@ import {
   sendError,
   sendJson,
   validateLocalRequest,
-} from './httpTransport.mjs'
-import { localRoutes } from './localRoutes.mjs'
-import type { createMcpManager } from './mcpManager.mjs'
-import { createOrchestrationApi } from './orchestration/api.mjs'
-import { subscribeChannel } from './orchestration/channelStream.mjs'
-import { bailianResources } from './orchestration/ledger.mjs'
-import { projects } from './projects.mjs'
-import { required } from './required.mjs'
-import { sameSecret } from './runtimeSafety.mjs'
-import { importLegacySettings, settingsPaths } from './settings.mjs'
-import { createSkills } from './skills.mjs'
-import { DEFAULT_DATA_FILE, httpError, PROJECT_ROOT } from './store.mjs'
-import { tcpPort } from './tcpPort.mjs'
+} from './httpTransport.mts'
+import { localRoutes } from './localRoutes.mts'
+import type { createMcpManager } from './mcpManager.mts'
+import { createOrchestrationApi } from './orchestration/api.mts'
+import { subscribeChannel } from './orchestration/channelStream.mts'
+import { bailianResources } from './orchestration/ledger.mts'
+import { projects } from './projects.mts'
+import { required } from './required.mts'
+import { sameSecret } from './runtimeSafety.mts'
+import { importLegacySettings, settingsPaths } from './settings.mts'
+import { createSkills } from './skills.mts'
+import { DEFAULT_DATA_FILE, httpError, PROJECT_ROOT } from './store.mts'
+import { tcpPort } from './tcpPort.mts'
 
 export { BACKEND_REVISION }
 
 function lazyArchive(dataFile: string) {
-  type Archive = Awaited<ReturnType<typeof import('./archiveReader.mjs').readTaskArchive>>
+  type Archive = Awaited<ReturnType<typeof import('./archiveReader.mts').readTaskArchive>>
   let pending: Promise<Archive> | undefined
   const file = path.resolve(dataFile)
-  const load = () => (pending ??= import('./archiveReader.mjs').then((m) => m.readTaskArchive(file)))
+  const load = () => (pending ??= import('./archiveReader.mts').then((m) => m.readTaskArchive(file)))
   return {
     dataFile: file,
     load,
@@ -46,7 +46,7 @@ function lazyMcp(dataFile: string, env: NodeJS.ProcessEnv): ReturnType<typeof cr
   let pending: Promise<ReturnType<typeof createMcpManager>> | undefined
   const readTools = (env.NEKO_MCP_READ_TOOLS ?? '').split(',').filter(Boolean)
   const load = () =>
-    (pending ??= import('./mcpManager.mjs').then((m) => m.createMcpManager(dataFile, { readTools })))
+    (pending ??= import('./mcpManager.mts').then((m) => m.createMcpManager(dataFile, { readTools })))
   return {
     file: `${dataFile}.mcp.json`,
     manage: async (input) => (await load()).manage(input),
@@ -62,7 +62,7 @@ function lazyEcosystem(options: Parameters<typeof createEcosystem>[0]) {
   type Host = ReturnType<typeof createEcosystem>
   let pending: Promise<Host> | undefined
   const load = () =>
-    (pending ??= import('./ecosystem.mjs').then(async (m) => {
+    (pending ??= import('./ecosystem.mts').then(async (m) => {
       const host = m.createEcosystem(options)
       await host.start()
       return host
@@ -84,7 +84,7 @@ export type OrchestrationOptions = Partial<Parameters<typeof createOrchestration
   pickAcp?: () => Promise<string | undefined>
   memberHub?: {
     file: string
-    bind: (api: import('./orchestration/drivers/runtime.mjs').MemberHooks) => void
+    bind: (api: import('./orchestration/drivers/runtime.mts').MemberHooks) => void
     consume?: (id: string) => unknown
   }
 }
@@ -195,7 +195,7 @@ export async function createRelayServer({
     lazyEcosystem({
       dataFile: store.dataFile,
       pickProgram: orchestration.pickAcp,
-      onAgents: (entries: import('./orchestration/drivers/runtime.mjs').Driver[]) => core.setAcp(entries),
+      onAgents: (entries: import('./orchestration/drivers/runtime.mts').Driver[]) => core.setAcp(entries),
       async counts() {
         const tasks = await taskSummaries()
         const totals = await store.stageCounts()

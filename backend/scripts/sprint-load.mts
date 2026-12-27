@@ -1,6 +1,6 @@
-import { evidence } from './verification-evidence.mjs'
-import type { Invocation } from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+import { evidence } from './verification-evidence.mts'
+import type { Invocation } from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 // Sustained, randomized release checks on the independently delivered code.
 // Each child has a read-only filesystem allowlist and no provider credentials.
 import { spawn } from 'node:child_process'
@@ -8,8 +8,8 @@ import { once } from 'node:events'
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, writeFile } from 'node:fs/promises'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { src } from './lifecycle-case.mjs'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { src } from './lifecycle-case.mts'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 const common = `

@@ -1,14 +1,14 @@
 # 构建体积和桌面首屏基线
 
-在仓库根目录执行。预算定义和失败条件集中在 [check-budgets.mjs](../scripts/check-budgets.mjs)。前端构建通过 npm 的 postbuild 触发静态检查。Windows、macOS 和 Linux 原生打包脚本在生成安装文件后自动运行全套检查，通过后才生成更新元数据。
+在仓库根目录执行。预算定义和失败条件集中在 [check-budgets.mts](../scripts/check-budgets.mts)。前端构建通过 npm 的 postbuild 触发静态检查。Windows、macOS 和 Linux 原生打包脚本在生成安装文件后自动运行全套检查，通过后才生成更新元数据。
 
 ```powershell
 npm.cmd --prefix frontend run build
-node scripts/check-budgets.mjs
-node --test scripts/check-budgets.test.mjs
+node scripts/check-budgets.mts
+node --test scripts/check-budgets.test.mts
 ```
 
-单独复验安装包时运行 `node scripts/check-budgets.mjs <应用可执行文件> <同一构建的安装包>`。它会启动指定程序，请只使用可信的本机构建。桌面测量要求有图形会话，Linux 使用原生显示环境或虚拟显示器。没有可执行文件和安装包时只检查静态资源和依赖，不产生运行时结论。
+单独复验安装包时运行 `node scripts/check-budgets.mts <应用可执行文件> <同一构建的安装包>`。它会启动指定程序，请只使用可信的本机构建。桌面测量要求有图形会话，Linux 使用原生显示环境或虚拟显示器。没有可执行文件和安装包时只检查静态资源和依赖，不产生运行时结论。
 
 | 项目 | 上限 | 口径 |
 | --- | ---: | --- |

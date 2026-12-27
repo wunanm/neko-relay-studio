@@ -1,13 +1,13 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { mkdir, mkdtemp, readdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises'
-import { lockedPackages, prepareLockedPython, verifyLockedWheels } from './pythonLock.mjs'
-import { preparePython, pythonPlan } from './pythonEnv.mjs'
-import { sha256 } from './workspace/manifest.mjs'
-import { command } from './projectProcess.mjs'
+import { lockedPackages, prepareLockedPython, verifyLockedWheels } from './pythonLock.mts'
+import { preparePython, pythonPlan } from './pythonEnv.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { command } from './projectProcess.mts'
 
 const pythonExecutable = process.env.NEKO_TEST_PYTHON,
   wheels = process.env.NEKO_TEST_WHEELS

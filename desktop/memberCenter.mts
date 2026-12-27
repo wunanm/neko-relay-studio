@@ -3,12 +3,12 @@ import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { agents as detectCli } from '../backend/src/agents.mjs'
-import { isValidGptModelId } from '../backend/src/bridges.mjs'
-import { completion } from '../backend/src/kimi.mjs'
-import { memberDrivers, ensureDriverRows } from './memberDrivers.mjs'
+import { agents as detectCli } from '../backend/src/agents.mts'
+import { isValidGptModelId } from '../backend/src/bridges.mts'
+import { completion } from '../backend/src/kimi.mts'
+import { memberDrivers, ensureDriverRows } from './memberDrivers.mts'
 
-import type { DriverRow, DriverOptions } from './memberDrivers.mjs'
+import type { DriverRow, DriverOptions } from './memberDrivers.mts'
 export type Vault = {
   isEncryptionAvailable: () => boolean
   getSelectedStorageBackend?: () => string | undefined
@@ -81,7 +81,7 @@ export function memberCenter(
   }
   const pending = new Map()
   const checks = new Map()
-  type Runtime = typeof import('../backend/src/orchestration/drivers/runtime.mjs')
+  type Runtime = typeof import('../backend/src/orchestration/drivers/runtime.mts')
   type Hub = NonNullable<Parameters<Runtime['driverRuntime']>[0]['memberHub']>
   type Hooks = Parameters<Hub['bind']>[0]
   type Member = ReturnType<Hooks['list']>[number] & {

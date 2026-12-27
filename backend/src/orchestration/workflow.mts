@@ -1,10 +1,10 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState } from '../contracts.mjs'
-import { canTransition } from '../../../packages/protocol/runtime.mjs'
-import { interruptReceipt } from './cliContract.mjs'
-import { checkAcceptance } from './acceptance.mjs'
-import { validatePlan } from './planValidator.mjs'
-import { confirmStopped } from './recovery.mjs'
+import { canTransition } from '../../../packages/protocol/index.mts'
+import { interruptReceipt } from './cliContract.mts'
+import { checkAcceptance } from './acceptance.mts'
+import { validatePlan } from './planValidator.mts'
+import { confirmStopped } from './recovery.mts'
 
 function reject(code: string, detail?: string): never {
   throw Object.assign(new Error(`${code}: ${detail}`), { code })

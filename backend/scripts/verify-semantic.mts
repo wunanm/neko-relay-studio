@@ -1,6 +1,6 @@
 // Offline smoke benchmark. Small, hand-written development examples only.
 import { DatabaseSync } from 'node:sqlite'
-import { installSemanticMemory } from '../src/orchestration/semanticMemory.mjs'
+import { installSemanticMemory } from '../src/orchestration/semanticMemory.mts'
 import assert from 'node:assert/strict'
 
 const pairs = [

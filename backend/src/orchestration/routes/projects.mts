@@ -1,7 +1,7 @@
 import type { DraftInput } from '../../contracts.mjs'
 import type { RouteServices } from './services.mjs'
 
-type Book = ReturnType<typeof import('../../projects.mjs').projects>
+type Book = ReturnType<typeof import('../../projects.mts').projects>
 type MemoryRequest = Parameters<Book['memory']>[1] & { taskId?: string }
 type ProjectRequest = MemoryRequest & {
   workspacePath: string
@@ -13,22 +13,23 @@ type ProjectRequest = MemoryRequest & {
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import type { JobRecord } from '../../contracts.mjs'
-import { validateWorkspaceFile } from '../../handoffBuilder.mjs'
-import { required } from '../../required.mjs'
-import { projectTargets, requestedAdapter, usesProjectTests } from '../adapterCatalog.mjs'
-import { checkEnvironment } from '../environment.mjs'
-import { checkDiscovery } from '../exploration.mjs'
-import { verifyContributors } from '../merge.mjs'
-import { verifyNativeProject } from '../native.mjs'
-import { planDigest } from '../planner.mjs'
-import { checkBaseline, names } from '../project.mjs'
-import { explore } from '../projectContext.mjs'
-import { inspectProject } from '../projectInspection.mjs'
-import { resolveScripts, scriptCatalog } from '../projectScripts.mjs'
-import { prepareLockedPython } from '../pythonLock.mjs'
-import { reviewSettings } from '../reviewBatches.mjs'
-import { scopePreview } from '../scopeReview.mjs'
-import { fail, hash, text } from '../taskDefinition.mjs'
+import { validateWorkspaceFile } from '../../handoffBuilder.mts'
+import { required } from '../../required.mts'
+import { projectTargets, requestedAdapter, usesProjectTests } from '../adapterCatalog.mts'
+import { checkEnvironment } from '../environment.mts'
+import { checkDiscovery } from '../exploration.mts'
+import { previewWriteback } from '../incremental.mts'
+import { verifyContributors } from '../merge.mts'
+import { verifyNativeProject } from '../native.mts'
+import { planDigest } from '../planner.mts'
+import { checkBaseline, names } from '../project.mts'
+import { explore } from '../projectContext.mts'
+import { inspectProject } from '../projectInspection.mts'
+import { resolveScripts, scriptCatalog } from '../projectScripts.mts'
+import { prepareLockedPython } from '../pythonLock.mts'
+import { reviewSettings } from '../reviewBatches.mts'
+import { scopePreview } from '../scopeReview.mts'
+import { fail, hash, text } from '../taskDefinition.mts'
 
 export function projectServices({
   pythonExecutable,
@@ -142,7 +143,7 @@ export function projectServices({
       fail(409, 'ORCHESTRATION_CONFLICT', '已确认的计划发生变化')
     verifyContributors(s, hash)
     if (s.project?.baseline) await checkBaseline(task, options)
-    if (s.project?.nativeBase) await verifyNativeProject(nativeHome, task)
+    if (s.project?.nativeBase) await verifyNativeProject(nativeHome, task, 'checkpoint')
     if (s.planning?.discovery) await checkDiscovery(task.workspacePath, s.planning.discovery, options)
   }
 
@@ -223,6 +224,28 @@ export function projectServices({
     if (action === 'environment') return preview(required(root, 'workspacePath'), body)
     if (action === 'inspect') return inspect(required(root, 'workspacePath'))
     if (action === 'catalog') return scriptCatalog(required(root, 'workspacePath'), options)
+    if (action === 'writebackPreview') {
+      await open()
+      const current = get(required(id, 'id'))
+      const state = current.orchestration
+      if (
+        state.status !== 'awaiting_merge_approval' ||
+        !state.project?.baseline ||
+        !state.documents ||
+        current.updatedAt !== body?.expectedUpdatedAt ||
+        body?.subjectHash !== state.subjectHash ||
+        hash(state.documents) !== state.subjectHash
+      )
+        fail(409, 'ORCHESTRATION_CONFLICT', '任务已更新，请刷新后再核对。')
+      if (state.planning?.native) await verifyNativeProject(nativeHome, current, 'writeback')
+      const { pending, review, revisions, diskHash, batches } = await previewWriteback(
+        current,
+        options,
+        body?.choices,
+        body?.diskHash
+      )
+      return { pending, review, revisions, diskHash, batches }
+    }
     if (action === 'scopePreview') {
       await open()
       const current = get(required(id, 'id'))

@@ -1,8 +1,8 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { createHash } from 'node:crypto'
 import { constants, copyFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
 
 function fail(message: string, code = 'INVALID_PROJECT_SCRIPTS'): never {
   throw Object.assign(Error(message), { code, status: code === 'WORKSPACE_CHANGED' ? 409 : 400 })

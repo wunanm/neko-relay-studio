@@ -1,4 +1,4 @@
-import { unpackTask } from '../../backend/src/orchestration/taskStorage.mjs'
+import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'

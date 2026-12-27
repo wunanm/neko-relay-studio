@@ -5,7 +5,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { verifyKitResult } from './verify-kit-result.mjs'
+import { verifyKitResult } from './verify-kit-result.mts'
 
 const root = path.resolve(
   process.argv[2] ??

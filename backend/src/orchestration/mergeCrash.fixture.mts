@@ -3,7 +3,7 @@ import type { JobRecord, TokenCount } from '../contracts.mjs'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { createOrchestrationApi } from './api.mjs'
+import { createOrchestrationApi } from './api.mts'
 import assert from 'node:assert/strict'
 
 const [dir, phase, scenario] = process.argv.slice(2)
@@ -39,7 +39,7 @@ const agents = members.map((agentId, index) => ({
     return { status: 'succeeded', summary: JSON.stringify(plan) }
   },
   functionCalling: index === 1 && scenario === 'tool',
-  async runNative({ native, exchange }: import('./drivers/runtime.mjs').NativeRequest) {
+  async runNative({ native, exchange }: import('./drivers/runtime.mts').NativeRequest) {
     appendFileSync(path.join(dir, 'calls'), `${agentId}\n`)
     native.onThread(`local-${agentId}`)
     const name = path.join(native.workspacePath, file)

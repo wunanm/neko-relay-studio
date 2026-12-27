@@ -1,9 +1,9 @@
 import path from 'node:path'
-import { loadTasks, TASK_STAGES, validateStoredTasks } from './legacy/tasks.mjs'
-import { DEFAULT_DATA_FILE, httpError, REASONING_EFFORTS } from './store.mjs'
+import { loadTasks, TASK_STAGES, validateStoredTasks } from './legacy/tasks.mts'
+import { DEFAULT_DATA_FILE, httpError, REASONING_EFFORTS } from './store.mts'
 
 export { validateStoredTasks }
-export type ArchiveTask = import('./performance.mjs').HistoryTask & {
+export type ArchiveTask = import('./performance.mts').HistoryTask & {
   id: string
   workspacePath: string
   stage: string

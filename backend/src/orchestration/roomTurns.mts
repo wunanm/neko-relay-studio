@@ -2,10 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { ChatBody, SqlStore } from '../contracts.mjs'
-import type { Channel } from './channels.mjs'
-import { beginConsultation } from './consultation.mjs'
-import { consultationLimitMs, timeoutNotice } from './consultationDeadline.mjs'
-import { relayTool } from './drivers/relayTool.mjs'
+import type { Channel } from './channels.mts'
+import { beginConsultation } from './consultation.mts'
+import { consultationLimitMs, timeoutNotice } from './consultationDeadline.mts'
+import { relayTool } from './drivers/relayTool.mts'
 import type {
   Access,
   Bound,

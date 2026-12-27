@@ -1,14 +1,14 @@
-import { taskFixture, stepFixture, stateFixture } from './sparseFixture.mjs'
+import { taskFixture, stepFixture, stateFixture } from './sparseFixture.mts'
 
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtemp, rm, access, writeFile } from 'node:fs/promises'
-import { compilePage, integrationMeter, assemblyPrompt } from './integration.mjs'
-import { authorizeNative, runNativeStep } from './native.mjs'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { compilePage, integrationMeter, assemblyPrompt } from './integration.mts'
+import { authorizeNative, runNativeStep } from './native.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const node = stepFixture({ id: 'stage3', duty: 'integrator', writeScope: ['main.js'], dependsOn: [] })
 const inputs = {

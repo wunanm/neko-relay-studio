@@ -1,1 +1,1 @@
-export { cliCapabilities, isLocalCli, interruptReceipt } from './drivers/cliContract.mjs'
+export { cliCapabilities, isLocalCli, interruptReceipt } from './drivers/cliContract.mts'

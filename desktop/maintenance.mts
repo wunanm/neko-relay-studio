@@ -1,12 +1,12 @@
-import { installMemory, installFromFolder, memoryInstalled } from './memoryAssets.mjs'
-import { trimPackages } from './packageRetention.mjs'
+import { installMemory, installFromFolder, memoryInstalled } from './memoryAssets.mts'
+import { trimPackages } from './packageRetention.mts'
 import path from 'node:path'
 import { readdir } from 'node:fs/promises'
-import { profileStore, readJson, writeJson, exists } from './profileStore.mjs'
-import { compare, feedAddress, updateStore, installOnExit, checkSetup } from './updates.mjs'
-import { archiveRuntime, inspectRuntime } from './portableRuntime.mjs'
+import { profileStore, readJson, writeJson, exists } from './profileStore.mts'
+import { compare, feedAddress, updateStore, installOnExit, checkSetup } from './updates.mts'
+import { archiveRuntime, inspectRuntime } from './portableRuntime.mts'
 
-import type { ReleaseConfig } from './updates.mjs'
+import type { ReleaseConfig } from './updates.mts'
 type Action = {
   action: string
   version?: string

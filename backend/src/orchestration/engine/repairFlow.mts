@@ -1,20 +1,20 @@
 import type { Services } from './services.mjs'
-import { required } from '../../required.mjs'
+import { required } from '../../required.mts'
 import type { StepSpec, JobState, JobRecord } from '../../contracts.mjs'
-import { interruptReceipt } from '../cliContract.mjs'
-import { integrate } from '../merge.mjs'
-import { visualNode, finishComparison } from '../visualComparison.mjs'
-import { countedCalls } from '../recovery.mjs'
-import { finishRecovery } from '../replan.mjs'
-import { plannerNode, finishPlan, escalateTriage } from '../planner.mjs'
-import { handoff } from '../scheduler.mjs'
-import { reuseIntegration } from '../staticWeb.mjs'
-import { advance, recordOutput } from '../graph.mjs'
-import { recordResult } from '../settlement.mjs'
-import { repair as repairApproved, logRevision, escalateRecovery } from '../repair.mjs'
-import { transition } from '../workflow.mjs'
-import { recordReview } from './review.mjs'
-import { previousFeedback } from './promptBuilder.mjs'
+import { interruptReceipt } from '../cliContract.mts'
+import { integrate } from '../merge.mts'
+import { visualNode, finishComparison } from '../visualComparison.mts'
+import { countedCalls } from '../recovery.mts'
+import { finishRecovery } from '../replan.mts'
+import { plannerNode, finishPlan, escalateTriage } from '../planner.mts'
+import { handoff } from '../scheduler.mts'
+import { reuseIntegration } from '../staticWeb.mts'
+import { advance, recordOutput } from '../graph.mts'
+import { recordResult } from '../settlement.mts'
+import { repair as repairApproved, logRevision, escalateRecovery } from '../repair.mts'
+import { transition } from '../workflow.mts'
+import { recordReview } from './review.mts'
+import { previousFeedback } from './promptBuilder.mts'
 
 export function createRepairFlow({
   withProfiles,
@@ -29,7 +29,7 @@ export function createRepairFlow({
     id: string,
     result: import('../../contracts.mjs').TurnResult,
     planningPool?: import('../../contracts.mjs').RuntimeMember[],
-    reviewProbe?: Awaited<ReturnType<typeof import('../isolatedJs.mjs').reproduceReview>>
+    reviewProbe?: Awaited<ReturnType<typeof import('../isolatedJs.mts').reproduceReview>>
   ) {
     const state = task.orchestration
     const running = state.invocations.find((i) => i.id === id)

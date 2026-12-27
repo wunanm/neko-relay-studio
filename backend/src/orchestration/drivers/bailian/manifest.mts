@@ -1,5 +1,5 @@
-import { FISH_REASONING_EFFORTS } from './effort.mjs'
-import { referencePrices } from './pricing.mjs'
+import { FISH_REASONING_EFFORTS } from './effort.mts'
+import { referencePrices } from './pricing.mts'
 export const entries = [
   {
     id: 'dsh',

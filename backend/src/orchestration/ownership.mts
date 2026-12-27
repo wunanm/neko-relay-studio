@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { lstatSync, unlinkSync } from 'node:fs'
-import { errorInfo } from '../errorInfo.mjs'
-import { required } from '../required.mjs'
-import { alive } from './inbox.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { required } from '../required.mts'
+import { alive } from './inbox.mts'
 
 // A kernel-held SQLite lock survives a stalled event loop and is released
 // even on abrupt process death. No heartbeat expiry can evict a live owner.

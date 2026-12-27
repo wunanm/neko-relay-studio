@@ -1,4 +1,4 @@
-import { checkTerminal } from './verify-shell-targets.mjs'
+import { checkTerminal } from './verify-shell-targets.mts'
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 

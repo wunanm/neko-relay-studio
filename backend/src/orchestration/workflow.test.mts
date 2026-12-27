@@ -1,8 +1,8 @@
-import { stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { transition } from './workflow.mjs'
+import { transition } from './workflow.mts'
 
 const draft = stateFixture({
   status: 'draft',

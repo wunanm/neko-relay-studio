@@ -1,5 +1,5 @@
 import type { ChatBody } from '../contracts.mjs'
-import type { ChannelDirectory } from './drivers/channelMembers.mjs'
+import type { ChannelDirectory } from './drivers/channelMembers.mts'
 import type { RouteServices } from './routes/services.mjs'
 
 type ChannelContext = Pick<RouteServices['host'], 'cardsAllowed' | 'options' | 'env' | 'legacyTask'> &
@@ -7,7 +7,7 @@ type ChannelContext = Pick<RouteServices['host'], 'cardsAllowed' | 'options' | '
   Pick<RouteServices['team'], 'directoryForChat'> & {
     preparing: Map<string, { cancelled: boolean }>
     runtime: RouteServices['runtime']
-    fail: typeof import('./taskDefinition.mjs').fail
+    fail: typeof import('./taskDefinition.mts').fail
   }
 type ChannelInput = ChatBody &
   Parameters<StoreHandle['preferences']>[1] &
@@ -21,8 +21,8 @@ type ChannelInput = ChatBody &
   }
 
 import type { StoreHandle } from '../contracts.mjs'
-import { channelFiles } from './channelFiles.mjs'
-import { detectRegistration } from './drivers/detectRegistration.mjs'
+import { channelFiles } from './channelFiles.mts'
+import { detectRegistration } from './drivers/detectRegistration.mts'
 function prepareSeat(ctx: ChannelContext, id: string, input: ChannelInput) {
   const channel = ctx.store.channel(id)
   const seat = channel.members.find((member) => member.key === input?.optionKey)

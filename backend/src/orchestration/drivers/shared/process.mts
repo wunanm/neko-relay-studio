@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { required } from '../../../required.mjs'
+import { required } from '../../../required.mts'
 
 export function runProcess(
   executable: string,

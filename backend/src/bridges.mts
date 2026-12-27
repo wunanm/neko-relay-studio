@@ -1,5 +1,5 @@
-import { codexModels } from './orchestration/drivers/codex/cli.mjs'
-import { NEKO_MODEL_CATALOG } from './store.mjs'
+import { codexModels } from './orchestration/drivers/codex/cli.mts'
+import { NEKO_MODEL_CATALOG } from './store.mts'
 export async function loadAvailableModels() {
   return { nekoModels: NEKO_MODEL_CATALOG, ...(await codexModels()) }
 }
@@ -20,4 +20,4 @@ export function getBridgeHealth(env = process.env) {
   }
 }
 
-export * from './orchestration/drivers/codex/cli.mjs'
+export * from './orchestration/drivers/codex/cli.mts'

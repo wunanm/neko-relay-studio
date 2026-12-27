@@ -1,13 +1,13 @@
-import type { Invocation, Ledger } from './verification-evidence.mjs'
-import { evidence as readEvidence } from './verification-evidence.mjs'
+import type { Invocation, Ledger } from './verification-evidence.mts'
+import { evidence as readEvidence } from './verification-evidence.mts'
 // Opt-in real-provider acceptance, completely separate from product runtime.
 // Only the fixture builder creates tests, before plan creation and B0.
-import { verificationRoot } from './verification-temp.mjs'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { bailianResources } from '../src/orchestration/ledger.mjs'
-import { scanManifest, sha256 } from '../src/orchestration/workspace/manifest.mjs'
-import { pythonPlan, preparePython } from '../src/orchestration/pythonEnv.mjs'
-import { runPytest } from '../src/orchestration/pytest.mjs'
+import { verificationRoot } from './verification-temp.mts'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { bailianResources } from '../src/orchestration/ledger.mts'
+import { scanManifest, sha256 } from '../src/orchestration/workspace/manifest.mts'
+import { pythonPlan, preparePython } from '../src/orchestration/pythonEnv.mts'
+import { runPytest } from '../src/orchestration/pytest.mts'
 import { readFile, writeFile, mkdtemp, cp, readdir } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
@@ -113,7 +113,7 @@ async function version() {
   const base = path.resolve(import.meta.dirname, '../src')
   const hashes: Record<string, string> = {}
   for (const f of (await readdir(base, { recursive: true }))
-    .filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
+    .filter((f) => f.endsWith('.mts') && !f.endsWith('.test.mts'))
     .sort())
     hashes[f] = sha256(await readFile(path.join(base, f)))
   return sha256(JSON.stringify([hashes, sha256(await readFile(import.meta.filename)), process.version]))

@@ -1,10 +1,11 @@
-import { taskFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { createCatTeam } from './catAgents.mjs'
-import { teamPlan } from './team.mjs'
+import { test } from 'node:test'
+import { required } from '../required.mts'
+import { createCatTeam } from './catAgents.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { taskFixture } from './sparseFixture.mts'
+import { teamPlan } from './team.mts'
+
 const ids = ['4-carbon', '4-neon', '4-hydrogen', 'helium'].flatMap((stem) =>
   ['low', 'medium', 'high', 'xhigh']
     .slice(0, stem === '4-carbon' ? 3 : 4)
@@ -121,9 +122,10 @@ test('daily budgets / final call contention, stale limit updates, restart and un
   assert.equal(runs, 1)
 })
 
-import { mkdir, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { changeReview, guarded } from './exploration.mjs'
+import { changeReview, guarded } from './exploration.mts'
+
 test('探索基线 / 500 个文件、零预填路径、三人修复与审查、函数复测及确认写回', async (t) => {
   const ok = (value: unknown) => ({
     status: 'succeeded',
@@ -241,10 +243,8 @@ test('探索基线 / 500 个文件、零预填路径、三人修复与审查、�
     idempotencyKey: 'merge',
   }
   await writeFile(file('module2.js'), 'drift')
-  assert.equal((await request(`${route}/approval`, commit, 409)).code, 'WORKSPACE_CHANGED')
-  assert.match(await readFile(file('math.mjs'), 'utf8'), /brokenPercent/)
-  await writeFile(file('module2.js'), 'export const id=2')
   await request(`${route}/approval`, commit)
+  assert.equal(await readFile(file('module2.js'), 'utf8'), 'drift')
   assert.match(await readFile(file('math.mjs'), 'utf8'), /Math.round/)
   assert.equal(calls.length, 4)
 })
@@ -350,7 +350,7 @@ test('探索基线 / 获批后从未预载的模块检索、读取、在隔离�
 })
 
 test('历史模型 / 重开保留原名和档位，已知及未知型号一律不可派发', async (t) => {
-  const { archiveFixture } = await import('../archiveFixture.mjs')
+  const { archiveFixture } = await import('../archiveFixture.mts')
   const { input, request, restart } = await fixture(t)
   const dataFile = path.join(input.workspacePath, 'tasks.json')
   const records = ['neko:gemini-retired-high', 'helium', 'carbon'].map((nekoModel) => ({

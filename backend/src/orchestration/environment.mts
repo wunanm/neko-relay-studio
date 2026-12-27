@@ -1,15 +1,15 @@
-import type { ProjectTestPlan } from './projectToolchains.mjs'
-import { required } from '../required.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { pythonPlan } from './pythonEnv.mjs'
-import { checkProjectTests } from './projectToolchains.mjs'
+import type { ProjectTestPlan } from './projectToolchains.mts'
+import { required } from '../required.mts'
+import { errorInfo } from '../errorInfo.mts'
+import { pythonPlan } from './pythonEnv.mts'
+import { checkProjectTests } from './projectToolchains.mts'
 import { isBuiltin } from 'node:module'
 import { lstat, readFile } from 'node:fs/promises'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { hostTools, probe } from './hostTools.mjs'
-import { projectAdapter } from './adapterCatalog.mjs'
-import { checkNpm } from './npmChecks.mjs'
-import { buildModules } from './moduleBuild.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { hostTools, probe } from './hostTools.mts'
+import { projectAdapter } from './adapterCatalog.mts'
+import { checkNpm } from './npmChecks.mts'
+import { buildModules } from './moduleBuild.mts'
 
 const version = (text: string | undefined) => text?.match(/^v?(\d+\.\d+\.\d+)$/)?.[1]
 const pythonProbe = `
@@ -345,7 +345,7 @@ export async function checkEnvironment({
     references?: string[]
     source?: Record<string, string | null>
     projectTests?: object
-    live?: import('./projectScripts.mjs').LiveScripts
+    live?: import('./projectScripts.mts').LiveScripts
     suite?: { cases: { kind: string }[] }
     test?: string
     [name: string]: unknown

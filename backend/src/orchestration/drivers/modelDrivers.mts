@@ -1,5 +1,5 @@
 import type { AgentRun, RuntimeMember } from '../../contracts.mjs'
-import type { Registration } from './catalog.mjs'
+import type { Registration } from './catalog.mts'
 // A driver describes a trusted agent and binds a selected effort at dispatch.
 // Never copy a browser-supplied program, account or model into the request.
 export function standardDriver(agent: RuntimeMember, entry: Registration) {

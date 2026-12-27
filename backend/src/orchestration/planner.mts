@@ -1,17 +1,17 @@
 import type { JobRecord, JobState, RuntimeMember, StepSpec } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { required } from '../required.mjs'
-import { browserInstructions } from './browserCases.mjs'
-import { parseTriage } from './decisionRouter.mjs'
-import { singlePlan } from './engine/plans.mjs'
-import { caseInstructions, generatedTestFile, generateSuite, testKinds } from './generatedTests.mjs'
-import { names, projectPlan, templateNodes } from './project.mjs'
-import { countedCalls } from './recovery.mjs'
-import { logRevision } from './repair.mjs'
-import { pathLimit } from './reviewBatches.mjs'
-import { assignPlan } from './scheduler.mjs'
-import { duties, planningMinimum, teamInstructions, teamPlan } from './team.mjs'
-import { transition } from './workflow.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { required } from '../required.mts'
+import { browserInstructions } from './browserCases.mts'
+import { parseTriage } from './decisionRouter.mts'
+import { singlePlan } from './engine/plans.mts'
+import { caseInstructions, generatedTestFile, generateSuite, testKinds } from './generatedTests.mts'
+import { names, projectPlan, templateNodes } from './project.mts'
+import { countedCalls } from './recovery.mts'
+import { logRevision } from './repair.mts'
+import { pathLimit } from './reviewBatches.mts'
+import { assignPlan } from './scheduler.mts'
+import { duties, planningMinimum, teamInstructions, teamPlan } from './team.mts'
+import { transition } from './workflow.mts'
 
 const string = { type: 'string' }
 const list = (items: { type: string }) => ({ type: 'array', items })
@@ -90,7 +90,7 @@ export const plannerNode = {
 }
 export const isPlanning = (state: JobState) => state.status === 'planning' && !!state.planning
 
-import { businessFile } from './exploration.mjs'
+import { businessFile } from './exploration.mts'
 
 function ensure(ok: unknown, code: string): asserts ok {
   if (!ok) throw Object.assign(Error(code), { code })

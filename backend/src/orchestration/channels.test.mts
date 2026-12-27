@@ -1,5 +1,5 @@
-import { stepFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stepFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import type { RecordedCall, AgentRun } from '../contracts.mjs'
 const submit = (action: string, text = '', extra = {}) =>
   JSON.stringify({ action, text, to: '', question: '', options: [], ...extra })
@@ -7,11 +7,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { createCatTeam } from './catAgents.mjs'
-import { channelDirectory } from './drivers/channelMembers.mjs'
-import { installChannels } from './channels.mjs'
-import { installRoom } from './room.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { createCatTeam } from './catAgents.mts'
+import { channelDirectory } from './drivers/channelMembers.mts'
+import { installChannels } from './channels.mts'
+import { installRoom } from './room.mts'
 
 const index = 'orchestration/channels'
 test('channels / persistent roster, no task or token on create, CAS, isolated profiles and direct history', async (t) => {
@@ -208,7 +208,7 @@ test('channel text task pins the selected route and effort, rejects outsiders an
     } finally {
       db.close()
     }
-    const { dimensions } = await import('./experience.mjs')
+    const { dimensions } = await import('./experience.mts')
     assert.notDeepEqual(
       dimensions(call, stepFixture({}), {}),
       dimensions({ ...call, profile: { ...call.profile, reasoningEffort: 'medium' } }, stepFixture({}), {})
@@ -290,7 +290,7 @@ test('channel / parallel directed replies, streaming visibility, per-message can
   )
 })
 test('AGY / use a local tool-free preset only for consultation and retain usage breakdown', async (t) => {
-  const { consultationArgs, parseNeko } = await import('../agents.mjs')
+  const { consultationArgs, parseNeko } = await import('../agents.mts')
   const fs = await import('node:fs/promises'),
     { tmpdir } = await import('node:os'),
     { join } = await import('node:path')
@@ -520,7 +520,7 @@ test('independent review is opt-in, bounded, blind, and cannot authorize another
 })
 
 test('cancel during preflight must not dispatch or reserve a consultation', async (t) => {
-  const { createOrchestrationApi } = await import('./api.mjs')
+  const { createOrchestrationApi } = await import('./api.mts')
   const { mkdtemp, rm } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
   const path = await import('node:path')
@@ -723,7 +723,7 @@ test('recycle entries survive restart, reject mixed projects and busy rooms and 
 })
 
 test('channel learning only suggests single calls for repeated, comparable redundant handoffs', async () => {
-  const { relayAdvice } = await import('./relaySummary.mjs')
+  const { relayAdvice } = await import('./relaySummary.mts')
   const rows = new Map(),
     messages = []
   for (let n = 0; n < 3; n++) {
@@ -746,7 +746,7 @@ test('channel learning only suggests single calls for repeated, comparable redun
 })
 
 test('delivery / separate speaker, count code points before review, never silently rewrite requested dialogue', async (t) => {
-  const { inspectDelivery, literals } = await import('./delivery.mjs')
+  const { inspectDelivery, literals } = await import('./delivery.mts')
   assert.deepEqual(
     literals('「连接中断，请重试」和“草稿已存在本机”').map((x) => x.count),
     [8, 7]
@@ -939,7 +939,7 @@ test('extended blind review receives complete candidate, tolerates one fenced ma
 })
 
 test('lean review requires complete text-only permissions and never changes visual or tool runs', async () => {
-  const { leanReview } = await import('./catAgents.mjs')
+  const { leanReview } = await import('./catAgents.mts')
   const plain = { kind: 'review', effectivePermissions: { exec: 'none', toolClasses: [] } }
   assert.equal(leanReview(plain), true)
   for (const extra of [
@@ -957,8 +957,8 @@ test('lean review requires complete text-only permissions and never changes visu
 test('dead round is closed once without dispatch, live lease is respected and calls remain unknown', async () => {
   const db = new DatabaseSync(':memory:')
   db.exec('CREATE TABLE core_tasks(id TEXT PRIMARY KEY,body TEXT);')
-  const { installLedger } = await import('./ledger.mjs')
-  const { createRoom } = await import('./room.mjs')
+  const { installLedger } = await import('./ledger.mts')
+  const { createRoom } = await import('./room.mts')
   installLedger(db)
   installRoom(db)
   installChannels(db)
@@ -1027,8 +1027,8 @@ test('attachment is scoped to the explicit turn and removed after model return',
 })
 
 test('channel driver extension binds a host adapter without client routing tables', async () => {
-  const { bindMember } = await import('./drivers/channelMembers.mjs')
-  const { standardDriver } = await import('./drivers/modelDrivers.mjs')
+  const { bindMember } = await import('./drivers/channelMembers.mts')
+  const { standardDriver } = await import('./drivers/modelDrivers.mts')
   const agent = {
     agentId: 'example-cli',
     modelId: 'demo-1',
@@ -1159,8 +1159,8 @@ test('linked project reader uses the task root, protects hidden files, rejects u
 })
 
 test('fresh schema never rebuilds room, ledger rollups survive changes, rollback and restart', async () => {
-  const { installLedger } = await import('./ledger.mjs')
-  const { listChannels } = await import('./channels.mjs')
+  const { installLedger } = await import('./ledger.mts')
+  const { listChannels } = await import('./channels.mts')
   const db = new DatabaseSync(':memory:')
   try {
     db.exec('CREATE TABLE core_tasks(id TEXT PRIMARY KEY,body TEXT)')

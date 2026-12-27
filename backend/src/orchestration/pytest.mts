@@ -1,5 +1,5 @@
-import { required } from '../required.mjs'
-import type { PythonPlan } from './pythonEnv.mjs'
+import { required } from '../required.mts'
+import type { PythonPlan } from './pythonEnv.mts'
 type PythonRuntime = { dir: string; python: string; env: NodeJS.ProcessEnv }
 export type PytestState = {
   project: {
@@ -13,10 +13,10 @@ import { spawn, execFile } from 'node:child_process'
 import { mkdir, writeFile, readFile, lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { preparePython } from './pythonEnv.mjs'
-import { materialize } from './workspace/materialize.mjs'
-import { sha256 } from './workspace/manifest.mjs'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
+import { preparePython } from './pythonEnv.mts'
+import { materialize } from './workspace/materialize.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
 
 // Collect and execute in separate processes. Read pytest hook results,
 // never counts or instructions parsed from a project's terminal output.

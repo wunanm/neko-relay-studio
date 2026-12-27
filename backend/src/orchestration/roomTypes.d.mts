@@ -1,7 +1,7 @@
 import type { ChatBody, TokenCount } from '../contracts.mjs'
-import type { ChannelSeat, PreparedMessage } from './channels.mjs'
+import type { ChannelSeat, PreparedMessage } from './channels.mts'
 export type Bound = NonNullable<PreparedMessage['agent']>
-export type Room = ReturnType<typeof import('./room.mjs').createRoom>
+export type Room = ReturnType<typeof import('./room.mts').createRoom>
 export type RoomOwner = { active: (pid: number, lease: string) => boolean; acquire: () => string }
 export type Message = {
   key: string
@@ -106,9 +106,9 @@ export type Activity = Pick<
   'key' | 'target' | 'thread' | 'seq' | 'partial' | 'started' | 'relay' | 'phase'
 >
 export type Change = (channel: string, keys?: string[], chunk?: object, invalidate?: boolean) => void
-export type Access = ReturnType<typeof import('./projectDiscussion.mjs').authorizeProject>
-export type Finish = ReturnType<typeof import('./consultation.mjs').beginConsultation>
-export type Deadline = ReturnType<typeof import('./consultationDeadline.mjs').consultationDeadline>
+export type Access = ReturnType<typeof import('./projectDiscussion.mts').authorizeProject>
+export type Finish = ReturnType<typeof import('./consultation.mts').beginConsultation>
+export type Deadline = ReturnType<typeof import('./consultationDeadline.mts').consultationDeadline>
 export type Timing = ReturnType<Deadline['snapshot']>
 export type Save = (entry: Message, original?: unknown) => void
 export type TextFile = { name: string; text: string }

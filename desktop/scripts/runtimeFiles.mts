@@ -8,9 +8,16 @@ const { build, transform }: typeof import('../../frontend/node_modules/esbuild/l
 
 // Trace the same entries the desktop host loads. Keep their original ESM paths
 // for import.meta.url, native libraries and worker processes.
+export function runtimePath(root: string, file: string) {
+  const compiled =
+    /^(?:packages\/protocol\/index\.mjs|desktop\/(?:scripts\/)?[\w.-]+\.[mc]js|backend\/src\/(?:[\w-]+\/)*[\w.-]+\.mjs)$/.test(
+      file
+    )
+  return compiled ? path.join(root, '.dist-node', file) : path.join(root, file)
+}
 export async function runtimeFiles(root: string) {
   const { metafile } = await build({
-    absWorkingDir: root,
+    absWorkingDir: path.join(root, '.dist-node'),
     entryPoints: [
       'desktop/main.mjs',
       'desktop/engineProcess.mjs',
@@ -19,7 +26,6 @@ export async function runtimeFiles(root: string) {
       'backend/src/orchestration/turnWorker.mjs',
       'backend/src/orchestration/isolatedJsWorker.mjs',
       'backend/src/orchestration/semanticWorker.mjs',
-      'backend/src/orchestration/decisionWorker.mjs',
     ],
     platform: 'node',
     format: 'esm',
@@ -32,7 +38,7 @@ export async function runtimeFiles(root: string) {
   const files = Object.keys(metafile.inputs)
   for (const file of files) {
     if (
-      !/^(?:packages\/protocol\/runtime\.mjs|backend\/src\/(?:[\w-]+\/)*[\w.-]+\.mjs|desktop\/[\w-]+\.mjs|desktop\/preload\.cjs|desktop\/scripts\/runtime-inventory\.cjs)$/.test(
+      !/^(?:packages\/protocol\/index\.mjs|backend\/src\/(?:[\w-]+\/)*[\w.-]+\.mjs|desktop\/[\w-]+\.mjs|desktop\/preload\.cjs|desktop\/scripts\/runtime-inventory\.cjs)$/.test(
         file
       ) ||
       // Match test file boundaries and camelCase test entry points, not pytest.
@@ -54,7 +60,7 @@ export async function runtimeFiles(root: string) {
     'desktop/app-dock.png'
   )
   for (const file of files) {
-    if (!(await lstat(path.join(root, file))).isFile()) throw Error(`运行文件缺失或为链接 ${file}`)
+    if (!(await lstat(runtimePath(root, file))).isFile()) throw Error(`运行文件缺失或为链接 ${file}`)
   }
   return files.sort()
 }
@@ -129,7 +135,8 @@ export const engineEntry = 'desktop/engineProcess.mjs'
 // engine entry from the same audited graph. Rebuild it for installed-byte checks.
 // Project workers still run their original standalone files.
 export async function runtimeContent(root: string, file: string) {
-  if (file !== engineEntry || process.platform !== 'win32') return readFile(path.join(root, file))
+  if (file !== engineEntry || process.platform !== 'win32') return readFile(runtimePath(root, file))
+  root = path.join(root, '.dist-node')
   const base = path.join(root, 'desktop')
   const result = await build({
     absWorkingDir: root,
@@ -148,7 +155,7 @@ export async function runtimeContent(root: string, file: string) {
           builder.onLoad({ filter: /\.mjs$/ }, async ({ path: source }) => {
             const rel = path.relative(root, source).replaceAll('\\', '/')
             if (
-              !/^(?:backend\/src\/(?:[\w-]+\/)*[\w.-]+|desktop\/[\w-]+|packages\/protocol\/runtime)\.mjs$/.test(
+              !/^(?:backend\/src\/(?:[\w-]+\/)*[\w.-]+|desktop\/[\w-]+|packages\/protocol\/index)\.mjs$/.test(
                 rel
               ) ||
               !(await lstat(source)).isFile()

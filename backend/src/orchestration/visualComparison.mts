@@ -1,12 +1,12 @@
 import type { TestReceipt } from '../contracts.mjs'
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState, JobRecord } from '../contracts.mjs'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { reviewPairs, verifyObservations, observationSchema } from './visualPairs.mjs'
-import { viewports, feedbackLines } from './browserCases.mjs'
+import { reviewPairs, verifyObservations, observationSchema } from './visualPairs.mts'
+import { viewports, feedbackLines } from './browserCases.mts'
 
 export const visualId = 'visual-check'
 export const visualSchema = {

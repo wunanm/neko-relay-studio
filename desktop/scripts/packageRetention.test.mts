@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, symlink, readFile, writeFile, readdir } from 'node:
 import path from 'node:path'
 import os from 'node:os'
 import { createHash } from 'node:crypto'
-import { trimPackages } from '../packageRetention.mjs'
+import { trimPackages } from '../packageRetention.mts'
 
 async function fixture(t: import('node:test').TestContext) {
   const base = await mkdtemp(path.join(os.tmpdir(), 'neko-retention-'))

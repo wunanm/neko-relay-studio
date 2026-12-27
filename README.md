@@ -4,6 +4,8 @@
 
 # Neko 1.2
 
+> 此开发分支用于验证 6.4.0。公开下载仍是 1.2.0（构建 6.3.1）。开发版会升级任务库格式，请使用独立测试目录。详见[工作区和存储迁移](docs/WORKSPACE.md)。
+
 **让几位 AI 工友在同一个群里读代码、讨论方案、互相复核。你来决定哪些修改可以写回。**
 
 [下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v1.2.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
@@ -114,6 +116,7 @@ $env:NEKO_HOME = Join-Path $env:LOCALAPPDATA 'Neko Relay Studio Dev'
 $env:NEKO_LIBRARY = Join-Path $env:NEKO_HOME 'library-v1'
 $env:NEKO_CHECKPOINTS = Join-Path $env:NEKO_HOME 'checkpoints'
 
+npm ci
 npm --prefix backend ci
 npm --prefix desktop ci
 npm --prefix frontend ci

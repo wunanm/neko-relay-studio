@@ -1,7 +1,7 @@
-import { hash } from '../shared/cliResult.mjs'
-import { completion } from '../shared/completion.mjs'
-import { textAgent } from '../shared/text.mjs'
-import { kimiReady, runKimi } from './cli.mjs'
+import { hash } from '../shared/cliResult.mts'
+import { completion } from '../shared/completion.mts'
+import { textAgent } from '../shared/text.mts'
+import { kimiReady, runKimi } from './cli.mts'
 
 // The desktop binding obtains a credential only for this request. Never set
 // process.env or pass it to a CLI, model profile, or another provider.

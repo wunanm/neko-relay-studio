@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { acpUsage, type AcpReply } from '../acpSession.mjs'
-import { bindAntigravityModel } from './drivers/antigravity/acp.mjs'
-import { acpTransport } from './drivers/shared/acpTransport.mjs'
+import { acpUsage, type AcpReply } from '../acpSession.mts'
+import { bindAntigravityModel } from './drivers/antigravity/acp.mts'
+import { acpTransport } from './drivers/shared/acpTransport.mts'
 
 const gemini = 'gemini-4-neon'
 const claude = 'claude-sonnet-5-5'

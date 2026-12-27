@@ -1,7 +1,7 @@
-import { acpTransport } from '../shared/acpTransport.mjs'
+import { acpTransport } from '../shared/acpTransport.mts'
 import type { RuntimeContext } from '../shared/driver.mjs'
-import { detectAntigravity } from './acp.mjs'
-import { createCatTeam } from './agent.mjs'
+import { detectAntigravity } from './acp.mts'
+import { createCatTeam } from './agent.mts'
 export function cloudPool({ env }: RuntimeContext) {
   if (env.NEKO_AGY_ENABLED !== '1') return
   const acp = acpTransport({

@@ -1,19 +1,19 @@
-import { stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, readFile, readdir, link, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { detectProject, projectAdapter, requestedAdapter } from './adapterCatalog.mjs'
-import { inspectProject } from './projectInspection.mjs'
-import { runSession } from './adapterLifecycle.mjs'
-import { runAcceptance } from './projectAdapters.mjs'
-import { generateSuite, generatedTestFile } from './generatedTests.mjs'
-import { transition } from './workflow.mjs'
-import { planDigest } from './planner.mjs'
-import { resolveScripts, projectTree } from './projectScripts.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { detectProject, projectAdapter, requestedAdapter } from './adapterCatalog.mts'
+import { inspectProject } from './projectInspection.mts'
+import { runSession } from './adapterLifecycle.mts'
+import { runAcceptance } from './projectAdapters.mts'
+import { generateSuite, generatedTestFile } from './generatedTests.mts'
+import { transition } from './workflow.mts'
+import { planDigest } from './planner.mts'
+import { resolveScripts, projectTree } from './projectScripts.mts'
 
 const pythonExecutable = process.env.NEKO_TEST_PYTHON
 async function scratch(t: import('node:test').TestContext) {
@@ -340,7 +340,7 @@ test('approved npm lifecycle preserves script evidence, browser results and orig
     endpoints,
   }:
     | { endpoints?: { web: string } }
-    | (import('./browserCases.mjs').BrowserRequest & { endpoints?: { web: string } })) => {
+    | (import('./browserCases.mts').BrowserRequest & { endpoints?: { web: string } })) => {
     assert(endpoints)
     urls.push(endpoints.web)
     assert.equal(await (await fetch(endpoints.web)).text(), '2')

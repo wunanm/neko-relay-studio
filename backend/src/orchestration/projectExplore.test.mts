@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import os from 'node:os'
 import { link, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
-import { createProjectReader } from './projectExplore.mjs'
+import { createProjectReader } from './projectExplore.mts'
 
 async function project(t: import('node:test').TestContext) {
   const temp = await realpath(await mkdtemp(path.join(os.tmpdir(), 'neko-chat-source-')))

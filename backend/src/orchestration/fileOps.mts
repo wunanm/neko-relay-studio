@@ -1,6 +1,6 @@
 type FileOperation = { kind: string; from: string; to?: string }
 import type { StepSpec, JobState } from '../contracts.mjs'
-import { reservedFile } from './projectScripts.mjs'
+import { reservedFile } from './projectScripts.mts'
 
 function invalid(message: string): never {
   throw Object.assign(Error(message), { status: 400, code: 'INVALID_FILE_OPERATION' })

@@ -1,6 +1,6 @@
 // Run with Node. Both Electron processes use a newly created profile and one
 // synthetic credential, and only the second process may request a model list.
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -8,11 +8,11 @@ import { once } from 'node:events'
 import { mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { existsSync } from 'node:fs'
-import { sha } from '../profileStore.mjs'
+import { sha } from '../profileStore.mts'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import electron from 'electron'
-import { memberCenter, secureVault } from '../memberCenter.mjs'
+import { memberCenter, secureVault } from '../memberCenter.mts'
 
 async function probe() {
   const { app, safeStorage } = electron
@@ -32,7 +32,7 @@ async function probe() {
   await app.whenReady()
   const storage = process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : process.platform
   const center = memberCenter(dir, safeStorage)
-  let members: import('../../backend/src/orchestration/drivers/runtime.mjs').Driver[] = []
+  let members: import('../../backend/src/orchestration/drivers/runtime.mts').Driver[] = []
   center.bind({
     list: () => members,
     apply: ({ custom }) => {

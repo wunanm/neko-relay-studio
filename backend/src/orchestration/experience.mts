@@ -1,13 +1,13 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StepSpec, JobState, JobRecord, RecordedCall, TrialAttempt } from '../contracts.mjs'
 import type { SqlStore } from '../contracts.mjs'
-import { unpackTask } from './taskStorage.mjs'
-import { installLessons } from './lessons.mjs'
-import { installSemanticMemory } from './semanticMemory.mjs'
-import { firstPassPrior, bayesianCohort, bayesianDetails } from './bayes.mjs'
-import { installDecisionNetwork, fileTypes } from './decisionNetwork.mjs'
+import { unpackTask } from './taskStorage.mts'
+import { installLessons } from './lessons.mts'
+import { installSemanticMemory } from './semanticMemory.mts'
+import { fileTypes, firstPassPrior, bayesianCohort, bayesianDetails } from './bayes.mts'
+import type { installDecisionNetwork } from '../../scripts/experiments/decisionNetwork.mts'
 
-import { installOutcomes, median, originOf } from './outcomes.mjs'
+import { installOutcomes, median, originOf } from './outcomes.mts'
 export const policyVersion = 'v2.1'
 export const minTasks = 3
 const terminal = new Set(['completed', 'needs_revision', 'failed', 'blocked', 'cancelled'])
@@ -287,7 +287,12 @@ function transaction<T>(db: SqlStore, work: () => T) {
 
 // This index is disposable. Task evidence and historical decisions are the source of truth.
 // Only the offline comparison and pretraining tools opt into the old predictor.
-export function installExperience(db: SqlStore, background = false, { strategy = 'bayes' } = {}) {
+export function installExperience(
+  db: SqlStore,
+  background = false,
+  options: { strategy?: 'bayes' } | { strategy: 'offline'; install: typeof installDecisionNetwork } = {}
+) {
+  const strategy = options.strategy ?? 'bayes'
   const bayes = strategy !== 'offline'
   db.exec(`CREATE TABLE IF NOT EXISTS core_learning (
     id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL,generation INTEGER NOT NULL, routing TEXT NOT NULL DEFAULT 'offline');
@@ -306,7 +311,7 @@ export function installExperience(db: SqlStore, background = false, { strategy =
   const outcomes = installOutcomes(db)
   const lessons = installLessons(db)
   const vectors = installSemanticMemory(db)
-  const network = bayes ? undefined : installDecisionNetwork(db, background)
+  const network = options.strategy === 'offline' ? options.install(db, background) : undefined
   const settings = db.prepare('SELECT enabled, revision, generation, routing FROM core_learning WHERE id=1')
   const readSettings = () => {
     const row = required(settings.get(), 'settings')

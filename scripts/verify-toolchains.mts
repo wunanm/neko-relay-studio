@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 if (process.platform !== 'win32' || !process.argv[2])
-  throw Error('Usage on Windows: node scripts/verify-toolchains.mjs TOOL_DIRECTORY [--check]')
+  throw Error('Usage on Windows: node scripts/verify-toolchains.mts TOOL_DIRECTORY [--check]')
 const root = path.resolve(process.argv[2])
 const rust = path.join(root, 'rustup/toolchains/stable-x86_64-pc-windows-gnu/bin')
 const backend = fileURLToPath(new URL('../backend', import.meta.url))

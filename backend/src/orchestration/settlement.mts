@@ -1,9 +1,9 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState, RecordedCall } from '../contracts.mjs'
 import type { SqlStore } from '../contracts.mjs'
 import { createHash } from 'node:crypto'
-import { transition } from './workflow.mjs'
-import { confirmStopped } from './recovery.mjs'
+import { transition } from './workflow.mts'
+import { confirmStopped } from './recovery.mts'
 
 const DAY = 86_400_000
 const pending = (r: { status: string }) => ['pending_settlement', 'unresolved'].includes(r.status)

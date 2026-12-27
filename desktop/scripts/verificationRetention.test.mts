@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { finishVerification } from './verificationRetention.mjs'
+import { finishVerification } from './verificationRetention.mts'
 test('verification keeps recent completions and never prunes a running or unrelated job', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'neko-verification-'))
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 3 }))

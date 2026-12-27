@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { consultationDeadline, timeoutNotice } from './consultationDeadline.mjs'
-import { observeConsultation } from './drivers/antigravity/cli.mjs'
+import { consultationDeadline, timeoutNotice } from './consultationDeadline.mts'
+import { observeConsultation } from './drivers/antigravity/cli.mts'
 
 function setup() {
   const user = new AbortController()

@@ -1,9 +1,9 @@
-import type { Reservation, Lease } from './verification-evidence.mjs'
+import type { Reservation, Lease } from './verification-evidence.mts'
 function requiredText(value: unknown) {
   assert(typeof value === 'string')
   return value
 }
-import { unpackTask } from './verification-evidence.mjs'
+import { unpackTask } from './verification-evidence.mts'
 // Black-box probes for completed, isolated runs. Never edit a member file.
 import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -15,7 +15,7 @@ const dir = path.resolve(process.argv[2]),
   site = path.join(dir, 'site')
 const load = async (name: string) => JSON.parse(await readFile(path.join(dir, `${name}.json`), 'utf8'))
 const { before } = await load('baseline')
-const { src } = await import('./flight-case.mjs')
+const { src } = await import('./flight-case.mts')
 const root = path.resolve(import.meta.dirname, '../..')
 const db = new DatabaseSync(path.join(dir, 'orchestration.sqlite'), { readOnly: true })
 const s = unpackTask(db, db.prepare('SELECT body FROM core_tasks').get()?.body).orchestration

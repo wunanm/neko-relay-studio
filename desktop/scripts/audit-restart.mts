@@ -1,4 +1,4 @@
-import { unpackTask } from '../../backend/src/orchestration/taskStorage.mjs'
+import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
 // Reconcile a completed, isolated restart run without reopening its scheduler.
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'

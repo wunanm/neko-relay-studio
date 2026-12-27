@@ -1,11 +1,11 @@
 export type RunCli = (args: string[]) => Promise<{ exitCode: number; stdout: string; stderr?: string }>
-type CliDriver = typeof import('../claude/cli.mjs').cli | typeof import('../opencode/cli.mjs').cli
+type CliDriver = typeof import('../claude/cli.mts').cli | typeof import('../opencode/cli.mts').cli
 
 import { lstat, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { cliCapabilities } from '../cliContract.mjs'
-import { acpTransport } from './acpTransport.mjs'
+import { cliCapabilities } from '../cliContract.mts'
+import { acpTransport } from './acpTransport.mts'
 
 // Only the local host supplies executables and models. Neither an API caller,
 // model output nor a repository may add arguments, environment or cwd.
@@ -37,7 +37,7 @@ function profile(driver: CliDriver, env: NodeJS.ProcessEnv, cwd: string) {
   return { ...clean, NO_COLOR: '1', CI: 'true', TEMP: cwd, TMP: cwd, TMPDIR: cwd, ...driver.environment(cwd) }
 }
 
-import { hash } from './cliResult.mjs'
+import { hash } from './cliResult.mts'
 
 export function buildCli(
   driver: CliDriver,
@@ -45,7 +45,7 @@ export function buildCli(
   execute: (
     exe: string,
     args: string[],
-    options: Parameters<typeof import('../../projectProcess.mjs').command>[2]
+    options: Parameters<typeof import('../../projectProcess.mts').command>[2]
   ) => Promise<{ exitCode: number; stdout: string; stderr?: string }>
 ) {
   const { id, displayName, providerId } = driver
@@ -110,7 +110,7 @@ export function buildCli(
       signal?: AbortSignal
       kind?: string
       conversationScope?: string
-      conversationChain?: import('./acpTransport.mjs').Transcript
+      conversationChain?: import('./acpTransport.mts').Transcript
       onDelta?: (chunk: object) => void
       images?: string[]
       timeoutMs?: number

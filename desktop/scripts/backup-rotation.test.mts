@@ -1,5 +1,5 @@
 import { test } from 'node:test'
-import { backupPackages } from './backup-packages.mjs'
+import { backupPackages } from './backup-packages.mts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

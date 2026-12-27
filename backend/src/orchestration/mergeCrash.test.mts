@@ -21,7 +21,7 @@ for (const scenario of ['received', 'unknown', 'external', 'tool', 'integrator']
     const run = (phase: string) =>
       promisify(execFile)(
         process.execPath,
-        [path.join(import.meta.dirname, 'mergeCrash.fixture.mjs'), dir, phase, scenario],
+        [path.join(import.meta.dirname, 'mergeCrash.fixture.mts'), dir, phase, scenario],
         { windowsHide: true, timeout: 60000, env: { ...process.env, NODE_TEST_CONTEXT: undefined } }
       )
     await assert.rejects(run('start'), { code: scenario === 'unknown' ? 74 : 73 })

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { terminals } from '../terminals.mjs'
+import { terminals } from '../terminals.mts'
 const { build } = createRequire(new URL('../../frontend/package.json', import.meta.url))('esbuild')
 const src = await build({
   bundle: true,
@@ -156,7 +156,7 @@ test('local PTYs / reject invalid slots and do not resurrect stopped pending sta
 })
 
 test('terminal reattach keeps 50000 short lines, bounds larger chunks and isolates the tail', async () => {
-  const { TerminalTail } = await import('../terminals.mjs')
+  const { TerminalTail } = await import('../terminals.mts')
   const history = new TerminalTail()
   for (let i = 0; i < 50000; i++) history.append(`终端输出 ${i}\r\n`)
   assert.ok(history.snapshot().startsWith('终端输出 0\r\n'))

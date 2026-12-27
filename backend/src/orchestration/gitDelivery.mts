@@ -1,15 +1,15 @@
-import { required } from '../required.mjs'
-import type { JobRecord } from '../contracts.mjs'
-import { gitArgs } from '../runtimeSafety.mjs'
 import { createHash } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
-import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { gitLock } from '../gitFlow.mjs'
-import { runtimePaths } from '../localPaths.mjs'
-import { fingerprint } from '../workspaceFiles.mjs'
-import { validateWorkspaceFile, normalizeRelativePath } from '../handoffBuilder.mjs'
-import { command } from './projectProcess.mjs'
+import path from 'node:path'
+import type { JobRecord } from '../contracts.mjs'
+import { gitLock } from '../gitFlow.mts'
+import { normalizeRelativePath, validateWorkspaceFile } from '../handoffBuilder.mts'
+import { runtimePaths } from '../localPaths.mts'
+import { required } from '../required.mts'
+import { gitArgs } from '../runtimeSafety.mts'
+import { fingerprint } from '../workspaceFiles.mts'
+import { command } from './projectProcess.mts'
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
 function check(ok: unknown, msg: string, code = 'GIT_CONFLICT'): asserts ok {
@@ -78,7 +78,9 @@ function summary(task: JobRecord, chosen: string[]) {
   const lines = [
     `## ${title}`,
     '',
-    '本次提交来自已完成任务的勾选文件。验收记录对应完整交付候选。',
+    task.orchestration.project.writebackSource
+      ? '本次提交来自已完成任务的勾选文件。验收记录对应合并外部修改前的候选。'
+      : '本次提交来自已完成任务的勾选文件。验收记录对应完整交付候选。',
     '',
     ...chosen.map((file: string) => `- ${file.replace(/[\x60<>]/g, '')}`),
     '',
@@ -188,11 +190,20 @@ export async function gitDelivery(
       /^(?:https:\/\/github\.com\/|git@github\.com:)([a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+?)(?:\.git)?$/.exec(
         remote
       )?.[1]
+    // Never sweep the user's pre-existing, uncommitted edits into a delivery.
+    // The Git parent must match the reviewed disk bytes, even after a merge.
+    const baseline = { ...p.baseline }
+    const sourceFiles = { ...p.source }
+    for (const [file, before] of Object.entries(p.writebackSource ?? {})) {
+      baseline[file] = before === null ? null : sha(before)
+      if (before === null) delete sourceFiles[file]
+      else sourceFiles[file] = before
+    }
     const eligible = p.files.filter(
       (f) =>
         Object.hasOwn(s.documents, f) &&
-        Object.hasOwn(p.baseline, f) &&
-        (s.documents[f] === null ? null : sha(s.documents[f])) !== p.baseline[f]
+        Object.hasOwn(baseline, f) &&
+        (s.documents[f] === null ? null : sha(s.documents[f])) !== baseline[f]
     )
     check(eligible.length && eligible.every(safe), '没有可提交的验收变更，或文件不在许可范围。')
     const chosen = input.files ?? eligible
@@ -235,12 +246,12 @@ export async function gitDelivery(
     }
     await verify()
     for (const file of files) {
-      const old = p.baseline[file]
+      const old = baseline[file]
       if (old === null) {
         check(!entries.has(file), `基线存在同名文件 · ${file}`)
         continue
       }
-      const source = p.source[file]
+      const source = sourceFiles[file]
       check(typeof source === 'string' && sha(source) === old && entries.has(file), `缺失基线 · ${file}`)
       const original = await git(['hash-object', '--stdin'], { input: source })
       const oid = required(entries.get(file), 'get').oid
@@ -262,7 +273,7 @@ export async function gitDelivery(
         base,
         head,
         description,
-        files.map((f) => [f, p.baseline[f], s.documents[f]]),
+        files.map((f) => [f, baseline[f], s.documents[f]]),
       ])
     )
     const branch = `codex/neko-${digest.slice(0, 16)}`

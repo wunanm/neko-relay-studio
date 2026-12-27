@@ -1,12 +1,12 @@
-import { sendPick } from '../components/RichInput'
+import React from 'react'
 import type { DrawerTab } from '../channels/api'
 import type { CoreView } from '../components/CoreDesk'
 import { CoreTerminal, discussionTask } from '../components/CoreWorkbench'
-import { presentFiles } from '../services/core'
+import { sendPick } from '../components/RichInput'
 import { relayApi } from '../services/api'
+import { presentFiles } from '../services/core'
+import type { PaneTab, Workspace } from './useWorkspace'
 
-import React from 'react'
-import type { Workspace, PaneTab } from './useWorkspace'
 const WorkspaceChannel = React.lazy(() => import('../channels/WorkspaceChannel'))
 const DiffPane = React.lazy(() => import('../components/DiffPane').then((m) => ({ default: m.DiffPane })))
 const PreviewPane = React.lazy(() =>
@@ -111,6 +111,7 @@ export function renderPaneContent(
         key={JSON.stringify([activeTask.id, laneId])}
         updatedAt={activeTask.updatedAt}
         coreTask={view?.task}
+        writeback={view?.writeback}
         coreMember={view?.member}
         onDiscuss={
           drawer

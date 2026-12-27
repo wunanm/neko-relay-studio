@@ -1,12 +1,12 @@
-import { required } from './required.mjs'
-import { errorInfo } from './errorInfo.mjs'
+import { required } from './required.mts'
+import { errorInfo } from './errorInfo.mts'
 import { mkdtemp, mkdir, readFile, writeFile, access, rm } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 
-import { createRelayServer } from './server.mjs'
-import { archiveFixture } from './archiveFixture.mjs'
-import { getBridgeHealth } from './bridges.mjs'
+import { createRelayServer } from './server.mts'
+import { archiveFixture } from './archiveFixture.mts'
+import { getBridgeHealth } from './bridges.mts'
 
 let assertions = 0
 

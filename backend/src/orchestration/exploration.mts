@@ -1,14 +1,14 @@
 import type { StepSpec, JobState, JobRecord } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
+import { errorInfo } from '../errorInfo.mts'
 import path from 'node:path'
 import { mkdir } from 'node:fs/promises'
-import { captureBaseline, loadBaseline, baselineBytes, baselineManifest } from './workspace/baseline.mjs'
-import { localDirectory, contains, exclusion } from './workspace/policy.mjs'
-import { byteLimit, pathLimit, singleFileLimit } from './reviewBatches.mjs'
-import { scanManifest, sha256 } from './workspace/manifest.mjs'
-import { names } from './project.mjs'
-import { reservedFile } from './projectScripts.mjs'
-import { explore, readSource } from './projectContext.mjs'
+import { captureBaseline, loadBaseline, baselineBytes, baselineManifest } from './workspace/baseline.mts'
+import { localDirectory, contains, exclusion } from './workspace/policy.mts'
+import { byteLimit, pathLimit, singleFileLimit } from './reviewBatches.mts'
+import { scanManifest, sha256 } from './workspace/manifest.mts'
+import { names } from './project.mts'
+import { reservedFile } from './projectScripts.mts'
+import { explore, readSource } from './projectContext.mts'
 
 function reject(message: string, code = 'INVALID_EXPLORATION'): never {
   throw Object.assign(Error(message), { code, status: code === 'WORKSPACE_CHANGED' ? 409 : 400 })

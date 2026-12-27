@@ -1,5 +1,5 @@
-import type { executeNativeTool } from '../../nativeToolExecution.mjs'
-import type { ToolCall } from './completion.mjs'
+import type { executeNativeTool } from '../../nativeToolExecution.mts'
+import type { ToolCall } from './completion.mts'
 
 export type ToolContext = Omit<Parameters<typeof executeNativeTool>[2], 'root' | 'signal' | 'buildInputs'> & {
   buildInputs?: string[]
@@ -27,7 +27,7 @@ export type Driver = {
   agentId: string
   run?: (turn: import('../../../contracts.mjs').AgentRun) => Promise<object>
   [capability: string]: unknown
-  runNative?: (request: NativeRequest) => Promise<import('../../native.mjs').NativeStepResult>
+  runNative?: (request: NativeRequest) => Promise<import('../../native.mts').NativeStepResult>
   closeTransport?: () => Promise<void>
   invalidateTransport?: () => void
   displayName?: string
@@ -68,7 +68,7 @@ export type NativeRequest = Partial<
   bindAccount: (account: AccountBinding) => boolean
   onRequestId?: (id: string) => void
   native: {
-    output?: ReturnType<typeof import('../../nativeConsole.mjs').nativeConsole>
+    output?: ReturnType<typeof import('../../nativeConsole.mts').nativeConsole>
     workspacePath: string
     onThread: (id: string) => void
     onEvent: (event: object) => void

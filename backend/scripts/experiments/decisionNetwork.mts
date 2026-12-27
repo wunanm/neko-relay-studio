@@ -1,22 +1,15 @@
-import { required } from '../required.mjs'
-import type { Sample, Dimensions } from './experience.mjs'
-import type { StepSpec, JobRecord } from '../contracts.mjs'
-import type { SqlStore } from '../contracts.mjs'
+import { required } from '../../src/required.mts'
+import type { Sample, Dimensions } from '../../src/orchestration/experience.mts'
+import type { StepSpec, JobRecord } from '../../src/contracts.mjs'
+import type { SqlStore } from '../../src/contracts.mjs'
 import { createHash } from 'node:crypto'
-import { firstPassPrior } from './bayes.mjs'
+import { firstPassPrior, fileTypes, blendHistory } from '../../src/orchestration/bayes.mts'
 import { Worker } from 'node:worker_threads'
 export type TrainingRow = { features: string[]; target: number; goal?: string; weight?: number }
 type Network = { vocabulary: string[]; weights: number[][]; output: number[]; bias: number }
 type Linear = { vocabulary: string[]; linear: number[] }
 type Prior = { goal: string; rows: TrainingRow[]; personal: boolean }
-export const fileTypes = (files: string[]) => [
-  ...new Set(
-    (files ?? [])
-      .map((file) => file.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase())
-      .filter((x) => x !== undefined)
-  ),
-]
-export { firstPassPrior }
+export { firstPassPrior, fileTypes, blendHistory }
 
 // One binary first-pass predictor per member, model, configuration and origin.
 // Inputs are categorical task attributes available *before* assignment.
@@ -153,7 +146,6 @@ export function predict(net: Network | Linear, features: string[], policy = 'fal
       : forward(net, x, new Float64Array(hidden))
   return { probability, coverage: known / features.length }
 }
-export const blendHistory = (prior: number, probability: number) => prior * 0.7 + probability * 0.3
 
 // Split chronologically by task, never by turn or node. Keep the validated
 // weights frozen until the next split. Reject models that fail to beat the
@@ -336,7 +328,7 @@ export function installDecisionNetwork(db: SqlStore, background = false) {
     const [key, job] = required(waiting.entries().next().value, 'training job')
     waiting.delete(key)
     active = job
-    worker = new Worker(new URL('./decisionWorker.mjs', import.meta.url), {
+    worker = new Worker(new URL('./decisionWorker.mts', import.meta.url), {
       env: {},
       execArgv: [],
       workerData: job.data,

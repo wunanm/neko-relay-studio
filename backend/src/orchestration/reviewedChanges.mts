@@ -13,7 +13,7 @@ type ReviewState = {
   documents: Record<string, string | null>
   planning?: { native?: boolean }
 }
-import { sha256 as sha } from './workspace/manifest.mjs'
+import { sha256 as sha } from './workspace/manifest.mts'
 
 const manifest =
   /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|pyproject\.toml|poetry\.lock|uv\.lock|Cargo\.(?:toml|lock)|go\.(?:sum|mod|work))$/i

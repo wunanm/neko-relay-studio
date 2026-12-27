@@ -2,9 +2,9 @@ import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { acpPool } from './acpPool.mjs'
-import { errorInfo } from './errorInfo.mjs'
-import { hostSettings } from './settings.mjs'
+import { acpPool } from './acpPool.mts'
+import { errorInfo } from './errorInfo.mts'
+import { hostSettings } from './settings.mts'
 
 function requireValue(test: unknown, message: string): asserts test {
   if (!test) throw Error(message)
@@ -77,7 +77,7 @@ type Host = {
   dataFile: string
   pickProgram: () => Promise<string | undefined | null> | string | undefined
   counts: () => unknown
-  onAgents: (agents: import('./orchestration/drivers/runtime.mjs').Driver[]) => void
+  onAgents: (agents: import('./orchestration/drivers/runtime.mts').Driver[]) => void
 }
 export function inspectPackage(raw: string): PluginInfo {
   requireValue(typeof raw === 'string' && Buffer.byteLength(raw) <= 65536, '请选择 64 KiB 以内的插件包。')

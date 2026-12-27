@@ -1,8 +1,8 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 
-import { projectAdapter } from './adapterCatalog.mjs'
-import { matchesProjectTests, matchesProjectBuild } from './projectResults.mjs'
-import { coversViews } from './browserCases.mjs'
+import { projectAdapter } from './adapterCatalog.mts'
+import { matchesProjectTests, matchesProjectBuild } from './projectResults.mts'
+import { coversViews } from './browserCases.mts'
 
 function reject(code: string, detail: string) {
   throw Object.assign(new Error(`${code}: ${detail}`), { code })

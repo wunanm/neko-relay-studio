@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { validatePlan, candidateIds } from './planValidator.mjs'
+import { validatePlan, candidateIds } from './planValidator.mts'
 
 const build = {
   id: 'build',

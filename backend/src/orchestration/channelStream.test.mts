@@ -1,16 +1,16 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { createRelayServer } from '../server.mjs'
-import { tcpPort } from '../tcpPort.mjs'
-import { relayTool, readDecision } from './drivers/relayTool.mjs'
-import { fixture } from './fixture.mjs'
-import { textAgents } from './textAgents.mjs'
-import { channelStream } from './channelStream.mjs'
+import { createRelayServer } from '../server.mts'
+import { tcpPort } from '../tcpPort.mts'
+import { relayTool, readDecision } from './drivers/relayTool.mts'
+import { fixture } from './fixture.mts'
+import { textAgents } from './textAgents.mts'
+import { channelStream } from './channelStream.mts'
 
 const decision = (action: string, text: string, extra = {}) =>
   JSON.stringify({ action, text, to: '', question: '', options: [], ...extra })

@@ -1,8 +1,8 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { compareWindow, logistic } from './learningComparison.mjs'
-import { predict, trainDecision, fit } from './decisionNetwork.mjs'
+import { compareWindow, logistic } from '../../scripts/experiments/learningComparison.mts'
+import { predict, trainDecision, fit } from '../../scripts/experiments/decisionNetwork.mts'
 const sample = () =>
   Array.from({ length: 32 }, (_, i) => [
     { goal: `goal${i}`, features: ['dev', 'api', 'fix', 'low', i % 2 ? 'script' : 'web'], target: i % 2 },

@@ -1,20 +1,20 @@
-import { stateFixture, taskFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stateFixture, taskFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
-import { tcpPort } from '../tcpPort.mjs'
+import { tcpPort } from '../tcpPort.mts'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHmac, randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { createRelayServer } from '../server.mjs'
-import { childEnv, gitArgs, localWorkspace, redact } from '../runtimeSafety.mjs'
-import { writeWorkspaceText } from '../handoffBuilder.mjs'
-import { createApiStore } from './apiStore.mjs'
-import { trainDecision, fileTypes } from './decisionNetwork.mjs'
-import { installSemanticMemory } from './semanticMemory.mjs'
-import { testCandidate } from './project.mjs'
+import { createRelayServer } from '../server.mts'
+import { childEnv, gitArgs, localWorkspace, redact } from '../runtimeSafety.mts'
+import { writeWorkspaceText } from '../handoffBuilder.mts'
+import { createApiStore } from './apiStore.mts'
+import { trainDecision, fileTypes } from '../../scripts/experiments/decisionNetwork.mts'
+import { installSemanticMemory } from './semanticMemory.mts'
+import { testCandidate } from './project.mts'
 
 async function scratch(t: import('node:test').TestContext) {
   const dir = await mkdtemp(path.join(tmpdir(), 'neko-safe-'))
@@ -221,7 +221,7 @@ test('native snapshot runner blocks ordinary network APIs', async () => {
 })
 
 test('写回所有权与进程号解耦，存活的持有者禁止接管，已关闭实例可以恢复', async (t) => {
-  const { ownership } = await import('./ownership.mjs')
+  const { ownership } = await import('./ownership.mts')
   const file = path.join(await scratch(t), 'db')
   const a = ownership(file, DatabaseSync),
     b = ownership(file, DatabaseSync)
@@ -238,8 +238,8 @@ test('写回所有权与进程号解耦，存活的持有者禁止接管，已�
 })
 
 test('旧版归档只提供快照，读取与修改副本都不会覆盖磁盘或其他实例', async (t) => {
-  const { readTaskArchive } = await import('../archiveReader.mjs')
-  const { archiveFixture } = await import('../archiveFixture.mjs')
+  const { readTaskArchive } = await import('../archiveReader.mts')
+  const { archiveFixture } = await import('../archiveFixture.mts')
   const root = await scratch(t)
   const dataFile = path.join(root, 'tasks.json')
   const empty = await readTaskArchive(dataFile)

@@ -1,9 +1,11 @@
 import type { SharedFile } from '../contracts.mjs'
+
 type Edit = { start: number; end: number; text: string; nodeId?: string }
 type Change = { text: string; nodeId: string }
-import { required } from '../required.mjs'
-import type { StepSpec, JobState } from '../contracts.mjs'
+
 import { createHash } from 'node:crypto'
+import type { JobState, StepSpec } from '../contracts.mjs'
+import { required } from '../required.mts'
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const fail: (code: string, message: string, status?: number) => never = (code, message, status = 409) => {
@@ -220,7 +222,7 @@ export function verifyContributors(
 
 // Removing a file is distinct from replacing its contents with an empty string.
 // An unchanged peer does not veto removal. A real edit requires a whole-file choice.
-function deleteConflict(
+export function deleteConflict(
   base: string | null,
   variants: { text: string | null; nodeId: string }[],
   key: string,

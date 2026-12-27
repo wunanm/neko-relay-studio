@@ -1,7 +1,7 @@
-import { required } from './required.mjs'
+import { required } from './required.mts'
 import assert from 'node:assert/strict'
-import { runKimi } from './kimi.mjs'
-import { jsonLines, openStream, outputEvents } from './streams.mjs'
+import { runKimi } from './kimi.mts'
+import { jsonLines, openStream, outputEvents } from './streams.mts'
 
 const events: {
   textDelta?: unknown

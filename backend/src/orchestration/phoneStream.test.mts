@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eventParser, phoneEvents, phoneRequests } from '../../../frontend/src/phone/phoneStream.ts'

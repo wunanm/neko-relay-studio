@@ -1,7 +1,7 @@
-import { required } from '../required.mjs'
-import type { TrainingRow } from './decisionNetwork.mjs'
+import { required } from '../../src/required.mts'
+import type { TrainingRow } from './decisionNetwork.mts'
 // Offline only. No model, sample, or routing policy is written by this module.
-import { fit, predict, firstPassPrior, blendHistory } from './decisionNetwork.mjs'
+import { fit, predict, firstPassPrior, blendHistory } from './decisionNetwork.mts'
 
 export function logistic(rows: TrainingRow[]) {
   const vocabulary = [

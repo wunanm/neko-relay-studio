@@ -1,10 +1,10 @@
-import { tcpPort } from './tcpPort.mjs'
+import { tcpPort } from './tcpPort.mts'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createRelayServer } from './server.mjs'
+import { createRelayServer } from './server.mts'
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'neko48-'))
 const dataFile = path.join(root, 'tasks.json')

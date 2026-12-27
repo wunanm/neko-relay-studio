@@ -42,6 +42,7 @@ export type CommandBody = DraftInput & {
   reviewer: string
   nodeId: string
   reviewedBatches: string[]
+  reviewedWriteback?: import('../incremental.mts').WritebackReview
   reviewedExtras: { path: string; hash: string }[]
   confirmFileOps: boolean
   [field: string]: unknown
@@ -73,12 +74,12 @@ export type RunContext = {
   acceptanceDefHash?: string
 }
 
-import type { createOrchestrationApi } from '../api.mjs'
-import type { createApiStore } from '../apiStore.mjs'
-import type { driverRuntime } from '../driverPools.mjs'
-import type { notifier } from '../notifications.mjs'
-import type { createTaskRuntime } from '../taskRuntime.mjs'
-import type { projectServices } from './projects.mjs'
+import type { createOrchestrationApi } from '../api.mts'
+import type { createApiStore } from '../apiStore.mts'
+import type { driverRuntime } from '../driverPools.mts'
+import type { notifier } from '../notifications.mts'
+import type { createTaskRuntime } from '../taskRuntime.mts'
+import type { projectServices } from './projects.mts'
 
 type ApiOptions = Parameters<typeof createOrchestrationApi>[0]
 type Store = ReturnType<typeof createApiStore>

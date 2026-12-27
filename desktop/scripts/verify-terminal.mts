@@ -33,4 +33,4 @@ try {
 } finally {
   sessions.close()
 }
-await import('./verify-flight-package.mjs')
+await import('./verify-flight-package.mts')

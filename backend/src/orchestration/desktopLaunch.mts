@@ -1,11 +1,11 @@
 import type { DraftInput, JobRecord, JobState, RuntimeMember, SqlStore } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { usesProjectTests } from './adapterCatalog.mjs'
-import { validRates } from './ledger.mjs'
-import { planDigest } from './planner.mjs'
-import { countedCalls } from './recovery.mjs'
-import { changeGrant, fail, hash } from './taskDefinition.mjs'
-import { transition } from './workflow.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { usesProjectTests } from './adapterCatalog.mts'
+import { validRates } from './ledger.mts'
+import { planDigest } from './planner.mts'
+import { countedCalls } from './recovery.mts'
+import { changeGrant, fail, hash } from './taskDefinition.mts'
+import { transition } from './workflow.mts'
 
 // This capability only travels down the original desktop dispatch. Recovery,
 // command replay, and a later dispatch cannot reconstitute it from SQLite.

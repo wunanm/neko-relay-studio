@@ -1,14 +1,14 @@
-import type { Option, Member, Message } from './verification-evidence.mjs'
-import { evidence as readEvidence } from './verification-evidence.mjs'
-import type { Driver } from '../src/orchestration/drivers/runtime.mjs'
+import type { Option, Member, Message } from './verification-evidence.mts'
+import { evidence as readEvidence } from './verification-evidence.mts'
+import type { Driver } from '../src/orchestration/drivers/runtime.mts'
 // No project data, no history, no automatic retry or fallback to another provider.
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { registration } from '../src/orchestration/drivers/catalog.mjs'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { registration } from '../src/orchestration/drivers/catalog.mts'
 
 const targets: Record<string, { provider: string; model: string }> = {
   claude: { provider: 'anthropic', model: 'NEKO_CLAUDE_MODEL' },
@@ -41,7 +41,7 @@ export function parseFlags(args: string[]) {
     chosen.some((id) => !drivers.includes(id)) ||
     new Set(chosen).size !== chosen.length
   )
-    throw Error('Usage: node backend/scripts/driver-smoke.mjs [--probe|--live] [claude kimi opencode]')
+    throw Error('Usage: node backend/scripts/driver-smoke.mts [--probe|--live] [claude kimi opencode]')
   return { live: mode === '--live', ids: chosen.length ? chosen : drivers }
 }
 
@@ -229,7 +229,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     if (report.results.some((row) => ['blocked', 'failed'].includes(row.status))) process.exitCode = 1
   } catch {
     console.error(
-      'Driver check failed. Usage: node backend/scripts/driver-smoke.mjs [--probe|--live] [claude kimi opencode]'
+      'Driver check failed. Usage: node backend/scripts/driver-smoke.mts [--probe|--live] [claude kimi opencode]'
     )
     process.exitCode = 2
   }

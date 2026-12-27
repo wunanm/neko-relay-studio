@@ -1,16 +1,17 @@
+import { FolderOpen, RefreshCw } from 'lucide-react'
 import type { Jump } from '../services/observe'
 import { TaskLinks } from './TaskSections'
-import { FolderOpen, RefreshCw } from 'lucide-react'
 
 import './Revision.css'
 import './CoreDesk.css'
-import type { DeskProps } from './desk/types'
-import { useDesk } from './desk/useDesk'
 import { DeskActions } from './desk/DeskActions'
 import { DeskPlanning } from './desk/DeskPlanning'
-import { DeskResults } from './desk/DeskResults'
 import { DeskReport } from './desk/DeskReport'
+import { DeskResults } from './desk/DeskResults'
 import { DeskSummary } from './desk/DeskSummary'
+import type { DeskProps } from './desk/types'
+import { useDesk } from './desk/useDesk'
+
 export type { CoreView } from './desk/types'
 
 export function CoreDesk(props: DeskProps) {
@@ -55,6 +56,7 @@ export function CoreDesk(props: DeskProps) {
           title="刷新任务"
           onClick={() => {
             setError('')
+            model.writeback.refresh()
             refresh()
           }}
         >
@@ -100,6 +102,7 @@ export function CoreDesk(props: DeskProps) {
         refreshLedger: () => pump.current?.request(),
         observation,
         task: current,
+        writeback: model.writeback.view,
         focusNode: (node) => {
           if (!current.orchestration.plan?.nodes.some((n) => n.id === node)) return
           camera.current = { version: current.orchestration.planVersion, selected: node }

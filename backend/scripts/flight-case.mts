@@ -1,4 +1,4 @@
-import { command as base, tests as suite } from './multimodule-case.mjs'
+import { command as base, tests as suite } from './multimodule-case.mts'
 export {
   core,
   files,
@@ -9,7 +9,7 @@ export {
   shared,
   required,
   dependencies,
-} from './multimodule-case.mjs'
+} from './multimodule-case.mts'
 export const command =
   base +
   '\n' +

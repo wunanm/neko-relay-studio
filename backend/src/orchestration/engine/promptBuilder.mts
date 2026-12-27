@@ -1,10 +1,10 @@
 import type { StepSpec, JobState, JobRecord } from '../../contracts.mjs'
-import { visualId, visualPrompt } from '../visualComparison.mjs'
-import { usesTools } from '../engineering.mjs'
-import { contextText } from '../projectContext.mjs'
-import { planningPrompt, isPlanning } from '../planner.mjs'
-import { projectPrompt, reviewText } from '../project.mjs'
-import { reviewPrompt } from '../review.mjs'
+import { visualId, visualPrompt } from '../visualComparison.mts'
+import { usesTools } from '../engineering.mts'
+import { contextText } from '../projectContext.mts'
+import { planningPrompt, isPlanning } from '../planner.mts'
+import { projectPrompt, reviewText } from '../project.mts'
+import { reviewPrompt } from '../review.mts'
 
 export function previousFeedback(state: JobState, nodeId?: string) {
   const round = nodeId && state.nodeStates[nodeId]?.repairRound

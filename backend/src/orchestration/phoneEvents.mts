@@ -1,5 +1,5 @@
 import type { StoreHandle } from '../contracts.mjs'
-import type { ApprovedDevice } from './remoteGate.mjs'
+import type { ApprovedDevice } from './remoteGate.mts'
 import type { Activity } from './roomTypes.mjs'
 
 type MobileMessage = {
@@ -37,8 +37,8 @@ type Frame = {
 }
 
 import { createHash } from 'node:crypto'
-import { errorInfo } from '../errorInfo.mjs'
-import { deny } from './remoteGate.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { deny } from './remoteGate.mts'
 
 // Whitelist the public conversation. In particular, don't pass on the
 // desktop envelope (task roster, project settings, model profile, receipts).

@@ -1,4 +1,4 @@
-import { completion } from '../shared/completion.mjs'
+import { completion } from '../shared/completion.mts'
 export const kimiReady = () =>
   !!(process.env.MOONSHOT_API_KEY && /^[\w.-]+$/.test(process.env.KIMI_MODEL || ''))
 

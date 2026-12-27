@@ -1,12 +1,12 @@
-import { taskFixture, stateFixture } from './sparseFixture.mjs'
+import { taskFixture, stateFixture } from './sparseFixture.mts'
 
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { comparisonSchema, finishComparison, visualPrompt } from './visualComparison.mjs'
-import { reviewPairs } from './visualPairs.mjs'
-import { patchScript } from './integration.mjs'
-import { testOwners } from './repair.mjs'
+import { comparisonSchema, finishComparison, visualPrompt } from './visualComparison.mts'
+import { reviewPairs } from './visualPairs.mts'
+import { patchScript } from './integration.mts'
+import { testOwners } from './repair.mts'
 
 function example() {
   const project = {
@@ -109,8 +109,8 @@ test('integration / atomic edits reject ambiguous, overlapping and stale segment
 })
 
 test('visual / supplemental image is scoped, authenticated and does not replace either viewport', async () => {
-  const { browserResult } = await import('./browserCases.mjs')
-  const { prepareComparison, compareImages } = await import('./visualComparison.mjs')
+  const { browserResult } = await import('./browserCases.mts')
+  const { prepareComparison, compareImages } = await import('./visualComparison.mts')
   const { readFile } = await import('node:fs/promises')
   const s = example()
   s.planning = { visual: true, visualAgent: 'demo' }
@@ -157,7 +157,7 @@ test('visual / supplemental image is scoped, authenticated and does not replace 
 })
 
 test('blocked input keeps failing assertions but routes the first repair to presentation', async () => {
-  const { browserResult } = await import('./browserCases.mjs')
+  const { browserResult } = await import('./browserCases.mts')
   const s = example()
   s.project.suite.cases[0].kind = 'browser'
   s.project.suite.cases[0].file = 'home.html'
@@ -184,7 +184,7 @@ test('blocked input keeps failing assertions but routes the first repair to pres
 })
 
 test('tool budgets never buy a one-token turn or exceed sibling and global limits', async () => {
-  const { toolQuote, quote } = await import('./ledger.mjs')
+  const { toolQuote, quote } = await import('./ledger.mts')
   const budget = { maxCost: { amount: 0.08, currency: 'CNY' } }
   const command = 'x'.repeat(9740)
   assert.equal(
@@ -198,6 +198,6 @@ test('tool budgets never buy a one-token turn or exceed sibling and global limit
 })
 
 test('a long repeated diagnostic cannot truncate the next mobile finding', async () => {
-  const { feedbackLines } = await import('./browserCases.mjs')
+  const { feedbackLines } = await import('./browserCases.mts')
   assert.equal(feedbackLines(['one', 'one', 'x'.repeat(90), 'mobile'], 14), 'one\nmobile')
 })

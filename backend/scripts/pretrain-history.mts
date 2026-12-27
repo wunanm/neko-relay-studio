@@ -1,4 +1,4 @@
-import { unpackTask } from './verification-evidence.mjs'
+import { unpackTask } from './verification-evidence.mts'
 // Offline only. Supply closed profiles explicitly. The first DB is the user's
 // authoritative history, followed by optional measured engineering runs.
 import { DatabaseSync } from 'node:sqlite'
@@ -6,9 +6,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { installExperience, samplesFor } from '../src/orchestration/experience.mjs'
-import { priorExamples } from '../src/orchestration/decisionNetwork.mjs'
-import { originOf } from '../src/orchestration/outcomes.mjs'
+import { installExperience, samplesFor } from '../src/orchestration/experience.mts'
+import { installDecisionNetwork, priorExamples } from './experiments/decisionNetwork.mts'
+import { originOf } from '../src/orchestration/outcomes.mts'
 
 function readClosed(file: string, visit: (task: ReturnType<typeof unpackTask>, generation: number) => void) {
   // Include the WAL without creating a shared-memory file in an old profile.
@@ -40,7 +40,7 @@ function readClosed(file: string, visit: (task: ReturnType<typeof unpackTask>, g
 
 export function pretrain(profile: string, files: string[]) {
   if (!profile || !files.length)
-    throw Error('Usage: node backend/scripts/pretrain-history.mjs NEW_PROFILE USER_DB [BENCH_DB ...]')
+    throw Error('Usage: node backend/scripts/pretrain-history.mts NEW_PROFILE USER_DB [BENCH_DB ...]')
   if (existsSync(profile)) throw Error('Choose a new profile directory')
   const seen = new Set(),
     examples: ReturnType<typeof priorExamples> = []
@@ -75,7 +75,7 @@ export function pretrain(profile: string, files: string[]) {
   const db = new DatabaseSync(path.join(profile, 'data', 'orchestration.sqlite'))
   try {
     db.exec('CREATE TABLE core_tasks(id TEXT PRIMARY KEY, body TEXT NOT NULL)')
-    const experience = installExperience(db, false, { strategy: 'offline' })
+    const experience = installExperience(db, false, { strategy: 'offline', install: installDecisionNetwork })
     db.exec('BEGIN IMMEDIATE')
     const insert = db.prepare('INSERT INTO core_network_priors VALUES(?,?,?,?)')
     for (const { key, task, identity, goal, personal, rows } of examples) {

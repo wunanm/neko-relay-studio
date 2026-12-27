@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { setTimeout as pause } from 'node:timers/promises'
-import { codexConversations } from './drivers/codex/conversationPool.mjs'
-import { codexAgent, subscription } from './drivers/codex/agent.mjs'
-import { readDecision, relayTool } from './drivers/relayTool.mjs'
+import { codexConversations } from './drivers/codex/conversationPool.mts'
+import { codexAgent, subscription } from './drivers/codex/agent.mts'
+import { readDecision, relayTool } from './drivers/relayTool.mts'
 
 // The child is a local JSON-RPC fixture with no inherited login or network.
 // It requires a fresh thread and a new quota check before every turn.

@@ -1,13 +1,13 @@
-import { memoryDir } from './memoryAssets.mjs'
+import { memoryDir } from './memoryAssets.mts'
 import path from 'node:path'
-import { tcpPort } from '../backend/src/tcpPort.mjs'
-import { createRelayServer } from '../backend/src/server.mjs'
-import { phoneOptions } from './phoneTls.mjs'
-import { memberCenter } from './memberCenter.mjs'
-import { rpcPeer } from './enginePort.mjs'
+import { tcpPort } from '../backend/src/tcpPort.mts'
+import { createRelayServer } from '../backend/src/server.mts'
+import { phoneOptions } from './phoneTls.mts'
+import { memberCenter } from './memberCenter.mts'
+import { rpcPeer } from './enginePort.mts'
 
-import type { StartOptions } from './engineHost.mjs'
-import type { BrowserCapture, BrowserRequest } from '../backend/src/orchestration/browserCases.mjs'
+import type { StartOptions } from './engineHost.mts'
+import type { BrowserCapture, BrowserRequest } from '../backend/src/orchestration/browserCases.mts'
 type Server = Awaited<ReturnType<typeof createRelayServer>>
 let server: Server | null,
   center: ReturnType<typeof memberCenter>,

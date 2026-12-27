@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from '../src/orchestration/fixture.mjs'
+import { fixture, tasks, waitFor } from '../src/orchestration/fixture.mts'
 
 const deps = path.resolve(import.meta.dirname, '../../frontend/node_modules')
 const sha = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex')

@@ -1,4 +1,4 @@
-export { reviewSchema } from './drivers/shared/outputSchemas.mjs'
+export { reviewSchema } from './drivers/shared/outputSchemas.mts'
 
 // Use one character per reported token as a conservative multilingual allowance.
 export function reviewerLimit(contextChars?: number) {

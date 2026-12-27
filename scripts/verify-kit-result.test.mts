@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { verifyKitResult } from './verify-kit-result.mjs'
+import { verifyKitResult } from './verify-kit-result.mts'
 
 test('offline report binds versions, installations, replays and restore history to the local preview', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'neko-result-'))

@@ -1,16 +1,16 @@
-import { taskFixture, stateFixture, stepFixture } from './sparseFixture.mjs'
+import { taskFixture, stateFixture, stepFixture } from './sparseFixture.mts'
 
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { mergeText, sharedFiles, verifyContributors, hasConflictMarkers } from './merge.mjs'
-import { teamPlan } from './team.mjs'
-import { mergeCandidateTrees } from './workspace/gitMerge.mjs'
-import { hostTools } from './hostTools.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { mergeText, sharedFiles, verifyContributors, hasConflictMarkers } from './merge.mts'
+import { teamPlan } from './team.mts'
+import { mergeCandidateTrees } from './workspace/gitMerge.mts'
+import { hostTools } from './hostTools.mts'
 
 test('Git merge-tree / batch preserves CRLF, handles new files and isolates real conflicts', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'neko-git-test-'))
@@ -410,9 +410,9 @@ test('native merge / conflict persists across restart, exact desktop decisions o
 })
 
 test('native merge / two shared paths and private imports converge before a transitive consumer', async () => {
-  const { integrate, integratedFiles } = await import('./merge.mjs')
-  const { dependencies } = await import('./native.mjs')
-  const { testOwners } = await import('./repair.mjs')
+  const { integrate, integratedFiles } = await import('./merge.mts')
+  const { dependencies } = await import('./native.mts')
+  const { testOwners } = await import('./repair.mts')
   const nodes = [
     { id: 'l', writeScope: ['config.ts', 'exports.ts', 'left.ts'], dependsOn: [] },
     { id: 'r', writeScope: ['config.ts', 'exports.ts', 'right.ts'], dependsOn: [] },
@@ -471,7 +471,7 @@ test('native merge / two shared paths and private imports converge before a tran
 })
 
 test('native merge / a preapproved JS test imports the integrated TypeScript graph', async () => {
-  const { testCandidate } = await import('./project.mjs')
+  const { testCandidate } = await import('./project.mts')
   const test = 'sample.test.mjs'
   const result = await testCandidate(
     stateFixture({

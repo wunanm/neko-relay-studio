@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { packagedSprites } from '../../desktop/scripts/runtimeFiles.mjs'
+import { packagedSprites } from '../../desktop/scripts/runtimeFiles.mts'
 
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 // Changing approved art calls for a gallery review before refreshing the fingerprint.

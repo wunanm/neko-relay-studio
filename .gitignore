@@ -84,14 +84,5 @@ aliyun-credentials.json
 /frontend/artwork/
 /docs/OPEN_SOURCE_REVIEW.md
 
-# Node compiler output beside its .mts/.cts source. Do not author JS here.
-/backend/scripts/**/*.mjs
-/backend/src/**/*.mjs
-/desktop/*.mjs
-/desktop/*.cjs
-/desktop/scripts/**/*.mjs
-/desktop/scripts/**/*.cjs
-/frontend/scripts/**/*.mjs
-/frontend/tests/**/*.mjs
-/scripts/**/*.mjs
-/packages/protocol/build.mjs
+# Compiled Node and Electron runtime
+/.dist-node/

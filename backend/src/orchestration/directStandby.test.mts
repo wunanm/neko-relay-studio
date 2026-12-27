@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate as next } from 'node:timers/promises'
-import { createStandby } from './drivers/antigravity/standby.mjs'
-import { fixture } from './fixture.mjs'
+import { createStandby } from './drivers/antigravity/standby.mts'
+import { fixture } from './fixture.mts'
 import { randomUUID } from 'node:crypto'
 
 function setup(t: import('node:test').TestContext, ttl = 25000) {

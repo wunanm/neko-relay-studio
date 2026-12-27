@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { realpath, readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 
 const [directory, operation, argument, baseline] = process.argv.slice(2)
 const root = await realpath(directory)
@@ -64,7 +64,7 @@ const api = maintenance({
   quit: () => {
     quit++
   },
-  install: async (file: string, release: import('../updates.mjs').Release) => {
+  install: async (file: string, release: import('../updates.mts').Release) => {
     installer = { file, version: release.version }
   },
 })

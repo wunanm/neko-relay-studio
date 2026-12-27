@@ -1,6 +1,6 @@
-import type { BatchRun } from './verification-evidence.mjs'
+import type { BatchRun } from './verification-evidence.mts'
 // Explicit live entry. Never retry a failed paid delivery in the same batch.
-import { verificationRoot } from './verification-temp.mjs'
+import { verificationRoot } from './verification-temp.mts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
@@ -14,7 +14,7 @@ const source = path.join(import.meta.dirname, '../src')
 async function version() {
   const hash = createHash('sha256')
   for (const f of (await readdir(source, { recursive: true })).sort()) {
-    if (f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
+    if (f.endsWith('.mts') && !f.endsWith('.test.mts'))
       hash.update(f).update(await readFile(path.join(source, f)))
   }
   return hash.digest('hex')
@@ -28,7 +28,7 @@ for (const [name, ...args] of [
 ]) {
   assert.equal(await version(), batch.runtime)
   const start = Date.now(),
-    child = spawn(process.execPath, [path.join(import.meta.dirname, `${name}.mjs`), ...args], {
+    child = spawn(process.execPath, [path.join(import.meta.dirname, `${name}.mts`), ...args], {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'inherit'],
     })

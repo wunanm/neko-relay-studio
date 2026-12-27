@@ -1,8 +1,8 @@
 import type { StoreHandle, JobRecord } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { recoverWrite } from './writeback.mjs'
-import { restore } from './recovery.mjs'
-import { interrupted } from './graph.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { recoverWrite } from './writeback.mts'
+import { restore } from './recovery.mts'
+import { interrupted } from './graph.mts'
 
 export function createRecoveryCoordinator({
   store,
@@ -22,9 +22,9 @@ export function createRecoveryCoordinator({
   get: (id: string) => JobRecord
   options: object
   onWriteback?: Parameters<typeof recoverWrite>[4]
-  route: ReturnType<typeof import('./routes/index.mjs').createRoutes>
+  route: ReturnType<typeof import('./routes/index.mts').createRoutes>
   update: import('./engine/services.mjs').EngineServices['update']
-  engine: ReturnType<typeof import('./taskRuntime.mjs').createTaskRuntime>['engine']
+  engine: ReturnType<typeof import('./taskRuntime.mts').createTaskRuntime>['engine']
   checkCheckpoint: (task: JobRecord) => unknown
   isClosed: () => boolean
   isOnline?: () => boolean

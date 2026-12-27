@@ -1,4 +1,4 @@
-import { unpackTask } from './verification-evidence.mjs'
+import { unpackTask } from './verification-evidence.mts'
 // Read-only, post-delivery comparison. No member sees this harness in the project.
 import { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { src } from './lifecycle-case.mjs'
+import { src } from './lifecycle-case.mts'
 
 const dir = path.resolve(process.argv[2]),
   site = path.join(dir, 'site')

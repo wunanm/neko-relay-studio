@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, readFile, writeFile, link } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { hostSettings, settingsPaths } from '../settings.mjs'
-import { projects } from '../projects.mjs'
-import { createRelayServer } from '../server.mjs'
-import { createExtensions } from '../extensions.mjs'
-import { profileStore } from '../../../desktop/profileStore.mjs'
+import { hostSettings, settingsPaths } from '../settings.mts'
+import { projects } from '../projects.mts'
+import { createRelayServer } from '../server.mts'
+import { createExtensions } from '../extensions.mts'
+import { profileStore } from '../../../desktop/profileStore.mts'
 
 async function sandbox(t: import('node:test').TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), 'neko-config-'))

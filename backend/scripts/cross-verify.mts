@@ -1,15 +1,15 @@
-import { stateFixture } from '../src/orchestration/sparseFixture.mjs'
-import type { Invocation } from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+import { stateFixture } from '../src/orchestration/sparseFixture.mts'
+import type { Invocation } from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 // Held-out tests. Only inspect completed runs, using the same restricted test process.
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { generateSuite, generatedTestFile } from '../src/orchestration/generatedTests.mjs'
-import { testCandidate } from '../src/orchestration/project.mjs'
-import { projects } from './cross-projects.mjs'
+import { generateSuite, generatedTestFile } from '../src/orchestration/generatedTests.mts'
+import { testCandidate } from '../src/orchestration/project.mts'
+import { projects } from './cross-projects.mts'
 
 const dir = process.argv[2]
 const json = async (f: string) => JSON.parse(await readFile(path.join(dir, f), 'utf8'))

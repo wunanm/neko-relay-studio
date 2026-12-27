@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { required } from '../required.mjs'
-import { codexPool } from './drivers/codex/pool.mjs'
-import { historyBudget } from './roomPrompt.mjs'
-import { taskFixture } from './sparseFixture.mjs'
-import { indexTask, installSearch, searchChannels, searchTasks, taskList } from './taskIndex.mjs'
-import { installTaskStorage, migrateTaskStorage, packTask, unpackTask } from './taskStorage.mjs'
-import { deviceSubnet, trustedPhones } from './trustedPhones.mjs'
+import { required } from '../required.mts'
+import { codexPool } from './drivers/codex/pool.mts'
+import { historyBudget } from './roomPrompt.mts'
+import { taskFixture } from './sparseFixture.mts'
+import { indexTask, installSearch, searchChannels, searchTasks, taskList } from './taskIndex.mts'
+import { installTaskStorage, migrateTaskStorage, packTask, unpackTask } from './taskStorage.mts'
+import { deviceSubnet, trustedPhones } from './trustedPhones.mts'
 
 function setup(t: import('node:test').TestContext) {
   const db = new DatabaseSync(':memory:')
@@ -45,7 +45,13 @@ test('task history preserves replay revisions and deduplicates candidate source 
   assert.deepEqual(unpackTask(db, second), task)
   assert.equal(unpackTask(db, first).orchestration.invocations[0].status, 'running')
   assert.equal(unpackTask(db, first).orchestration.events.length, 1)
-  assert.equal(required(db.prepare('SELECT count(*) n FROM core_task_objects').get(), 'get').n, 1)
+  assert.equal(
+    required(
+      db.prepare('SELECT count(*) n FROM core_task_objects WHERE body=?').get(JSON.stringify(code)),
+      'get'
+    ).n,
+    1
+  )
   db.exec('DELETE FROM core_task_objects')
   assert.throws(() => unpackTask(db, second), /校验失败/)
 })

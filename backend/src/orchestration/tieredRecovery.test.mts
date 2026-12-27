@@ -3,11 +3,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { AgentRun, JobRecord } from '../contracts.mjs'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { feedbackTail, escalateRecovery } from './repair.mjs'
-import { finishRecovery } from './replan.mjs'
-import { planDigest } from './planner.mjs'
-import { hash } from './taskDefinition.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { feedbackTail, escalateRecovery } from './repair.mts'
+import { finishRecovery } from './replan.mts'
+import { planDigest } from './planner.mts'
+import { hash } from './taskDefinition.mts'
 
 const reply = (summary: string) => ({ status: 'succeeded', summary, usage: { input: 22, output: 8 } })
 const file = (name: string, contents: string) => reply(`<<<FILE: ${name}>>>\n${contents}\n<<<END_FILE>>>`)

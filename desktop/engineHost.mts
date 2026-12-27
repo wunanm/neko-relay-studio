@@ -3,8 +3,8 @@ import { X509Certificate } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { utilityProcess, net, safeStorage, dialog } from 'electron'
 import { fileURLToPath } from 'node:url'
-import { rpcPeer } from './enginePort.mjs'
-import { runBrowserCase, type BrowserCase } from './browserAcceptance.mjs'
+import { rpcPeer } from './enginePort.mts'
+import { runBrowserCase, type BrowserCase } from './browserAcceptance.mts'
 
 type Launch = {
   profile: string
@@ -29,7 +29,7 @@ export async function launchEngine({
 }: Launch) {
   // Only the trusted host engine moves. Untrusted code, renderers, CLI and tool
   // processes retain their own isolation. Keep the process host for diagnostics.
-  const entry = new URL('./engineProcess.mjs', import.meta.url)
+  const entry = new URL('./engineProcess.mts', import.meta.url)
   const workerEnv = { ...process.env }
   if (process.platform === 'win32') {
     // Worker copies on Windows use case-sensitive keys, unlike the main process.
@@ -136,7 +136,7 @@ export async function launchEngine({
       port,
       shutdown,
       workspaceDirectory: (id: string, callId: string) =>
-        peer.call<import('./terminals.mjs').TerminalDirectory>('workspaceDirectory', [id, callId]),
+        peer.call<import('./terminals.mts').TerminalDirectory>('workspaceDirectory', [id, callId]),
       maintenanceIdle: () => peer.call('maintenanceIdle'),
       desktopExtensions: (body: unknown) => peer.call('extensions', [body]),
       desktopProject: (body: unknown) => peer.call('project', [body]),

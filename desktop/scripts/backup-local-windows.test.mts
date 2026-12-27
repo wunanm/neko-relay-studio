@@ -42,10 +42,14 @@ function fixture(t: import('node:test').TestContext) {
   save(path.join(backup, 'dock_config.json'), 'unchanged')
   save(path.join(backup, 'Neko Relay Studio.lnk'), 'shortcut')
   async function audit(action: string, target = backup) {
-    const result = await runProcess(process.execPath, [script('backup-check.mjs'), action, base, target], {
-      encoding: 'utf8',
-      windowsHide: true,
-    })
+    const result = await runProcess(
+      process.execPath,
+      [script('../../.dist-node/desktop/scripts/backup-check.mjs'), action, base, target],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      }
+    )
 
     return result
   }

@@ -1,9 +1,9 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
-import { required } from '../../../required.mjs'
-import { hash, tokens } from '../shared/cliResult.mjs'
-import { detectAcp } from './acp.mjs'
+import { required } from '../../../required.mts'
+import { hash, tokens } from '../shared/cliResult.mts'
+import { detectAcp } from './acp.mts'
 
 const id = 'opencode'
 function identity(model: string, data: { providers?: unknown; credentials?: unknown }) {
@@ -104,7 +104,7 @@ export const cli = {
     return { summary, usage }
   },
   async authenticate(
-    run: import('../shared/cli.mjs').RunCli,
+    run: import('../shared/cli.mts').RunCli,
     flags: { has: (arg1: string) => unknown },
     model: string,
     env: NodeJS.ProcessEnv

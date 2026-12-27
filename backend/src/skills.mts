@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { JobRecord } from './contracts.mjs'
-import { errorInfo } from './errorInfo.mjs'
-import { family } from './rules.mjs'
-import { hostSettings } from './settings.mjs'
-import { httpError } from './store.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { family } from './rules.mts'
+import { hostSettings } from './settings.mts'
+import { httpError } from './store.mts'
 
 const targets = ['neko', 'claude', 'gpt', 'dsh', 'kimi', 'acp']
 const maxBytes = 16384

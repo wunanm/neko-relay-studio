@@ -1,7 +1,8 @@
+import type { Entry, Summary, Task } from '../../services/core'
 import type { Jump } from '../../services/observe'
-import type { Summary, Entry, Task } from '../../services/core'
 
 export type CoreView = {
+  writeback?: import('./useWriteback').WritebackPreview
   refreshLedger?: () => void
   focusNode: (node: string) => void
   observation: 'live' | 'retry' | 'sync' | 'stale'

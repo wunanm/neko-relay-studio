@@ -1,7 +1,7 @@
-import { required } from '../../../required.mjs'
-import { codexAgent } from './agent.mjs'
-import { codexModels } from './cli.mjs'
-import { codexConversations } from './conversationPool.mjs'
+import { required } from '../../../required.mts'
+import { codexAgent } from './agent.mts'
+import { codexModels } from './cli.mts'
+import { codexConversations } from './conversationPool.mts'
 export function codexPool({ env }: { env: NodeJS.ProcessEnv }, readModels = codexModels) {
   if (env.NEKO_CODEX_ENABLED !== '1') return
   const conversations = codexConversations()

@@ -1,9 +1,9 @@
-import { loadBaseline } from './baseline.mjs'
-import { listMemberWorkspaces, resumeMemberWorkspace, reviewMember } from './checkpoint.mjs'
-import { readRecord, stale } from './journal.mjs'
-import { diffManifest, scanManifest, sha256 } from './manifest.mjs'
-import { workspacePolicy } from './materialize.mjs'
-import { fail } from './policy.mjs'
+import { loadBaseline } from './baseline.mts'
+import { listMemberWorkspaces, resumeMemberWorkspace, reviewMember } from './checkpoint.mts'
+import { readRecord, stale } from './journal.mts'
+import { diffManifest, scanManifest, sha256 } from './manifest.mts'
+import { workspacePolicy } from './materialize.mts'
+import { fail } from './policy.mts'
 
 // Match a touched path, its parents and its descendants, including Windows case aliases.
 const key = (name: string) => name.toUpperCase()
@@ -30,7 +30,7 @@ function pathIndex(paths: string[]) {
 
 async function sourceState(
   project: string,
-  baseline: Awaited<ReturnType<typeof import('./baseline.mjs').baselineManifest>>,
+  baseline: Awaited<ReturnType<typeof import('./baseline.mts').baselineManifest>>,
   signal?: AbortSignal
 ) {
   const directories = new Map()

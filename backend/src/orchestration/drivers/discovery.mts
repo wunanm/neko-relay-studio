@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { runtimePaths } from '../../localPaths.mjs'
+import { runtimePaths } from '../../localPaths.mts'
 
 const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
 const dirs = (process.env.PATH || '')

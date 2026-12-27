@@ -1,9 +1,9 @@
 // Private installed-build smoke test. Only --live may submit a paid task.
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 import { chromium } from 'playwright-core'
-import { runtimeFiles, frontendFiles, runtimeContent } from './runtimeFiles.mjs'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
-import { scenarios, contract, root } from '../../backend/scripts/stability-projects.mjs'
+import { runtimeFiles, frontendFiles, runtimeContent } from './runtimeFiles.mts'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
+import { scenarios, contract, root } from '../../backend/scripts/stability-projects.mts'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'

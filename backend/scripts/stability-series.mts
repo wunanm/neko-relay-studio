@@ -1,6 +1,6 @@
-import { evidence } from './verification-evidence.mjs'
-import type { Invocation, PlanNode } from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+import { evidence } from './verification-evidence.mts'
+import type { Invocation, PlanNode } from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 // Checks made by the controller after an actual abrupt exit. No calls to a
 // provider and no changes to the site by the acceptance code.
 import { DatabaseSync } from 'node:sqlite'
@@ -9,8 +9,8 @@ import { writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { auditMigration } from './stability-directory.mjs'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { auditMigration } from './stability-directory.mts'
 
 export function stopAt(dir: string, name: string) {
   let files = 0

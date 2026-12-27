@@ -5,10 +5,10 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { ChannelRequest, RoomRequest } from '../../packages/protocol/index.mts'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { bailianResources } from '../src/orchestration/ledger.mjs'
-import { chatQuestion, contextCase, gradeChatAnswer, repairPlan, sourceCase } from './relay-context.mjs'
-import { gradeRepair, hasUsage, loadRange, type RelayMessage, repairCases, wave } from './relay-load.mjs'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { bailianResources } from '../src/orchestration/ledger.mts'
+import { chatQuestion, contextCase, gradeChatAnswer, repairPlan, sourceCase } from './relay-context.mts'
+import { gradeRepair, hasUsage, loadRange, type RelayMessage, repairCases, wave } from './relay-load.mts'
 
 type Seat = { id: string; key: string }
 type Send = Pick<RoomRequest, 'revision' | 'target' | 'optionKey' | 'key' | 'message' | 'quote'> & {

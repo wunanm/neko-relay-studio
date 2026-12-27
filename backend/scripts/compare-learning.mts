@@ -1,6 +1,6 @@
-// node scripts/compare-learning.mjs [path to a read-only copy of orchestration.sqlite]
+// node scripts/compare-learning.mts [path to a read-only copy of orchestration.sqlite]
 import { DatabaseSync } from 'node:sqlite'
-import { compareWindow } from '../src/orchestration/learningComparison.mjs'
+import { compareWindow } from './experiments/learningComparison.mts'
 
 const source = process.argv[2]
 function read(file: string) {

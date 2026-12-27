@@ -1,20 +1,20 @@
-import { required } from '../required.mjs'
-import { unpackTask } from './taskStorage.mjs'
+import { required } from '../required.mts'
+import { readStoredTask, unpackTask } from './taskStorage.mts'
 // A single pre-authorized turn. No scheduler, no retry loop, no next call.
-import { recoverReply } from './codexReceipt.mjs'
+import { recoverReply } from './codexReceipt.mts'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { binding, digest } from './flights.mjs'
-import { installTerminalJournal } from './terminalJournal.mjs'
-import { runNativeStep } from './native.mjs'
-import { codexAgent } from './codexAgent.mjs'
-import { createCatTeam } from './catAgents.mjs'
-import { textAgents } from './textAgents.mjs'
-import { bailianResources } from './ledger.mjs'
-import { receiptId } from './settlement.mjs'
-import { claimReceiver, readPacket, consume, seal, exchange } from './inbox.mjs'
-import { nativeConsole } from './nativeConsole.mjs'
-import { fishTurn } from './fishTools.mjs'
+import { binding, digest } from './flights.mts'
+import { installTerminalJournal } from './terminalJournal.mts'
+import { runNativeStep } from './native.mts'
+import { codexAgent } from './codexAgent.mts'
+import { createCatTeam } from './catAgents.mts'
+import { textAgents } from './textAgents.mts'
+import { bailianResources } from './ledger.mts'
+import { receiptId } from './settlement.mts'
+import { claimReceiver, readPacket, consume, seal, exchange } from './inbox.mts'
+import { nativeConsole } from './nativeConsole.mts'
+import { fishTurn } from './fishTools.mts'
 import { fileURLToPath } from 'node:url'
 
 async function member(c: { agentId: string; modelId: string }, effort?: string) {
@@ -28,7 +28,7 @@ async function member(c: { agentId: string; modelId: string }, effort?: string) 
   return createCatTeam().members.find((a) => a.agentId === c.agentId)
 }
 
-import type { AccountBinding, NativeRequest } from './drivers/runtime.mjs'
+import type { AccountBinding, NativeRequest } from './drivers/runtime.mts'
 export type TurnRequest = {
   prompt: string
   images: string[] | undefined
@@ -86,9 +86,8 @@ export async function executeTurn(
   const ctl = new AbortController()
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON')
-    const body = db.prepare('SELECT body FROM core_tasks WHERE id=?').get(taskId)?.body
-    if (typeof body !== 'string') throw Error('任务记录损坏。')
-    const task = unpackTask(db, body)
+    const task = readStoredTask(db, taskId, (body) => unpackTask(db, body))
+    if (!task) throw Error('任务记录损坏。')
     const state = task.orchestration,
       c = state.invocations.find((i: { id: string }) => i.id === id)
     if (

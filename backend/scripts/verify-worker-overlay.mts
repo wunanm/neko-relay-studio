@@ -1,4 +1,4 @@
-import { unpackTask } from './verification-evidence.mjs'
+import { unpackTask } from './verification-evidence.mts'
 // Run only in the disposable network lab. The control files mark
 // power/link changes and hold fixture credentials. All client API access uses
 // a real HTTPS socket across the two Tailscale interfaces.
@@ -62,8 +62,8 @@ const exists = (key: string) =>
     }
   )
 async function serve() {
-  const { startWorker } = await import('../src/headless.mjs')
-  const { tcpPort } = await import('../src/tcpPort.mjs')
+  const { startWorker } = await import('../src/headless.mts')
+  const { tcpPort } = await import('../src/tcpPort.mts')
   let calls = 0
   const received: { path?: string; key: unknown; task: string }[] = [],
     errors: unknown[] = []

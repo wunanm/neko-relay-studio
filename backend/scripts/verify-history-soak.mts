@@ -1,6 +1,6 @@
 // Local, synthetic telemetry only. No members are called.
-import { verificationRoot } from './verification-temp.mjs'
-import { createApiStore } from '../src/orchestration/apiStore.mjs'
+import { verificationRoot } from './verification-temp.mts'
+import { createApiStore } from '../src/orchestration/apiStore.mts'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdtemp, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'

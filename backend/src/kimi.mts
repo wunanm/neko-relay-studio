@@ -1,2 +1,2 @@
-export * from './orchestration/drivers/kimi/cli.mjs'
-export { completion } from './orchestration/drivers/shared/completion.mjs'
+export * from './orchestration/drivers/kimi/cli.mts'
+export { completion } from './orchestration/drivers/shared/completion.mts'

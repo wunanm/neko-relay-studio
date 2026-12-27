@@ -1,4 +1,4 @@
-import { unpackTask } from '../../backend/src/orchestration/taskStorage.mjs'
+import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
 // Read-only independent cross-check for an already finished, isolated live workbench run.
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'

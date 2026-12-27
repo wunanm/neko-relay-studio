@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { SqlStore } from '../contracts.mjs'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
@@ -11,13 +11,13 @@ const project = (root: string) =>
 const fingerprint = (n: Note) => digest(['bge-zh-75c43b0', n.id, n.at, n.text])
 
 function lazyEncoder() {
-  type Encoder = ReturnType<typeof import('./semanticEncoder.mjs').encoder>
+  type Encoder = ReturnType<typeof import('./semanticEncoder.mts').encoder>
   let pending: Promise<Encoder> | undefined
   let closed = false
   return {
     async encode(texts: string[]): Promise<Vectors> {
       if (closed) return null
-      pending ??= import('./semanticEncoder.mjs').then((m) => m.encoder())
+      pending ??= import('./semanticEncoder.mts').then((m) => m.encoder())
       const model = await pending
       return closed ? null : model.encode(texts)
     },

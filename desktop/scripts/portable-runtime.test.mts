@@ -4,10 +4,10 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { maintenance } from '../maintenance.mjs'
-import { archiveRuntime, inspectRuntime, readRuntime, sealRuntime } from '../portableRuntime.mjs'
-import { artifactName, updateStore } from '../updates.mjs'
-import { inspectPackage } from './platform-matrix.mjs'
+import { maintenance } from '../maintenance.mts'
+import { archiveRuntime, inspectRuntime, readRuntime, sealRuntime } from '../portableRuntime.mts'
+import { artifactName, updateStore } from '../updates.mts'
+import { inspectPackage } from './platform-matrix.mts'
 
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 const save = (name: string, text = 'content') => {

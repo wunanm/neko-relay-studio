@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 type Notice = { task: string; status: string }
 type Recipient = { kind: string; chatId?: string; deviceKey?: string }
 import type { SqlStore } from '../contracts.mjs'

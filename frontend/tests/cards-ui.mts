@@ -1,4 +1,4 @@
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 import { app, BrowserWindow } from 'electron'
 import { build } from 'esbuild'
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chatInstructions } from '../../backend/src/extensions.mjs'
+import { chatInstructions } from '../../backend/src/extensions.mts'
 
 const base = fileURLToPath(new URL('../', import.meta.url))
 const folder = mkdtempSync(path.join(tmpdir(), 'neko-cards-'))

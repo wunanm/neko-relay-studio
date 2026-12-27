@@ -5,8 +5,8 @@ import type {
   ReconSnapshot,
   VerificationTier,
 } from '../contracts.mjs'
-import { usesProjectTests } from './adapterCatalog.mjs'
-import { safeReconPath } from './recon.mjs'
+import { usesProjectTests } from './adapterCatalog.mts'
+import { safeReconPath } from './recon.mts'
 
 export interface RouteDecision {
   decisionTier: DecisionTier

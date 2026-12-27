@@ -1,4 +1,4 @@
-import { httpError } from './store.mjs'
+import { httpError } from './store.mts'
 
 export function requiredString(value: unknown, name: string, maxLength = 100000) {
   if (typeof value !== 'string' || !value.trim()) {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { normalizeRelativePath } from './handoffBuilder.mjs'
+import { normalizeRelativePath } from './handoffBuilder.mts'
 
 const roles: Record<string, string> = {
   plan: '拆解',

@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads'
 import { isDeepStrictEqual } from 'node:util'
-import { buildModules } from './moduleBuild.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { buildModules } from './moduleBuild.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 async function evaluate(
   modules: { [x: string]: string },
@@ -9,7 +9,7 @@ async function evaluate(
   signal: AbortSignal | undefined
 ) {
   signal?.throwIfAborted()
-  const worker = new Worker(new URL('./isolatedJsWorker.mjs', import.meta.url), {
+  const worker = new Worker(new URL('./isolatedJsWorker.mts', import.meta.url), {
     workerData: { modules, inputs },
     env: {},
     execArgv: [],
@@ -57,7 +57,7 @@ export async function isolatedTests(
     source: string
   },
   signal: AbortSignal | undefined,
-  access?: ReturnType<typeof import('./exploration.mjs').discoveryAccess>
+  access?: ReturnType<typeof import('./exploration.mts').discoveryAccess>
 ): Promise<{
   engine: string
   testHash: string

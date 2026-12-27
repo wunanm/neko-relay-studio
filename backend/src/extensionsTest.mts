@@ -1,9 +1,9 @@
-import { tcpPort } from './tcpPort.mjs'
+import { tcpPort } from './tcpPort.mts'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createRelayServer } from './server.mjs'
+import { createRelayServer } from './server.mts'
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'neko-ext-'))
 const dataFile = path.join(root, 'tasks.json')

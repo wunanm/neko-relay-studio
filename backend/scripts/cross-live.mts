@@ -1,18 +1,18 @@
-import type { Invocation, Ledger, BrowserCase } from './verification-evidence.mjs'
-import { evidence as readEvidence } from './verification-evidence.mjs'
+import type { Invocation, Ledger, BrowserCase } from './verification-evidence.mts'
+import { evidence as readEvidence } from './verification-evidence.mts'
 // Explicit live integration test. Only the disposable project receives a merge.
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { bailianResources } from '../src/orchestration/ledger.mjs'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { bailianResources } from '../src/orchestration/ledger.mts'
 import { readFile, writeFile, mkdtemp, realpath, readdir } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { verificationBrowser } from './verification-browser.mjs'
+import { verificationBrowser } from './verification-browser.mts'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
 if (process.argv[2] !== '--live') throw Error('Explicit --live required')
 
-import { scan } from './cross-scan.mjs'
-import { projects, requirement } from './cross-projects.mjs'
+import { scan } from './cross-scan.mts'
+import { projects, requirement } from './cross-projects.mts'
 import assert from 'node:assert/strict'
 import { cp, lstat } from 'node:fs/promises'
 const name = process.argv[3]

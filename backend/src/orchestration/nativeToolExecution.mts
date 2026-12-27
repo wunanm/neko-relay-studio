@@ -24,17 +24,17 @@ type ToolExecution = {
   pytest?: () => unknown
   operations?: { from: string; to?: string; kind: string }[]
 }
-import { required } from '../required.mjs'
-import { errorInfo } from '../errorInfo.mjs'
+import { required } from '../required.mts'
+import { errorInfo } from '../errorInfo.mts'
 import path from 'node:path'
 import { readFile, writeFile, mkdir, unlink, copyFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { scanManifest, sha256 } from './workspace/manifest.mjs'
-import { exclusion, checkName } from './workspace/policy.mjs'
-import { buildModules } from './moduleBuild.mjs'
-import { fishTools, integer, kind, requireValid } from './drivers/bailian/tools.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { scanManifest, sha256 } from './workspace/manifest.mts'
+import { exclusion, checkName } from './workspace/policy.mts'
+import { buildModules } from './moduleBuild.mts'
+import { fishTools, integer, kind, requireValid } from './drivers/bailian/tools.mts'
 export async function executeNativeTool(
   name: string,
   a: ToolArguments,

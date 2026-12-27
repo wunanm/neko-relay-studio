@@ -1,6 +1,6 @@
 import type { JobRecord, SqlStore } from '../contracts.mjs'
-import { catSeat } from './drivers/antigravity/models.mjs'
-import { committedMicros } from './settlement.mjs'
+import { catSeat } from './drivers/antigravity/models.mts'
+import { committedMicros } from './settlement.mts'
 
 export function installBudgets(db: SqlStore) {
   db.exec(

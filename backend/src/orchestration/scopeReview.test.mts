@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile, rename, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 for (const decision of ['accept', 'discard', 'return', 'risk'])
   test(`scope / ${decision} on an immutable checkpoint, original tests and manual approval`, async (t) => {

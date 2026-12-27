@@ -1,5 +1,5 @@
 // Dedicated, disposable child for the writeback crash matrix.
-import { createOrchestrationApi } from './api.mjs'
+import { createOrchestrationApi } from './api.mts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'

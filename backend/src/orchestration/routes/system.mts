@@ -1,6 +1,6 @@
-import { catSeat } from '../drivers/antigravity/models.mjs'
-import { fail, text } from '../taskDefinition.mjs'
-import { transition } from '../workflow.mjs'
+import { catSeat } from '../drivers/antigravity/models.mts'
+import { fail, text } from '../taskDefinition.mts'
+import { transition } from '../workflow.mts'
 
 export function systemRoutes(
   services: import('./services.mjs').RouteServices,

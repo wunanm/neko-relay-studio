@@ -22,10 +22,10 @@ macOS 构建在签名前复制 Electron 及 Chromium 许可文件至 `Contents/R
 
 ```sh
 # Linux
-node desktop/scripts/platform-matrix.mjs --artifact "$artifact" --config "$trustedConfig" --executable /opt/neko-relay-studio/neko
+node desktop/scripts/platform-matrix.mts --artifact "$artifact" --config "$trustedConfig" --executable /opt/neko-relay-studio/neko
 
 # macOS
-node desktop/scripts/platform-matrix.mjs --artifact "$artifact" --config "$trustedConfig" --executable "/Applications/Neko Relay Studio.app/Contents/MacOS/Electron"
+node desktop/scripts/platform-matrix.mts --artifact "$artifact" --config "$trustedConfig" --executable "/Applications/Neko Relay Studio.app/Contents/MacOS/Electron"
 ```
 
 4. 检查报告的 `package.installedFiles` 和 `package.runtimeSha256`。仅验证安装文件时无需提交测试日志，报告的整体验收状态会显示 `incomplete`。如需生成完整矩阵报告，再传入本次完整的 `--core`、`--desktop` 两份 TAP 日志。
@@ -39,5 +39,5 @@ node desktop/scripts/platform-matrix.mjs --artifact "$artifact" --config "$trust
 - 本轮在 Windows 上用临时文件夹模拟四种 Unix 平台布局，覆盖签名、版本、篡改、软链接或目录联接、未知文件保护、退役归档、缓存和数据库切换顺序。未在 macOS 或 Linux 上实际制作、安装或回退 DMG／deb，也未进行公证验证。
 
 ```sh
-node --test desktop/scripts/installer-cleanup.test.mjs desktop/scripts/platform-matrix.test.mjs desktop/scripts/maintenance.test.mjs desktop/scripts/portable-runtime.test.mjs
+node --test desktop/scripts/installer-cleanup.test.mts desktop/scripts/platform-matrix.test.mts desktop/scripts/maintenance.test.mts desktop/scripts/portable-runtime.test.mts
 ```

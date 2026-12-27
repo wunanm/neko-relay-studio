@@ -1,11 +1,11 @@
-import { unpackTask } from '../../backend/src/orchestration/taskStorage.mjs'
+import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
 // Post-run audit. Read only public counters and non-secret process evidence.
 // Never launch a member, edit a project file, or infer a bill from an estimate.
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 const root = path.resolve(process.argv[2])
 assert.equal(path.dirname(root), verificationRoot)
 const single = /^flight-[\w-]+$/.test(path.basename(root))

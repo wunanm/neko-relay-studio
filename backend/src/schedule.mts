@@ -1,8 +1,8 @@
-import { agents, nekoQuota } from './agents.mjs'
-import { billing } from './billing.mjs'
-import { accountQuota, remainingPercent } from './limits.mjs'
-import { collectHistory, difficultyOf } from './performance.mjs'
-import { httpError } from './store.mjs'
+import { agents, nekoQuota } from './agents.mts'
+import { billing } from './billing.mts'
+import { accountQuota, remainingPercent } from './limits.mts'
+import { collectHistory, difficultyOf } from './performance.mts'
+import { httpError } from './store.mts'
 
 export function assign(
   {
@@ -22,7 +22,7 @@ export function assign(
     money?: { coupons?: number | null; error?: string }
     installed: { dsh?: boolean; neko?: boolean; codex?: boolean }
   },
-  tasks: import('./performance.mjs').HistoryTask[] = []
+  tasks: import('./performance.mts').HistoryTask[] = []
 ) {
   if (
     !Array.isArray(pool) ||

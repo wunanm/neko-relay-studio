@@ -1,8 +1,8 @@
-import type { Seat, Member } from './verification-evidence.mjs'
-import { evidence as readEvidence } from './verification-evidence.mjs'
+import type { Seat, Member } from './verification-evidence.mts'
+import { evidence as readEvidence } from './verification-evidence.mts'
 // Only synthetic source and a public design question leave this isolated session.
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { bailianResources } from '../src/orchestration/ledger.mjs'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { bailianResources } from '../src/orchestration/ledger.mts'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'

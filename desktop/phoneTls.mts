@@ -33,8 +33,8 @@ export async function phoneTls(ip: string, ca?: { key: string; cert: string }) {
 import { unlink } from 'node:fs/promises'
 import { isIPv4 } from 'node:net'
 import path from 'node:path'
-import { trustedPhones } from '../backend/src/orchestration/trustedPhones.mjs'
-import { exists, readJson, writeJson } from './profileStore.mjs'
+import { trustedPhones } from '../backend/src/orchestration/trustedPhones.mts'
+import { exists, readJson, writeJson } from './profileStore.mts'
 
 async function makeRoot() {
   const pair = await makeKeys()
@@ -55,7 +55,7 @@ async function makeRoot() {
   return { key: pair.privateKey, cert: forge.pki.certificateToPem(cert) }
 }
 
-import type { Vault } from './memberCenter.mjs'
+import type { Vault } from './memberCenter.mts'
 export function phoneOptions(
   profile: string,
   encryption: Vault,

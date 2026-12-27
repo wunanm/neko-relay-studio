@@ -1,20 +1,20 @@
 import type { Services } from './services.mjs'
-import { required } from '../../required.mjs'
+import { required } from '../../required.mts'
 import type { StepSpec, JobState, JobRecord } from '../../contracts.mjs'
 import type { SqlStore } from '../../contracts.mjs'
-import { pendingGitMerges } from '../merge.mjs'
-import { mergeCandidateTrees } from '../workspace/gitMerge.mjs'
-import { runAcceptance } from '../projectAdapters.mjs'
-import { visualNode, prepareComparison } from '../visualComparison.mjs'
-import { planDigest, isPlanning } from '../planner.mjs'
-import { assignedTo } from '../scheduler.mjs'
-import { readyNodes } from '../graph.mjs'
-import { checkBaseline } from '../project.mjs'
-import { repair, testOwners } from '../repair.mjs'
+import { pendingGitMerges } from '../merge.mts'
+import { mergeCandidateTrees } from '../workspace/gitMerge.mts'
+import { runAcceptance } from '../projectAdapters.mts'
+import { visualNode, prepareComparison } from '../visualComparison.mts'
+import { planDigest, isPlanning } from '../planner.mts'
+import { assignedTo } from '../scheduler.mts'
+import { readyNodes } from '../graph.mts'
+import { checkBaseline } from '../project.mts'
+import { repair, testOwners } from '../repair.mts'
 import { randomUUID } from 'node:crypto'
-import { verifyDelivery } from '../verification.mjs'
-import { transition } from '../workflow.mjs'
-import { documentContext, reviewTargets } from './review.mjs'
+import { verifyDelivery } from '../verification.mts'
+import { transition } from '../workflow.mts'
+import { documentContext, reviewTargets } from './review.mts'
 
 export function createVerificationFlow({
   hash,
@@ -33,6 +33,7 @@ export function createVerificationFlow({
   pythonWheels,
   saveImages,
   read,
+  readMembers = read,
   prepareSeats,
   participants,
   wave,
@@ -56,6 +57,7 @@ export function createVerificationFlow({
   | 'pythonWheels'
   | 'saveImages'
   | 'read'
+  | 'readMembers'
   | 'prepareSeats'
   | 'participants'
   | 'wave'
@@ -112,7 +114,7 @@ export function createVerificationFlow({
     state: JobState,
     workspacePath: string,
     checked: boolean,
-    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
+    firstPlan?: import('../desktopLaunch.mts').FirstPlan
   ) {
     let checkedRevision: string | undefined
     async function finishPlanning() {
@@ -127,7 +129,7 @@ export function createVerificationFlow({
     async function refreshEnvironment() {
       const probe = environment(workspacePath, state.project, state.planning?.native, controller.signal)
       projectRuns.add(probe)
-      let report: Awaited<ReturnType<typeof import('../environment.mjs').checkEnvironment>>
+      let report: Awaited<ReturnType<typeof import('../environment.mts').checkEnvironment>>
       try {
         report = await probe
       } finally {
@@ -257,7 +259,7 @@ export function createVerificationFlow({
         .map((n: StepSpec) => assignedTo(state, n) ?? state.selection.candidates?.[0])
       if (visualNode(state)) ids.push(required(state.testResult?.visual, 'visual').agentId)
       else ids.push(...Object.values(state.standby ?? {}).flat())
-      const selectedTask = read(id)
+      const selectedTask = readMembers(id)
       if (selectedTask.channelSeats) await prepareSeats?.(selectedTask.channelSeats)
       const pool = await Promise.all(
         participants(selectedTask)

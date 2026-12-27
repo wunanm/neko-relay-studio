@@ -1,14 +1,14 @@
-import { required } from '../required.mjs'
-import { tcpPort } from '../tcpPort.mjs'
+import { required } from '../required.mts'
+import { tcpPort } from '../tcpPort.mts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
-import { createRelayServer } from '../server.mjs'
-import { tasks, waitFor } from './fixture.mjs'
-import { inspectPackage } from '../ecosystem.mjs'
+import { createRelayServer } from '../server.mts'
+import { tasks, waitFor } from './fixture.mts'
+import { inspectPackage } from '../ecosystem.mts'
 
 const publisher = generateKeyPairSync('ed25519')
 function pack(version: string, pair = publisher) {

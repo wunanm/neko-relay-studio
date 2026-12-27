@@ -1,6 +1,6 @@
 // Test-only loopback link. Disconnect only the three observer pages, never the
 // model providers, scheduler, approval client or the independent control pages.
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 import { createServer, request } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'

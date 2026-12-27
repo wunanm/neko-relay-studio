@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -8,9 +8,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
-import { createApiStore } from './apiStore.mjs'
-import { createOrchestrationApi } from './api.mjs'
-import { historyPage, installTerminalJournal } from './terminalJournal.mjs'
+import { createApiStore } from './apiStore.mts'
+import { createOrchestrationApi } from './api.mts'
+import { historyPage, installTerminalJournal } from './terminalJournal.mts'
 
 const call = {
   id: 'invocation-1',
@@ -114,7 +114,7 @@ test('terminal journal / hard kill before a task snapshot preserves all publishe
     })
   )
   db.close()
-  const module = pathToFileURL(path.join(import.meta.dirname, 'apiStore.mjs')).href
+  const module = pathToFileURL(path.join(import.meta.dirname, 'apiStore.mts')).href
   const code = `import {createApiStore} from ${JSON.stringify(module)};
     const store=createApiStore(${JSON.stringify(file)});await store.open();
     const call=${JSON.stringify(call)},make=${make.toString()};

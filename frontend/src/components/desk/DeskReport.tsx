@@ -1,12 +1,12 @@
+import { lazy, Suspense } from 'react'
+import { core, nameOf, reasons } from '../../services/core'
+import { EngineeringReport } from '../EngineeringReport'
+import { EnvironmentPanel } from '../EnvironmentPanel'
 import { MergePanel } from '../MergePanel'
 import { TaskSection } from '../TaskSections'
-import { EnvironmentPanel } from '../EnvironmentPanel'
-import { EngineeringReport } from '../EngineeringReport'
-import { lazy, Suspense } from 'react'
-import { core, reasons, nameOf } from '../../services/core'
-
-import type { DeskModel } from './useDesk'
 import { TestCases } from './Evidence'
+import type { DeskModel } from './useDesk'
+
 const BrowserEvidence = lazy(() => import('../BrowserEvidence'))
 export function DeskReport({ model }: { model: DeskModel }) {
   const {
@@ -125,6 +125,13 @@ export function DeskReport({ model }: { model: DeskModel }) {
       />
     )
   }
+  function writebackMessage() {
+    if (project?.writebackSource) return '已按确认的合并版本写入。下方验收结果只适用于原候选。'
+    if (model.writeback.view?.review) return '外部修改已合并。请核对最终差异后手动写入。'
+    if (conflict) return '写入已暂停。下方的验收结果只适用于原候选。'
+    if (status === 'completed') return '已按通过验收的版本写入项目。'
+    return automation?.autoDeliver ? '验收通过后自动写入计划内文件。' : '验收通过后由你确认写入。'
+  }
   const renderAcceptanceSettings = () => {
     if (!state || !project || !automation) return null
     return (
@@ -139,15 +146,7 @@ export function DeskReport({ model }: { model: DeskModel }) {
         {status === 'awaiting_approval' && (
           <p>仅对可信项目开启。确认后会在本机运行测试与候选代码，并把失败摘要发给修复成员。</p>
         )}
-        <p>
-          {conflict
-            ? '写入已暂停。下方的验收结果只适用于原候选。'
-            : status === 'completed'
-              ? '已按通过验收的版本写入项目。'
-              : automation.autoDeliver
-                ? '验收通过后自动写入计划内文件。'
-                : '验收通过后由你确认写入。'}
-        </p>
+        <p>{writebackMessage()}</p>
         {!state.revisionHistory?.length &&
           repairs
             .filter((r) => r.reason !== 'build')

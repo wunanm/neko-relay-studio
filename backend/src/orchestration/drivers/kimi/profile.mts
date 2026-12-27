@@ -1,8 +1,8 @@
 import { lstatSync } from 'node:fs'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { Program } from '../shared/acpTransport.mjs'
-import { hash } from '../shared/cliResult.mjs'
+import type { Program } from '../shared/acpTransport.mts'
+import { hash } from '../shared/cliResult.mts'
 
 export type Installation = { file: string; model: string; profile: string }
 

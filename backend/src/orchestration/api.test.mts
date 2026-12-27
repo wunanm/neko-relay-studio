@@ -1,11 +1,11 @@
 import type { AgentRun } from '../contracts.mjs'
 import type { SqlStore } from '../contracts.mjs'
-import { tcpPort } from '../tcpPort.mjs'
+import { tcpPort } from '../tcpPort.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { createCatTeam } from './catAgents.mjs'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { createCatTeam } from './catAgents.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 test('创建、暂停、重启、回放、恢复、取消，旧接口不能修改', async (t) => {
   const { input, request, restart } = await fixture(t)

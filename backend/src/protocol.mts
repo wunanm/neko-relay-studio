@@ -1,8 +1,8 @@
 import { statSync } from 'node:fs'
 import path from 'node:path'
-import { acpConnection } from './acpSession.mjs'
-import { runtimePaths } from './localPaths.mjs'
-import { httpError } from './store.mjs'
+import { acpConnection } from './acpSession.mts'
+import { runtimePaths } from './localPaths.mts'
+import { httpError } from './store.mts'
 
 export const nekoAcpReady = () => !!runtimePaths.agy
 function configuration() {

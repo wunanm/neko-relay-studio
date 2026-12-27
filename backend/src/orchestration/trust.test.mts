@@ -1,14 +1,15 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { writeFile, readFile } from 'node:fs/promises'
-import { archiveFixture } from '../archiveFixture.mjs'
+import { archiveFixture } from '../archiveFixture.mts'
 import { DatabaseSync } from 'node:sqlite'
+import { unpackTask, packTask } from './taskStorage.mts'
 import path from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { singlePlan } from './engine.mjs'
-import { checkAcceptance } from './acceptance.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { singlePlan } from './engine.mts'
+import { checkAcceptance } from './acceptance.mts'
 
 const agent = {
   agentId: 'demo',
@@ -191,12 +192,14 @@ test('查看超期账本及重启不会改写任务或结算记录', async (t) =
   const db = new DatabaseSync(path.join(task.workspacePath, 'orchestration.sqlite'))
   try {
     const read = () => required(db.prepare('SELECT body FROM core_tasks WHERE id=?').get(task.id), 'get').body
-    const raw = JSON.parse(String(read())),
+    const raw = unpackTask(db, String(read())),
       state = raw.orchestration
     const invocationId = state.invocations[0].id,
       resolveBy = '2000-01-01T00:00:00.000Z'
     state.reservations = [{ invocationId, status: 'pending_settlement', resolveBy }]
-    db.prepare('UPDATE core_tasks SET body=? WHERE id=?').run(JSON.stringify(raw), task.id)
+    db.exec('BEGIN IMMEDIATE')
+    db.prepare('UPDATE core_tasks SET body=? WHERE id=?').run(packTask(db, raw), task.id)
+    db.exec('COMMIT')
     db.prepare(
       "UPDATE core_ledger SET phase='pending_bill',snapshot=json_set(snapshot,'$.resolveBy',?) WHERE invocation_id=?"
     ).run(resolveBy, invocationId)

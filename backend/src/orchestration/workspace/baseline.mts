@@ -1,9 +1,10 @@
-import { errorInfo } from '../../errorInfo.mjs'
+import { errorInfo } from '../../errorInfo.mts'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { contains, fail, localDirectory } from './policy.mjs'
-import { changed, contentHash, scanManifest, sha256 } from './manifest.mjs'
+import { blobId, captureGitPool, type GitPool } from './gitPool.mts'
+import { contains, fail, localDirectory } from './policy.mts'
+import { changed, contentHash, scanManifest, sha256 } from './manifest.mts'
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 function corrupt(): never {
@@ -21,7 +22,7 @@ export async function captureBaseline(
     includeOutputs,
     signal,
     onProgress,
-  }: Pick<import('./manifest.mjs').ScanOptions, 'protectedPaths' | 'includeOutputs' | 'signal'> & {
+  }: Pick<import('./manifest.mts').ScanOptions, 'protectedPaths' | 'includeOutputs' | 'signal'> & {
     parentId?: string | null
     onProgress?: (event: { attempt: number; file: string }) => unknown
   } = {}
@@ -31,6 +32,12 @@ export async function captureBaseline(
   if (contains(root, base) || contains(base, root)) fail('STORE_OVERLAP', '基线存储与项目目录必须互相独立。')
   if (parentId !== null && !uuid.test(parentId)) fail('INVALID_PARENT', '父基线 ID 无效。')
   const options = { protectedPaths, includeOutputs, signal }
+  // A .git file may identify a linked checkout. Never follow or parse it.
+  const metadata =
+    parentId === null &&
+    (await lstat(path.join(root, '.git')).catch((error) => {
+      if (error.code !== 'ENOENT') throw error
+    }))
   for (let attempt = 1; attempt <= 2; attempt++) {
     signal?.throwIfAborted()
     const stage = await mkdtemp(path.join(base, '.capture-'))
@@ -38,25 +45,30 @@ export async function captureBaseline(
     try {
       const objects = path.join(stage, 'objects')
       await mkdir(objects)
-      const written = new Set()
+      const written = new Set<string>()
+      const blobs =
+        metadata && (metadata.isFile() || metadata.isDirectory()) ? new Map<string, string>() : null
       const first = await scanManifest(root, {
         ...options,
         onFile: async (file, data, hash) => {
           if (!written.has(hash)) {
             await writeFile(path.join(objects, hash), data, { flag: 'wx', mode: 0o600, signal })
             written.add(hash)
+            blobs?.set(hash, blobId(data))
           }
           await onProgress?.({ attempt, file })
         },
       })
-      const second = await scanManifest(root, options)
+      const { second, gitPool } = blobs
+        ? await captureGitPool(root, stage, first.files, blobs, options)
+        : { second: await scanManifest(root, options), gitPool: undefined }
       if (
         first.baselineHash !== second.baselineHash ||
         JSON.stringify(first.excluded) !== JSON.stringify(second.excluded)
       )
         changed()
       const id = randomUUID()
-      const raw = JSON.stringify({ id, parentId, createdAt: new Date().toISOString(), ...first })
+      const raw = JSON.stringify({ id, parentId, createdAt: new Date().toISOString(), ...first, gitPool })
       await writeFile(path.join(stage, 'manifest.json'), raw, { flag: 'wx', mode: 0o600, signal })
       signal?.throwIfAborted()
       await rename(stage, path.join(base, id))
@@ -80,7 +92,7 @@ async function regularBytes(file: string) {
 // the point of use, including the single-link invariant for private files.
 export async function baselineBytes(
   store: string,
-  base: { files: Record<string, import('./manifest.mjs').TreeFile>; id: string },
+  base: { files: Record<string, import('./manifest.mts').TreeFile>; id: string },
   file: string,
   signal?: AbortSignal
 ) {
@@ -103,8 +115,11 @@ export async function baselineManifest(
   const dir = await localDirectory(path.join(await localDirectory(store), id))
   const raw = await regularBytes(path.join(dir, 'manifest.json'))
   if (sha256(raw) !== manifestHash) corrupt()
-  const result: Awaited<ReturnType<typeof scanManifest>> & { id: string; parentId?: string | null } =
-    JSON.parse(raw.toString('utf8'))
+  const result: Awaited<ReturnType<typeof scanManifest>> & {
+    id: string
+    parentId?: string | null
+    gitPool?: GitPool
+  } = JSON.parse(raw.toString('utf8'))
   if (result.id !== id || result.baselineHash !== baselineHash || contentHash(result) !== baselineHash)
     corrupt()
   await localDirectory(path.join(dir, 'objects'))

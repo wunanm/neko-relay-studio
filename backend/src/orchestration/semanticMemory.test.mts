@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks } from './fixture.mjs'
+import { fixture, tasks } from './fixture.mts'
 
 test('离线 BGE 跨措辞检索、持久化、隔离、更新与清除', async (t) => {
   const { request, input, restart } = await fixture(t, null)

@@ -1,11 +1,11 @@
-import { required } from './required.mjs'
+import { required } from './required.mts'
 import { randomUUID } from 'node:crypto'
-import { tcpPort } from './tcpPort.mjs'
+import { tcpPort } from './tcpPort.mts'
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { rankSources } from './rankSources.mjs'
+import { rankSources } from './rankSources.mts'
 const paths = Object.freeze(['a.ts', 'README.md', '项目/订单.ts', 'a.ts', 'main.js', 'package.json', 'b.ts'])
 assert.deepEqual(rankSources(paths, ''), [
   'README.md',
@@ -28,7 +28,7 @@ assert.equal(
 )
 const workspace = await mkdtemp(path.join(os.tmpdir(), 'neko-lib-'))
 process.env.NEKO_LIBRARY = path.join(workspace, 'lib')
-const { createRelayServer } = await import('./server.mjs')
+const { createRelayServer } = await import('./server.mts')
 const dataFile = path.join(workspace, 'tasks.json')
 const task = {
   id: 't1',

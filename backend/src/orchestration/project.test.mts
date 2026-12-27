@@ -1,9 +1,9 @@
-import type { JobRecord } from '../contracts.mjs'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFile, readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { test } from 'node:test'
+import type { JobRecord } from '../contracts.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const file = (name: string, content: string) => `<<<FILE: ${name}>>>\n${content}\n<<<END_FILE>>>`
 const reply = (summary: string) => ({ status: 'succeeded', summary, usage: { input: 10, output: 5 } })
@@ -429,8 +429,8 @@ test('自动交付也要核对基线，不覆盖用户修改', async (t) => {
       await setupTest(disk)
     }
   )
-  const { orchestration: state } = await wait('blocked')
-  assert.equal(state.blockedReason, 'WORKSPACE_CHANGED')
+  const { orchestration: state } = await wait('awaiting_merge_approval')
+  assert.equal(state.blockedReason, undefined)
   assert.equal(state.approvals.length, 1)
   assert.equal(await readFile(disk('main.mjs'), 'utf8'), '// edited during task')
 })

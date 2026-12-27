@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { httpError } from './store.mjs'
+import { httpError } from './store.mts'
 
 const locks = new Map()
 function check(ok: boolean, msg: string) {

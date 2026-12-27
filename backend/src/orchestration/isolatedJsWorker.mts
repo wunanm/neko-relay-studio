@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 // The host sends only compiled source, export names and JSON arguments.
 // Expected values never enter the guest. No host APIs or module loader are exposed.
 import { parentPort, workerData } from 'node:worker_threads'

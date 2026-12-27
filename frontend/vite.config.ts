@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { phoneAssets } from './scripts/phoneAssets.mjs'
+import { phoneAssets } from './scripts/phoneAssets.mts'
 
 export default defineConfig({
   // Use one drive for the HTML entry and Rollup output even through a Windows junction.

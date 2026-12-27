@@ -1,11 +1,11 @@
-import { stepFixture, taskFixture, stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stepFixture, taskFixture, stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { markupPacket, assemblyContext, resumeAssembly } from './staticContext.mjs'
-import { assemblyPrompt, patchScript } from './integration.mjs'
-import { sha256 } from './workspace/manifest.mjs'
-import { prepareComparison, finishComparison, comparisonSchema } from './visualComparison.mjs'
+import { markupPacket, assemblyContext, resumeAssembly } from './staticContext.mts'
+import { assemblyPrompt, patchScript } from './integration.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { prepareComparison, finishComparison, comparisonSchema } from './visualComparison.mts'
 
 function example() {
   const initialProject = {
@@ -175,7 +175,7 @@ test('visual / enforce one named response per title in the model schema and pres
   assert.equal(required(v.visual, 'v.visual').status, 'passed')
 })
 test('visual / only isolated stylesheet changes may reuse the prior script', async () => {
-  const { styleEdit } = await import('./staticWeb.mjs')
+  const { styleEdit } = await import('./staticWeb.mts')
   const a = '<head><style>#a{height:23px}</style></head><main>Example</main>'
   const b = a.replace('23px', '42px')
   assert.ok(styleEdit(a, b))
@@ -294,7 +294,7 @@ test('responsive declarations stay in context during markup repair', () => {
 })
 
 test('small JS leaf requires a new tested file, bounded inputs and no upstream dependencies', async () => {
-  const { leafModulePrompt } = await import('./staticContext.mjs')
+  const { leafModulePrompt } = await import('./staticContext.mts')
   const task = example(),
     s = task.orchestration
   const node = stepFixture({ id: 'unit', goal: 'format', writeScope: ['format.mjs'], dependsOn: [] })

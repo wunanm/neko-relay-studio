@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { spawn, execFile } from 'node:child_process'
 import { createReadStream } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -6,7 +6,7 @@ import { lstat, mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir, homedir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { contains, localDirectory } from './workspace/policy.mjs'
+import { contains, localDirectory } from './workspace/policy.mts'
 
 const windows = process.platform === 'win32'
 const requireBackend = createRequire(import.meta.url)
@@ -15,7 +15,7 @@ export const problem = (code: string) => Object.assign(Error(code), { code })
 
 // Trusted host configuration only. Never run a rustup proxy in a project:
 // the checkout may supply rust-toolchain.toml or trigger an installation.
-type Tools = Pick<ReturnType<typeof import('./hostTools.mjs').hostTools>, 'regular' | 'find'>
+type Tools = Pick<ReturnType<typeof import('./hostTools.mts').hostTools>, 'regular' | 'find'>
 export function locateTool(tools: Tools, name: string) {
   const configured = process.env[`NEKO_${name.toUpperCase()}_EXECUTABLE`]
   return configured ? tools.regular(configured) : tools.find(name)

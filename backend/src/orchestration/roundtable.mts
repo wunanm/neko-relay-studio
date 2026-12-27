@@ -1,7 +1,7 @@
 import type { JobRecord } from '../contracts.mjs'
-import { required } from '../required.mjs'
-import type { Channel, PreparedMessage } from './channels.mjs'
-import type { ChannelDirectory } from './drivers/channelMembers.mjs'
+import { required } from '../required.mts'
+import type { Channel, PreparedMessage } from './channels.mts'
+import type { ChannelDirectory } from './drivers/channelMembers.mts'
 import type { Body, Result, Room, Roster } from './roomTypes.mjs'
 
 type Point = { stage: string; name: string; id: string; text: string }
@@ -9,10 +9,10 @@ type Stage = keyof typeof stages
 
 import { randomUUID } from 'node:crypto'
 import type { SqlStore, TokenCount } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { prepareMessage } from './channels.mjs'
-import { consultationPlanIssue } from './dailyBudget.mjs'
-import { readDecision, scanObject } from './drivers/relayTool.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { prepareMessage } from './channels.mts'
+import { consultationPlanIssue } from './dailyBudget.mts'
+import { readDecision, scanObject } from './drivers/relayTool.mts'
 
 const stages = {
   blind: '独立观点',

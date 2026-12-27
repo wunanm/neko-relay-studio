@@ -1,11 +1,11 @@
 import { constants } from 'node:fs'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { errorInfo } from '../errorInfo.mjs'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { channelFileAllowed } from './channelFiles.mjs'
-import { readSource } from './projectContext.mjs'
-import { contains, localDirectory } from './workspace/policy.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { channelFileAllowed } from './channelFiles.mts'
+import { readSource } from './projectContext.mts'
+import { contains, localDirectory } from './workspace/policy.mts'
 
 const credential =
   /\b(?:gh[pousr]_|github_pat_|sk-|AKIA)[\w-]{12,}|\bBearer\s+\S+|(?:token|secret|credential|authorization)["']?\s*[:=]\s*["']?[^\s"'&,;]+/i

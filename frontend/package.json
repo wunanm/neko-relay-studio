@@ -6,16 +6,15 @@
   "scripts": {
     "dev": "vite --port 5173",
     "build": "tsc -b && vite build",
-    "postbuild": "node ../scripts/check-budgets.mjs",
+    "postbuild": "node ../scripts/check-budgets.mts",
     "preview": "vite preview --port 5173",
     "format:channels": "node ../scripts/biome-repo.mts --channels --write",
-    "verify": "npm run lint:repo && npm run check:ts && npm run build && node ../scripts/build-node.mts --check && node ../packages/protocol/build.mjs --check",
-    "lint:repo": "node ../scripts/build-node.mts && node ../scripts/biome-repo.mjs",
-    "lint:strict": "node ../scripts/build-node.mts && node ../scripts/biome-repo.mjs --strict",
+    "verify": "npm run lint:repo && npm run check:ts && npm run build && node ../scripts/build-node.mts --check && node ../packages/protocol/build.mts --check",
+    "lint:repo": "node ../scripts/build-node.mts && node ../scripts/biome-repo.mts",
+    "lint:strict": "node ../scripts/build-node.mts && node ../scripts/biome-repo.mts --strict",
     "lint:channels": "node ../scripts/biome-repo.mts --channels",
     "build:node": "node ../scripts/build-node.mts",
     "check:ts": "tsc -p ../tsconfig.node.json && tsc --noEmit",
-    "predev": "node ../scripts/build-node.mts",
     "prebuild": "node ../scripts/build-node.mts"
   },
   "dependencies": {

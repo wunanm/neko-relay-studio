@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { localPaths } from './localPaths.mjs'
+import { localPaths } from './localPaths.mts'
 
 const ext = process.platform === 'win32' ? '.exe' : ''
 

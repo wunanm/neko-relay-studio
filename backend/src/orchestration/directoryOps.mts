@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { lstat, readdir, mkdir, rmdir } from 'node:fs/promises'
-import { normalizeRelativePath, validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { reservedFile } from './projectScripts.mjs'
-import { exclusion } from './workspace/policy.mjs'
+import { normalizeRelativePath, validateWorkspaceFile } from '../handoffBuilder.mts'
+import { reservedFile } from './projectScripts.mts'
+import { exclusion } from './workspace/policy.mts'
 
 function invalid(detail: string) {
   throw Object.assign(Error(detail), { code: 'INVALID_DIRECTORY_OPERATION', status: 400 })

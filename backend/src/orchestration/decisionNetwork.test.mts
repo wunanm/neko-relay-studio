@@ -1,13 +1,13 @@
-import { taskFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { taskFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import type { StepSpec } from '../contracts.mjs'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { installExperience } from './experience.mjs'
-import { assignFixture as assignPlan } from './assignmentFixture.mjs'
-import { installDecisionNetwork, trainDecision } from './decisionNetwork.mjs'
+import { installExperience } from './experience.mts'
+import { assignFixture as assignPlan } from './assignmentFixture.mts'
+import { installDecisionNetwork, trainDecision } from '../../scripts/experiments/decisionNetwork.mts'
 
 test('历史任务转为本机样本只失效关联成员的缓存', (t) => {
   const db = new DatabaseSync(':memory:')
@@ -43,7 +43,7 @@ test('同分成员根据本机训练的网络选择不同文件类型，实测�
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec('CREATE TABLE core_tasks(id TEXT PRIMARY KEY,body TEXT NOT NULL)')
-  let learning = installExperience(db, false, { strategy: 'offline' })
+  let learning = installExperience(db, false, { strategy: 'offline', install: installDecisionNetwork })
   const settings = (action: string) =>
     learning.change({ action, confirmed: true, expectedRevision: learning.report().revision })
   const agent = (agentId: string, origin = 'simulation', configVersion = 1) => ({
@@ -139,7 +139,7 @@ test('同分成员根据本机训练的网络选择不同文件类型，实测�
   const weights = db.prepare('SELECT model FROM core_networks ORDER BY owner').all()
   assert.doesNotMatch(JSON.stringify(weights), /private-/)
   assert.ok(JSON.parse(String(weights[0].model)).payload.net.weights.length > 1)
-  learning = installExperience(db, false, { strategy: 'offline' })
+  learning = installExperience(db, false, { strategy: 'offline', install: installDecisionNetwork })
   const html = choose('unseen.html')
   assert.equal(html.agentId, 'b')
   assert.ok(required(html.candidates[0].network?.probability, 'network probability') > 0.75)

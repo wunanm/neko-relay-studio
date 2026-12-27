@@ -1,15 +1,15 @@
 import type { JobState } from '../contracts.mjs'
-import { acceptanceView } from './reviewedChanges.mjs'
-import { createPytestSession } from './pytest.mjs'
-import { createProjectSession } from './projectTests.mjs'
-import { projectAdapter } from './adapterCatalog.mjs'
-import { required } from '../required.mjs'
-import { runSession } from './adapterLifecycle.mjs'
-import { discoveryAccess } from './exploration.mjs'
-import { buildModules, integrationBuild } from './moduleBuild.mjs'
-import { testCandidate } from './project.mjs'
-import { createLiveSession, type LiveBrowser } from './runProject.mjs'
-import { createPythonSession } from './pythonCheck.mjs'
+import { acceptanceView } from './reviewedChanges.mts'
+import { createPytestSession } from './pytest.mts'
+import { createProjectSession } from './projectTests.mts'
+import { projectAdapter } from './adapterCatalog.mts'
+import { required } from '../required.mts'
+import { runSession } from './adapterLifecycle.mts'
+import { discoveryAccess } from './exploration.mts'
+import { buildModules, integrationBuild } from './moduleBuild.mts'
+import { testCandidate } from './project.mts'
+import { createLiveSession, type LiveBrowser } from './runProject.mts'
+import { createPythonSession } from './pythonCheck.mts'
 
 function snapshot({
   state,
@@ -30,7 +30,7 @@ function snapshot({
       build: () => buildModules(files, state.project.files, signal, { access }),
       ...(state.project.suite && {
         test: async () => ({
-          result: await (await import('./isolatedJs.mjs')).isolatedTests(
+          result: await (await import('./isolatedJs.mts')).isolatedTests(
             files,
             state.project.suite,
             signal,
@@ -69,7 +69,7 @@ interface AcceptanceContext {
   signal: AbortSignal
   root?: string
   nativeHome?: string
-  browser?: LiveBrowser & import('./browserCases.mjs').BrowserRunner
+  browser?: LiveBrowser & import('./browserCases.mts').BrowserRunner
   options?: { protectedPaths?: string[] }
   pythonExecutable?: string
   pythonWheels?: string
@@ -105,14 +105,14 @@ function sessionFor(context: AcceptanceContext, mode: string) {
       ...context,
       nativeHome,
       root,
-      state: state as import('./pytest.mjs').PytestState,
+      state: state as import('./pytest.mts').PytestState,
     })
   if (state.project.projectTests)
     return createProjectSession({
       ...context,
       root,
       nativeHome,
-      state: state as import('./projectTests.mjs').ProjectTestState,
+      state: state as import('./projectTests.mts').ProjectTestState,
     })
   throw Error('Missing project plan')
 }

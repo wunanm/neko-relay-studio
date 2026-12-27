@@ -1,4 +1,4 @@
-import type { Sample } from './experience.mjs'
+import type { Sample } from './experience.mts'
 import type { StepSpec, JobState, JobRecord } from '../contracts.mjs'
 import type { SqlStore } from '../contracts.mjs'
 import { createHash } from 'node:crypto'

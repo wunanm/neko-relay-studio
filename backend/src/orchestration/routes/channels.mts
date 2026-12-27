@@ -1,5 +1,5 @@
-import { channelRoute } from '../channelRoute.mjs'
-import { fail } from '../taskDefinition.mjs'
+import { channelRoute } from '../channelRoute.mts'
+import { fail } from '../taskDefinition.mts'
 
 export function channelRoutes(
   services: import('./services.mjs').RouteServices,

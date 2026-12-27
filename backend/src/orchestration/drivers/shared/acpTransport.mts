@@ -1,6 +1,6 @@
-import { acpPool } from '../../../acpPool.mjs'
-import { acpFailure } from '../../../acpSession.mjs'
-import { bindAcpModel } from './acpSessionConfig.mjs'
+import { acpPool } from '../../../acpPool.mts'
+import { acpFailure } from '../../../acpSession.mts'
+import { bindAcpModel } from './acpSessionConfig.mts'
 
 export type Transcript = { before: string; prompt: string; after: (text: string) => string }
 export type Consultation = {

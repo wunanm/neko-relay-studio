@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, writeFile, readFile, symlink, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { cleanWorkspace } from './clean-workspace.mjs'
+import { cleanWorkspace } from './clean-workspace.mts'
 
 test('cleanup / keeps budgets, fresh content, unrelated directories, junctions and ticketed stages', async (t) => {
   const base = await mkdtemp(path.join(os.tmpdir(), 'neko-clean-'))

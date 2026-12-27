@@ -1,7 +1,7 @@
-import { taskFixture, callFixture } from '../src/orchestration/sparseFixture.mjs'
+import { taskFixture, callFixture } from '../src/orchestration/sparseFixture.mts'
 // Real wall clock and real localhost HTTP. No credentials or model requests.
-import { tcpPort } from '../src/tcpPort.mjs'
-import { verificationRoot } from './verification-temp.mjs'
+import { tcpPort } from '../src/tcpPort.mts'
+import { verificationRoot } from './verification-temp.mts'
 import { createServer } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { once } from 'node:events'
@@ -9,8 +9,8 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { executeTurn, type TurnRequest } from '../src/orchestration/turnWorker.mjs'
-import { installFlights, binding, digest } from '../src/orchestration/flights.mjs'
+import { executeTurn, type TurnRequest } from '../src/orchestration/turnWorker.mts'
+import { installFlights, binding, digest } from '../src/orchestration/flights.mts'
 const dir = await mkdtemp(path.join(verificationRoot, 'turn-soak-'))
 console.log(dir)
 const file = path.join(dir, 'soak.sqlite')

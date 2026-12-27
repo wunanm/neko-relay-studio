@@ -1,12 +1,12 @@
 import path from 'node:path'
 import type { JobRecord, JobState, SqlStore } from '../../contracts.mjs'
-import { errorInfo } from '../../errorInfo.mjs'
-import { collaborationRecords } from '../consultation.mjs'
-import { changeGrant, fail, hash, publicTask } from '../taskDefinition.mjs'
+import { errorInfo } from '../../errorInfo.mts'
+import { collaborationRecords } from '../consultation.mts'
+import { changeGrant, fail, hash, publicTask } from '../taskDefinition.mts'
 import type { CommandBody, RouteRequest, TransactionEntry } from './services.mjs'
-import { taskActions } from './taskActions.mjs'
-import { taskApproval } from './taskApproval.mjs'
-import { taskCreation } from './taskCreation.mjs'
+import { taskActions } from './taskActions.mts'
+import { taskApproval } from './taskApproval.mts'
+import { taskCreation } from './taskCreation.mts'
 
 export function createTaskCommands(services: import('./services.mjs').RouteServices) {
   const {
@@ -72,6 +72,15 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
       }
     }
     try {
+      // Reject stale commands before hydration or permission-sensitive I/O.
+      // The write transaction still verifies the current task after any awaits.
+      function checkRevision() {
+        if (!id || store.hasCommand(scope)) return
+        const header = store.readHeader(id)
+        if (!header) fail(404, 'TASK_NOT_FOUND', '找不到编排任务')
+        verifyCurrentTask(header, header.orchestration)
+      }
+      checkRevision()
       await prepareTaskAction()
 
       async function checkApproval() {
@@ -93,7 +102,10 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
           })
         }
       }
-      function verifyCurrentTask(current: { updatedAt: string }, prev: JobState) {
+      function verifyCurrentTask(
+        current: { updatedAt?: string },
+        prev: Partial<Pick<JobState, 'planVersion'>>
+      ) {
         if (
           id &&
           (current.updatedAt !== input.expectedUpdatedAt ||

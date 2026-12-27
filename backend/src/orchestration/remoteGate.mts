@@ -1,7 +1,7 @@
 import type { PhoneRequest, PhoneRights, PhoneStatus } from '../../../frontend/src/types/phone.js'
-import { required } from '../required.mjs'
-import type { mobileChannels } from './mobileChannels.mjs'
-import { deviceSubnet, type trustedPhones } from './trustedPhones.mjs'
+import { required } from '../required.mts'
+import type { mobileChannels } from './mobileChannels.mts'
+import { deviceSubnet, type trustedPhones } from './trustedPhones.mts'
 
 type VerifiedPhone = NonNullable<Awaited<ReturnType<ReturnType<typeof trustedPhones>['authenticate']>>>
 export type ApprovedDevice = Device & { rights: PhoneRights }
@@ -39,10 +39,10 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import { networkInterfaces } from 'node:os'
-import { errorInfo } from '../errorInfo.mjs'
-import { sameSecret } from '../runtimeSafety.mjs'
-import { tcpPort } from '../tcpPort.mjs'
-import { portraitReader } from './mobilePortraits.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { sameSecret } from '../runtimeSafety.mts'
+import { tcpPort } from '../tcpPort.mts'
+import { portraitReader } from './mobilePortraits.mts'
 
 const cache = new Map()
 const portrait = portraitReader()
@@ -68,7 +68,7 @@ async function readMobileAsset(name: string) {
     if (errorInfo(error).code !== 'ENOENT') throw error
     // A checkout can run the backend tests before its first desktop build.
     // The development builder is absent from the packaged runtime.
-    const source = new URL('../../../frontend/scripts/phoneAssets.mjs', import.meta.url)
+    const source = new URL('../../../frontend/scripts/phoneAssets.mts', import.meta.url)
     const { phoneAsset } = await import(source.href)
     return phoneAsset(name)
   }
@@ -146,7 +146,7 @@ export type Device = {
   jobs: Map<string, string>
   requests: Map<string, { id: string; command: string }>
   busy?: boolean
-  handoffs?: ReturnType<typeof import('./mobileHandoff.mjs').createMobileHandoffs>
+  handoffs?: ReturnType<typeof import('./mobileHandoff.mts').createMobileHandoffs>
 }
 type Link = {
   devices: Map<string, Device>

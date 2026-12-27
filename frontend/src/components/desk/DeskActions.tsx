@@ -1,18 +1,21 @@
-import { ApprovalAction } from '../../shared/TaskCards'
-import { canTransition } from '../../../../packages/protocol/index.mts'
-import { ask } from '../interaction'
-import { ScopeReview } from '../ScopeReview'
-import { strength } from '../../channels/api'
-import { TaskSection } from '../TaskSections'
 import { Check, Pause, Play, RefreshCw, Square } from 'lucide-react'
+import { canTransition } from '../../../../packages/protocol/index.mts'
+import { strength } from '../../channels/api'
 import { core, nameOf } from '../../services/core'
+import { ApprovalAction } from '../../shared/TaskCards'
+import { ask } from '../interaction'
+import { MergePanel } from '../MergePanel'
+import { ScopeReview } from '../ScopeReview'
+import { TaskSection } from '../TaskSections'
+import { ExtraFiles, RevisionEditor } from './ReviewControls'
 
 import type { DeskModel } from './useDesk'
-import { RevisionEditor, ExtraFiles } from './ReviewControls'
+import { mergeNotice } from './useWriteback'
 
 export function DeskActions({ model }: { model: DeskModel }) {
   const {
     approvalKey,
+    writeback,
     online,
     current,
     state,
@@ -74,7 +77,7 @@ export function DeskActions({ model }: { model: DeskModel }) {
               <div key={op.from}>
                 {op.to
                   ? '重命名'
-                  : status === 'awaiting_merge_approval' && state.documents?.[op.from] !== null
+                  : status === 'awaiting_merge_approval' && writeback.display?.documents?.[op.from] !== null
                     ? '裁决后保留'
                     : '删除'}{' '}
                 <code>{op.from}</code>
@@ -345,6 +348,7 @@ export function DeskActions({ model }: { model: DeskModel }) {
   const renderApprovalButton = () => {
     if (!state) return null
     const approvalCaption = () => {
+      if (writeback.view?.review) return '确认最终差异并写入'
       if (status !== 'awaiting_approval') return project ? '确认并写入项目' : '确认交付'
       if (state.planning?.native) return '授权原生执行'
       if (project?.live) return '授权执行项目脚本'
@@ -357,7 +361,7 @@ export function DeskActions({ model }: { model: DeskModel }) {
         accept
         label={approvalCaption()}
         icon={<Check size={15} />}
-        disabled={busy || !online || needsConsent || needsExtras || needsBatches}
+        disabled={busy || !online || needsConsent || needsExtras || needsBatches || writeback.blocked}
         onClick={() => perform(() => approve(true))}
       />
     )
@@ -373,6 +377,29 @@ export function DeskActions({ model }: { model: DeskModel }) {
       <TaskSection task={current} part="Approval">
         {status === 'awaiting_approval' && renderApprovalRoutes()}
         {renderScopeReview()}
+        {writeback.loading && <p role="status">正在核对写入文件…</p>}
+        {writeback.error && <p role="alert">{writeback.error}</p>}
+        {writeback.view?.pending && (
+          <MergePanel
+            key={writeback.view.diskHash}
+            state={state}
+            external={writeback.view.pending}
+            disabled={busy || !online}
+            resolve={writeback.resolve}
+          />
+        )}
+        {writeback.view?.review && (
+          <div className="core-file-ops" role="status">
+            <strong>{mergeNotice(writeback.view)}</strong>
+            <p>原验收只覆盖任务候选。请在差异面板核对磁盘版本和最终版本，合并后未重新运行测试。</p>
+            <code>最终版本 {writeback.view.review.subjectHash.slice(0, 12)}</code>
+          </div>
+        )}
+        {(writeback.view?.diskHash || writeback.error) && (
+          <button type="button" disabled={busy || !online} onClick={writeback.refresh}>
+            <RefreshCw size={14} /> 重新核对磁盘文件
+          </button>
+        )}
         <div className="core-actions">
           {renderNeedsRevision()}
           {renderActiveControls()}

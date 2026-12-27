@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFile, copyFile, readdir, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { createStage, retireStage } from './staging-cleanup.mjs'
+import { createStage, retireStage } from './staging-cleanup.mts'
 const desktop = path.resolve(import.meta.dirname, '..')
 const dist = path.join(desktop, 'node_modules/electron/dist')
 const root = path.resolve(process.argv[2] || path.dirname(desktop))
@@ -24,6 +24,7 @@ try {
   await copyFile(
     path.join(
       import.meta.dirname,
+      '../../.dist-node/desktop/scripts',
       mobile ? 'verify-mobile.mjs' : cloudwave ? 'verify-cloudwave.mjs' : 'verify-project.mjs'
     ),
     path.join(app, 'main.mjs')

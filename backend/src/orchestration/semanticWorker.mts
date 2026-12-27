@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import path from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import { readFile } from 'node:fs/promises'

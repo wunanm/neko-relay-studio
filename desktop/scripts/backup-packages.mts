@@ -6,7 +6,7 @@ import { constants } from 'node:fs'
 import { copyFile, link, lstat, mkdir, readFile, readdir, realpath, rename, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { sha } from '../profileStore.mjs'
+import { sha } from '../profileStore.mts'
 
 const backupName = /^before-v\d+\.\d+\.\d+-[a-zA-Z0-9_-]+$/
 const packageName = /^Neko-Relay-Studio-(\d+\.\d+\.\d+)-win-x64\.exe$/

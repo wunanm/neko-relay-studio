@@ -1,5 +1,5 @@
-import type { Invocation, Integration } from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+import type { Invocation, Integration } from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'

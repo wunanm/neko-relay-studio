@@ -10,12 +10,12 @@ const source = path.join(root, 'backend', 'src')
 const orchestration = path.join(source, 'orchestration')
 const drivers = path.join(orchestration, 'drivers')
 const legacy = path.join(source, 'legacy')
-const adapter = path.join(source, 'archiveReader.mjs')
+const adapter = path.join(source, 'archiveReader.mts')
 const relative = (file: string) => path.relative(root, file).split(path.sep).join('/')
 const inside = (folder: string, file: string) => file.startsWith(folder + path.sep)
 function files(folder: string) {
   return readdirSync(folder, { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.(?:[cm]?js|tsx?)$/.test(file))
+    .filter((file) => /\.(?:[cm]?[jt]s|tsx?)$/.test(file))
     .map((file) => path.join(folder, file))
 }
 const dependencies = new Map()
@@ -35,8 +35,9 @@ function imports(file: string) {
     else if (path.isAbsolute(spec)) results.push(path.normalize(spec))
   }
   function visit(node: import('typescript').Node) {
-    if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier))
-      record(node.moduleSpecifier)
+    // Match the runtime graph that used to be inspected after stripping TS.
+    if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) record(node.moduleSpecifier)
+    if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier) record(node.moduleSpecifier)
     if (
       ts.isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
@@ -57,10 +58,12 @@ test('drivers have no direct or transitive dependency on the orchestration layer
     for (const next of imports(file)) {
       const trail = [...chain, relative(next)]
       assert.ok(!inside(orchestration, next) || inside(drivers, next), trail.join(' -> '))
-      if (inside(source, next) && /\.[cm]?js$/.test(next)) walk(next, trail)
+      if (inside(source, next) && /\.[cm]?[jt]s$/.test(next)) {
+        walk(next, trail)
+      }
     }
   }
-  const modules = files(drivers)
+  const modules = files(drivers).filter((file) => !file.endsWith('.d.mts'))
   assert.ok(modules.length > 0)
   for (const name of modules) walk(name, [relative(name)])
 })
@@ -73,7 +76,7 @@ test('only the archive reader can import the immutable legacy task format', () =
     ...files(path.join(root, 'scripts')),
     ...files(path.join(desktop, 'scripts')),
     ...readdirSync(desktop)
-      .filter((name) => name.endsWith('.mjs'))
+      .filter((name) => name.endsWith('.mts'))
       .map((name) => path.join(desktop, name)),
   ]
   const owners = new Set()
@@ -109,8 +112,8 @@ test('only the archive reader can import the immutable legacy task format', () =
 test('phase four entry points stay thin and retired write paths stay absent', () => {
   const at = (name: string) => path.join(root, name)
   for (const [entry, limit] of Object.entries({
-    'backend/src/orchestration/engine.mjs': 450,
-    'backend/src/orchestration/api.mjs': 500,
+    'backend/src/orchestration/engine.mts': 450,
+    'backend/src/orchestration/api.mts': 500,
     'frontend/src/components/CoreDesk.tsx': 450,
     'frontend/src/components/TextTaskFields.tsx': 500,
     'frontend/src/App.tsx': 350,
@@ -119,7 +122,7 @@ test('phase four entry points stay thin and retired write paths stay absent', ()
     assert.ok(count <= limit, `${entry} exceeds ${limit} lines`)
   }
   for (const removed of [
-    'backend/src/orcaEngine.mjs',
+    'backend/src/orcaEngine.mts',
     'frontend/src/components/TaskConsultation.tsx',
     'frontend/src/components/CrewRoom.tsx',
   ]) {

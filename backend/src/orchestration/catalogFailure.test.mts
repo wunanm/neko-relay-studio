@@ -1,8 +1,8 @@
-import { createCatTeam } from './drivers/antigravity/agent.mjs'
-import { consultationArgs } from './drivers/antigravity/cli.mjs'
+import { createCatTeam } from './drivers/antigravity/agent.mts'
+import { consultationArgs } from './drivers/antigravity/cli.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rejectedBeforeStart, consultWithCatalog } from './drivers/antigravity/catalogFailure.mjs'
+import { rejectedBeforeStart, consultWithCatalog } from './drivers/antigravity/catalogFailure.mts'
 const model = 'claude-sonnet-5-5-medium'
 const frame = {
   args: ['--model', model],

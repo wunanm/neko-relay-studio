@@ -1,10 +1,10 @@
-import type { Invocation, Repair, PlanNode } from './verification-evidence.mjs'
-import { evidence as readEvidence } from './verification-evidence.mjs'
+import type { Invocation, Repair, PlanNode } from './verification-evidence.mts'
+import { evidence as readEvidence } from './verification-evidence.mts'
 // Opt-in live acceptance. Only prepares the upstream copy and tests before task creation.
 // The only writer after consent is the regular native team and delivery transaction.
-import { verificationRoot } from './verification-temp.mjs'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { bailianResources } from '../src/orchestration/ledger.mjs'
+import { verificationRoot } from './verification-temp.mts'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { bailianResources } from '../src/orchestration/ledger.mts'
 import { mkdtemp, readFile, writeFile, readdir, cp } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'

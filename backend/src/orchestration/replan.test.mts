@@ -1,10 +1,10 @@
-import { required } from '../required.mjs'
-import type { StepSpec, JobRecord } from '../contracts.mjs'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { test } from 'node:test'
+import type { JobRecord, StepSpec } from '../contracts.mjs'
+import { required } from '../required.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const ok = (summary: string) => ({ status: 'succeeded', summary })
 const file = (name: string, value: string) => ok(`<<<FILE: ${name}>>>\n${value}\n<<<END_FILE>>>`)
@@ -77,7 +77,7 @@ test('并行成果按文件保留，冲突修订可重放、重启，审批绑�
   )
   const first = await wait('awaiting_merge_approval')
   await put('a.txt', '用户手改')
-  assert.equal((await merge(first, 409)).code, 'WORKSPACE_CHANGED')
+  assert.equal((await merge(first, 409)).code, 'WRITEBACK_REVIEW_REQUIRED')
   const changed = await wait('awaiting_merge_approval')
   assert.deepEqual(changed.replan.kept, ['right'])
   const { task: proposal } = await act(changed, 'replan')
@@ -118,7 +118,7 @@ test('二次变化拒绝过期审批，参考文件影响整条接力，最多�
   assert.equal(v3.orchestration.invocations.length, 2)
 })
 
-test('仅修改测试时零模型补跑，自动交付转为人工，保留最后写入检查', async (t) => {
+test('只读测试变化不阻止交付，按需零模型补跑，保留最后写入检查', async (t) => {
   let change: () => Promise<void>
   const script = "import test from 'node:test'; test('ok',()=>{});"
   const { wait, put, act, approve, merge } = await start(
@@ -132,15 +132,15 @@ test('仅修改测试时零模型补跑，自动交付转为人工，保留最�
     {
       project: { ...single, test: 'check.test.mjs' },
       budgets: { maxCalls: 1 },
-      automation: { maxReworks: 1, autoDeliver: true },
+      automation: { maxReworks: 1, autoDeliver: false },
     },
     (put: (arg1: string, arg2: string) => Promise<void>) => {
       change = () => put('check.test.mjs', `${script}\n`)
       return put('check.test.mjs', script)
     }
   )
-  const first = await wait('blocked')
-  assert.equal(first.orchestration.blockedReason, 'WORKSPACE_CHANGED')
+  const first = await wait('awaiting_merge_approval')
+  assert.equal(first.replan, undefined)
   const { task: revision } = await act(first, 'replan')
   assert.equal(revision.orchestration.policy.automation.autoDeliver, false)
   await approve(revision)
@@ -148,7 +148,7 @@ test('仅修改测试时零模型补跑，自动交付转为人工，保留最�
   assert.equal(next.orchestration.invocations.length, 1)
   assert.equal(next.orchestration.testResult.status, 'passed')
   await put('a.txt', '保留')
-  assert.equal((await merge(next, 409)).code, 'WORKSPACE_CHANGED')
+  assert.equal((await merge(next, 409)).code, 'WRITEBACK_REVIEW_REQUIRED')
   assert.equal((await act(next, 'replan', {}, 409)).code, 'BUDGET_EXCEEDED')
   assert.equal(await readFile(path.join(next.workspacePath, 'a.txt'), 'utf8'), '保留')
 })

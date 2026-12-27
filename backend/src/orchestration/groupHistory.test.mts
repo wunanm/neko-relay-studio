@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { fixture } from './fixture.mjs'
+import { fixture } from './fixture.mts'
 
 test('group creation and edits persist explicit history preference without dropping other settings', async (t) => {
   const localAgents = [{ agentId: 'codex', modelId: 'demo' }]

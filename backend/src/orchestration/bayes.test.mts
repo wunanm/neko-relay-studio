@@ -1,9 +1,9 @@
-import { taskFixture, stepFixture } from './sparseFixture.mjs'
+import { taskFixture, stepFixture } from './sparseFixture.mts'
 import type { SqlStore } from '../contracts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { installExperience } from './experience.mjs'
+import { installExperience } from './experience.mts'
 
 const planner = stepFixture({ role: 'planner' })
 function agent(minor: number, account = 'alpha-private', major = 5, effort = 'low') {

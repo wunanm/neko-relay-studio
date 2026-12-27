@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState, RecordedCall } from '../contracts.mjs'
 // Only an intent abandoned before the start marker can be removed from call accounting.
 export const countedCalls = (calls: { reason?: string }[]) =>

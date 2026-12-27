@@ -1,8 +1,8 @@
 import type { RuntimeMember } from '../../contracts.mjs'
-import { transport as antigravity } from './antigravity/manifest.mjs'
-import { transport as claude } from './claude/manifest.mjs'
-import { transport as codex } from './codex/manifest.mjs'
-import { transport as opencode } from './opencode/manifest.mjs'
+import { transport as antigravity } from './antigravity/manifest.mts'
+import { transport as claude } from './claude/manifest.mts'
+import { transport as codex } from './codex/manifest.mts'
+import { transport as opencode } from './opencode/manifest.mts'
 
 const connections = new Map(
   [antigravity, codex, claude, opencode].map((entry) => [

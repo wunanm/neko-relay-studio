@@ -1,10 +1,10 @@
 import type { SqlStore, TokenCount } from '../contracts.mjs'
-import type { Channel, PreparedMessage } from './channels.mjs'
-import { beginConsultation } from './consultation.mjs'
-import type { ChannelDirectory } from './drivers/channelMembers.mjs'
-import { createProjectReader } from './projectExplore.mjs'
-import { projectDecision, projectPrompt, projectProtocol } from './projectProtocol.mjs'
-import { fail } from './roomPrompt.mjs'
+import type { Channel, PreparedMessage } from './channels.mts'
+import { beginConsultation } from './consultation.mts'
+import type { ChannelDirectory } from './drivers/channelMembers.mts'
+import { createProjectReader } from './projectExplore.mts'
+import { projectDecision, projectPrompt, projectProtocol } from './projectProtocol.mts'
+import { fail } from './roomPrompt.mts'
 import type { Access, Bound, Change, Deadline, Finish, Result, Turn } from './roomTypes.mjs'
 
 // The grant is built only by the local channel API. No paths, profiles or

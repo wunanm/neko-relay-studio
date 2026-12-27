@@ -1,17 +1,17 @@
-import { stepFixture, stateFixture } from './sparseFixture.mjs'
+import { stepFixture, stateFixture } from './sparseFixture.mts'
 
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { fishTurn, fishTools, fishExchange } from './fishTools.mjs'
-import { nativeKey } from './native.mjs'
-import { quote, toolQuote } from './ledger.mjs'
-import { testFailure } from './repair.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { fishTurn, fishTools, fishExchange } from './fishTools.mts'
+import { nativeKey } from './native.mts'
+import { quote, toolQuote } from './ledger.mts'
+import { testFailure } from './repair.mts'
 
 test('fish / replace stale reads only after a successful edit and never trim a pending multi-tool response', () => {
   const node = stepFixture({ id: 'n', writeScope: ['a.ts'] }),

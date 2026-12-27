@@ -1,22 +1,22 @@
 import path from 'node:path'
 import type { JobRecord, JobState } from '../../contracts.mjs'
-import { required } from '../../required.mjs'
-import { checkLaunchBudget, firstPlanApproval } from '../desktopLaunch.mjs'
-import { verifyDirectories } from '../directoryOps.mjs'
-import { documentContext } from '../engine.mjs'
-import { requireEnvironment } from '../environment.mjs'
-import { checkDiscovery, discoveryAccess } from '../exploration.mjs'
-import { checkOperations, checkOpsBase } from '../fileOps.mjs'
-import { integratedFiles, verifyContributors } from '../merge.mjs'
-import { authorizeNative, verifyNativeProject } from '../native.mjs'
-import { planDigest } from '../planner.mjs'
-import { applyProject, snapshot } from '../project.mjs'
-import { projectTree } from '../projectScripts.mjs'
-import { verifyReview } from '../reviewBatches.mjs'
-import { checkExtras, includeExtras } from '../reviewedChanges.mjs'
-import { fail, hash, text } from '../taskDefinition.mjs'
-import { transition } from '../workflow.mjs'
-import { loadBaseline } from '../workspace/baseline.mjs'
+import { required } from '../../required.mts'
+import { checkLaunchBudget, firstPlanApproval } from '../desktopLaunch.mts'
+import { verifyDirectories } from '../directoryOps.mts'
+import { documentContext } from '../engine.mts'
+import { requireEnvironment } from '../environment.mts'
+import { checkDiscovery, discoveryAccess } from '../exploration.mts'
+import { checkOperations, checkOpsBase } from '../fileOps.mts'
+import { recordWriteback } from '../incremental.mts'
+import { integratedFiles, verifyContributors } from '../merge.mts'
+import { authorizeNative, verifyNativeProject } from '../native.mts'
+import { planDigest } from '../planner.mts'
+import { applyProject, snapshot } from '../project.mts'
+import { projectTree } from '../projectScripts.mts'
+import { checkExtras, includeExtras } from '../reviewedChanges.mts'
+import { fail, hash, text } from '../taskDefinition.mts'
+import { transition } from '../workflow.mts'
+import { loadBaseline } from '../workspace/baseline.mts'
 import type { RunContext, TaskCommand, TransactionEntry } from './services.mjs'
 
 // Baseline, native authorization and environment are bound to one approval transaction.
@@ -36,6 +36,7 @@ export function taskApproval(
     nativeBase?: Awaited<ReturnType<typeof authorizeNative>>
     tree?: Pick<Awaited<ReturnType<typeof projectTree>>, 'fingerprint' | 'count' | 'bytes'>
   }
+  let merged: Awaited<ReturnType<typeof applyProject>>
   let sources: ApprovedSources | undefined,
     approvedEnvironment: Awaited<ReturnType<typeof environment>> | undefined
 
@@ -101,7 +102,7 @@ export function taskApproval(
       ) {
         current.orchestration.decisions.push({
           kind: 'batchReview',
-          subjectHash,
+          subjectHash: merged?.review.subjectHash ?? subjectHash,
           planVersion: prev.planVersion,
           batches: input.reviewedBatches,
           actor,
@@ -110,6 +111,7 @@ export function taskApproval(
       }
     }
     recordApprovalDecisions()
+    if (merged) recordWriteback(current.orchestration, merged.revisions, merged.review, now)
 
     applyPrepared(current.orchestration)
   }
@@ -221,22 +223,9 @@ export function taskApproval(
   }
 
   async function applyMergeApproval(state: JobState, current: JobRecord) {
-    if (
-      state.project.live &&
-      (await projectTree(current.workspacePath, state.project.live, options)).fingerprint !==
-        state.project.tree.fingerprint
-    )
-      fail(409, 'WORKSPACE_CHANGED', '项目内容在验收后发生变化，请重新验收。')
-    if (state.planning?.native) await verifyNativeProject(nativeHome, current)
-    if (state.planning?.discovery)
-      await checkDiscovery(current.workspacePath, state.planning.discovery, options)
-    function applyStatePlanningBatchReview() {
-      if (actor !== 'desktop') fail(403, 'PROJECT_CONSENT', '请在桌面端分批核对文件。')
-      verifyReview(state, input)
-    }
-    if (state.planning?.batchReview && !retryWrite) {
-      applyStatePlanningBatchReview()
-    }
+    if (state.planning?.native) await verifyNativeProject(nativeHome, current, 'writeback')
+    if (state.planning?.batchReview && !retryWrite && actor !== 'desktop')
+      fail(403, 'PROJECT_CONSENT', '请在桌面端分批核对文件。')
     if (state.project.fileOps) checkOperations(state.project, state.documents)
     function applyStateProjectShared() {
       verifyContributors(state, hash)
@@ -248,7 +237,7 @@ export function taskApproval(
       applyStateProjectShared()
     }
     checkAccess?.()
-    await applyProject(current, options, transaction, {
+    merged = await applyProject(current, options, transaction, {
       store,
       actor,
       input,

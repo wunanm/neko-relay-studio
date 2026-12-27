@@ -1,14 +1,16 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import path from 'node:path'
-import { tmpdir } from 'node:os'
-import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, writeFile, mkdir, rm, readFile, readdir, lstat, symlink, unlink } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { createOrchestrationApi } from './api.mjs'
-import { expandDirectories, verifyDirectories } from './directoryOps.mjs'
-import { waitFor } from './fixture.mjs'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { storedText } from '../required.mts'
+import { createOrchestrationApi } from './api.mts'
+import { expandDirectories, verifyDirectories } from './directoryOps.mts'
+import { waitFor } from './fixture.mts'
+import { unpackTask } from './taskStorage.mts'
 
 const dirOps = [{ from: 'src/old', to: 'src/next' }]
 const plan = {
@@ -71,8 +73,16 @@ const get = (dir: string, table: string) => {
     db.close()
   }
 }
+const persisted = (dir: string) => {
+  const db = new DatabaseSync(path.join(dir, 'orchestration.sqlite'), { readOnly: true })
+  try {
+    return unpackTask(db, storedText(db.prepare('SELECT body FROM core_tasks').get()?.body)).orchestration
+  } finally {
+    db.close()
+  }
+}
 const crash = async (dir: string, phase: string, retry = false) => {
-  const fixture = fileURLToPath(new URL('writeback.fixture.mjs', import.meta.url))
+  const fixture = fileURLToPath(new URL('writeback.fixture.mts', import.meta.url))
   const r = spawnSync(process.execPath, [fixture, dir, phase, retry ? 'restart' : 'merge'], {
     windowsHide: true,
     timeout: 25000,
@@ -84,7 +94,8 @@ const crash = async (dir: string, phase: string, retry = false) => {
   )
   assert.equal(JSON.parse(await readFile(path.join(dir, `stop-${phase}.json`), 'utf8')).phase, phase)
 }
-async function setup(t: import('node:test').TestContext) {
+const external = `// external edit\r\n${template}`
+async function setup(t: import('node:test').TestContext, blend = false) {
   const { dir, root } = await prepare(t)
   const { planning } = await expandDirectories(root, plan)
   const api = createOrchestrationApi({
@@ -164,12 +175,23 @@ async function setup(t: import('node:test').TestContext) {
       },
     })
     const c = await waitFor(request, route, 'awaiting_merge_approval', 30000)
+    await writeFile(path.join(root, 'unrelated.txt'), 'untouched')
+    if (blend) await writeFile(path.join(root, 'src/old/a.mjs'), external)
+    const preview = blend
+      ? await api.desktopProject({
+          action: 'writebackPreview',
+          id: task.id,
+          body: { expectedUpdatedAt: c.updatedAt, subjectHash: c.orchestration.subjectHash },
+        })
+      : undefined
+    if (blend) assert(preview?.review)
     const command = {
       id: task.id,
       action: 'approval',
       body: {
         gate: 'merge',
         idempotencyKey: 'commit',
+        ...(blend && { reviewedWriteback: preview.review }),
         decision: 'approve',
         subjectHash: c.orchestration.subjectHash,
         expectedUpdatedAt: c.updatedAt,
@@ -185,17 +207,18 @@ async function setup(t: import('node:test').TestContext) {
 
 for (const phase of ['staged', 'installed', 'recorded', 'verified', 'committed'])
   test(`writeback / real shutdown at ${phase} and exact restart`, async (t) => {
-    const { dir, root, command, calls } = await setup(t)
+    const { dir, root, command, calls } = await setup(t, phase === 'verified')
     await crash(dir, phase)
     if (phase === 'verified') {
       await crash(dir, 'reverted', true)
       await crash(dir, 'restored', true)
+      assert.equal(await readFile(path.join(root, 'src/old/a.mjs'), 'utf8'), external)
     }
     const api = createOrchestrationApi({ dataFile: path.join(dir, 'tasks.json'), broadcast() {}, env: {} })
     try {
       await api.start()
       assert.equal(get(dir, 'core_writebacks').length, 0)
-      const s = JSON.parse(String(get(dir, 'core_tasks')[0].body)).orchestration
+      const s = persisted(dir)
       assert.equal(s.status, 'completed')
       assert.equal(
         s.decisions.filter((r: { kind: string }) => r.kind === 'writebackRecovery').length,
@@ -208,7 +231,11 @@ for (const phase of ['staged', 'installed', 'recorded', 'verified', 'committed']
       )
       assert.equal(s.approvals.filter((a: { gate: string }) => a.gate === 'merge').length, 1)
       assert.equal(get(dir, 'core_ledger').length, calls.length)
-      assert.equal(await readFile(path.join(root, 'src/next/a.mjs'), 'utf8'), template)
+      assert.equal(
+        await readFile(path.join(root, 'src/next/a.mjs'), 'utf8'),
+        phase === 'verified' ? external : template
+      )
+      assert.equal(await readFile(path.join(root, 'unrelated.txt'), 'utf8'), 'untouched')
       assert((await lstat(path.join(root, 'src/next/nested/empty'))).isDirectory())
       await assert.rejects(lstat(path.join(root, 'src/old')), { code: 'ENOENT' })
       assert(!(await readdir(root, { recursive: true })).some((p) => p.includes('.neko-stage-')))
@@ -254,7 +281,7 @@ test('writeback / a failed approval reverts native files and nested empty folder
   try {
     await assert.rejects(api.desktopProject(command), /reject just before/)
     assert.equal(get(dir, 'core_writebacks').length, 0)
-    const s = JSON.parse(String(get(dir, 'core_tasks')[0].body)).orchestration
+    const s = persisted(dir)
     assert.equal(s.status, 'awaiting_merge_approval')
     assert.equal(await readFile(path.join(root, 'src/old/a.mjs'), 'utf8'), template)
     assert((await lstat(path.join(root, 'src/old/nested/empty'))).isDirectory())
@@ -278,7 +305,7 @@ test('writeback / a failed approval reverts native files and nested empty folder
 
 test('writeback / an active owner and overlapping roots cannot be taken over, unrelated roots proceed', async (t) => {
   const { dir, root, command } = await setup(t)
-  const { createApiStore } = await import('./apiStore.mjs')
+  const { createApiStore } = await import('./apiStore.mts')
   const db = createApiStore(path.join(dir, 'orchestration.sqlite'))
   await db.open()
   const row = {

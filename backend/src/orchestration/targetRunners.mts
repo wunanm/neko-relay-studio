@@ -1,13 +1,13 @@
-import { required } from '../required.mjs'
-import type { TestTarget } from './projectToolchains.mjs'
+import { required } from '../required.mts'
+import type { TestTarget } from './projectToolchains.mts'
 import { randomUUID } from 'node:crypto'
 import { lstat, readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { devNull } from 'node:os'
-import { goResults, rustResults, nodeResults } from './projectResults.mjs'
-import { command, problem } from './projectProcess.mjs'
-import { compileMember, runPytest } from './pytest.mjs'
-import { relativeToTarget } from './adapterCatalog.mjs'
+import { goResults, rustResults, nodeResults } from './projectResults.mts'
+import { command, problem } from './projectProcess.mts'
+import { compileMember, runPytest } from './pytest.mts'
+import { relativeToTarget } from './adapterCatalog.mts'
 
 type RunnerInput = {
   target: TestTarget

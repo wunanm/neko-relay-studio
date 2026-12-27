@@ -3,7 +3,7 @@ import { gzipSync } from 'node:zlib'
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { median, sampleDesktop } from './sample-desktop.mjs'
+import { median, sampleDesktop } from './sample-desktop.mts'
 
 const root = path.resolve(import.meta.dirname, '..')
 const frontendRequire = createRequire(new URL('../frontend/package.json', import.meta.url))
@@ -172,5 +172,5 @@ if (process.argv[1] && (await realpath(process.argv[1])) === fileURLToPath(impor
   if (process.argv.length === 2) await checkBudgets()
   else if (process.argv.length === 4)
     await checkBudgets({ exe: path.resolve(process.argv[2]), artifact: path.resolve(process.argv[3]) })
-  else throw Error('node scripts/check-budgets.mjs [程序路径 安装包路径]')
+  else throw Error('node scripts/check-budgets.mts [程序路径 安装包路径]')
 }

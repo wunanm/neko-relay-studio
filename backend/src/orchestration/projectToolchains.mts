@@ -1,19 +1,19 @@
-import { required } from '../required.mjs'
-import { errorInfo } from '../errorInfo.mjs'
+import { required } from '../required.mts'
+import { errorInfo } from '../errorInfo.mts'
 import { access, constants, mkdir, writeFile, readFile, lstat, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { validateWorkspaceFile, normalizeRelativePath } from '../handoffBuilder.mjs'
-import { sha256 } from './workspace/manifest.mjs'
-import { exclusion, localDirectory, contains } from './workspace/policy.mjs'
-import { binaries, command, parseToml, problem, scratchSpace, toolEnv } from './projectProcess.mjs'
-import { pythonPlan } from './pythonEnv.mjs'
-import { projectTargets } from './adapterCatalog.mjs'
+import { validateWorkspaceFile, normalizeRelativePath } from '../handoffBuilder.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { exclusion, localDirectory, contains } from './workspace/policy.mts'
+import { binaries, command, parseToml, problem, scratchSpace, toolEnv } from './projectProcess.mts'
+import { pythonPlan } from './pythonEnv.mts'
+import { projectTargets } from './adapterCatalog.mts'
 
 type ProjectTarget = ReturnType<typeof projectTargets>['targets'][number]
 type Add = (area: string, code: string, status: string, name: string, detail: string, fix?: string) => void
 type ProbeOptions = {
   root: string
-  tools: ReturnType<typeof import('./hostTools.mjs').hostTools>
+  tools: ReturnType<typeof import('./hostTools.mts').hostTools>
   pythonExecutable?: string
   pythonWheels?: string
   signal?: AbortSignal

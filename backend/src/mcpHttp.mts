@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { errorInfo } from './errorInfo.mjs'
-import { httpError } from './store.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { httpError } from './store.mts'
 
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26']
 const invalid = (message: string) => httpError(422, message)

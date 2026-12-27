@@ -1,16 +1,16 @@
-import { unpackTask } from './verification-evidence.mjs'
+import { unpackTask } from './verification-evidence.mts'
 // Review existing evidence in memory only. No task update, workspace write or approval.
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import { codexAgent } from '../src/orchestration/codexAgent.mjs'
+import { codexAgent } from '../src/orchestration/codexAgent.mts'
 import {
   visualPrompt,
   comparisonSchema,
   compareImages,
   finishComparison,
-} from '../src/orchestration/visualComparison.mjs'
+} from '../src/orchestration/visualComparison.mts'
 
 const [flag, folder, target] = process.argv.slice(2)
 assert.equal(flag, '--live')

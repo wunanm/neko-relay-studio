@@ -1,14 +1,14 @@
-import { callFixture, taskFixture, stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
-import { tcpPort } from '../tcpPort.mjs'
+import { callFixture, taskFixture, stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
+import { tcpPort } from '../tcpPort.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { digest, binding, installFlights } from './flights.mjs'
-import { executeTurn } from './turnWorker.mjs'
+import { digest, binding, installFlights } from './flights.mts'
+import { executeTurn } from './turnWorker.mts'
 import { once } from 'node:events'
 
 async function setup(t: import('node:test').TestContext, manual = true) {
@@ -47,7 +47,7 @@ async function setup(t: import('node:test').TestContext, manual = true) {
     db.prepare(
       'INSERT INTO core_flights(id,task,binding,ticket,owner,deadline,pulse) VALUES(?,?,?,?,?,?,?)'
     ).run(c.id, task.id, binding(task, c), digest(ticket), 0, Date.now() + 30000, Date.now())
-  const run = (fn: (request: import('./turnWorker.mjs').TurnRequest) => Promise<object>) =>
+  const run = (fn: (request: import('./turnWorker.mts').TurnRequest) => Promise<object>) =>
     executeTurn({ file, id: c.id, taskId: task.id, ticket, input: {}, context: {} }, async () => ({
       modelId: 'demo',
       connection: { connectionId: c.connection.connectionId },
@@ -164,7 +164,7 @@ for (const die of [false, true])
     })
     const port = tcpPort(server)
     const file = required(db.prepare('PRAGMA database_list').get(), 'get').file
-    const module = pathToFileURL(path.join(import.meta.dirname, 'turnWorker.mjs')).href
+    const module = pathToFileURL(path.join(import.meta.dirname, 'turnWorker.mts')).href
     const code = `import {executeTurn} from ${JSON.stringify(module)};
     await executeTurn(${JSON.stringify({ file, id: c.id, taskId: task.id, ticket: 'secret', input: {}, context: {} })},async()=>({
       modelId:'demo',connection:{connectionId:'fixture'},run:async r=>{
@@ -207,9 +207,9 @@ for (const die of [false, true])
   })
 
 test('flight / the final turn is recovered before advancing into a new automated test', async () => {
-  const { createEngine } = await import('./engine.mjs')
-  const { advance, interrupted } = await import('./graph.mjs')
-  const { restore } = await import('./recovery.mjs')
+  const { createEngine } = await import('./engine.mts')
+  const { advance, interrupted } = await import('./graph.mts')
+  const { restore } = await import('./recovery.mts')
   const call = callFixture({
     id: 'call',
     taskId: 'task',
@@ -339,7 +339,7 @@ for (const fault of ['live', 'sealed', 'lost', 'damaged', 'claimed', 'cancelled'
       Date.now()
     )
     const data = { file, id: c.id, taskId: task.id, ticket: 'wire', role: 'receiver', input: {} }
-    const code = `import {executeTurn} from ${JSON.stringify(new URL('./turnWorker.mjs', import.meta.url))};
+    const code = `import {executeTurn} from ${JSON.stringify(new URL('./turnWorker.mts', import.meta.url))};
       await executeTurn(${JSON.stringify(data)},async()=>({modelId:'demo',connection:{connectionId:'fixture'},
         async run(r){
           if(!r.bindAccount({accountKey:'one'}))throw Error('rejected');

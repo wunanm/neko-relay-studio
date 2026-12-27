@@ -1,11 +1,11 @@
-import { required } from '../required.mjs'
-import { hostTools } from './hostTools.mjs'
-import { locateTool } from './projectProcess.mjs'
+import { required } from '../required.mts'
+import { hostTools } from './hostTools.mts'
+import { locateTool } from './projectProcess.mts'
 import { opendir } from 'node:fs/promises'
 import path from 'node:path'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { exclusion, localDirectory } from './workspace/policy.mjs'
-import { detectProject, identifyFile } from './adapterCatalog.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { exclusion, localDirectory } from './workspace/policy.mts'
+import { detectProject, identifyFile } from './adapterCatalog.mts'
 
 const maxEntries = 16000,
   maxDirs = 256,

@@ -12,7 +12,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $node = (Get-Command -Name node.exe -CommandType Application | Select-Object -First 1).Source
-$checker = Join-Path $PSScriptRoot 'backup-check.mjs'
+$checker = Join-Path $PSScriptRoot '../../.dist-node/desktop/scripts/backup-check.mjs'
 
 function Get-SnapshotTime([string]$Name) {
     if ($Name -cnotmatch '^before-v(\d{1,6}\.\d{1,6}\.\d{1,6})-(\d{8}-\d{4}(?:\d{2})?)$') { return }

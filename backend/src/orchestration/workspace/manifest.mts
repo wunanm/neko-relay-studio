@@ -1,6 +1,6 @@
 export type TreeFile = { sha256: string; size: number; executable?: boolean }
 export type TreeIndex = { policy: unknown; files: Record<string, TreeFile> }
-import { errorInfo } from '../../errorInfo.mjs'
+import { errorInfo } from '../../errorInfo.mts'
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
@@ -13,7 +13,7 @@ import {
   localDirectory,
   outputs,
   policyVersion,
-} from './policy.mjs'
+} from './policy.mts'
 
 export const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 export const changed = () => fail('WORKSPACE_CHANGED', '捕获期间项目发生变化。')
@@ -36,13 +36,14 @@ export interface ScanOptions {
   protectedPaths?: string[]
   includeOutputs?: string[]
   signal?: AbortSignal
+  parallelRead?: boolean
   onFile?: (name: string, data: Buffer, hash: string) => unknown
   onDirectory?: (name: string) => void
 }
 
 export async function scanManifest(
   directory: string,
-  { protectedPaths = [], includeOutputs = [], signal, onFile, onDirectory }: ScanOptions = {}
+  { protectedPaths = [], includeOutputs = [], signal, parallelRead, onFile, onDirectory }: ScanOptions = {}
 ) {
   const root = await localDirectory(directory)
   const reserved: string[] = []
@@ -72,6 +73,29 @@ export async function scanManifest(
     excluded: { path: string; reason: string }[] = []
   let bytes = 0,
     count = 0
+  // Only the final read-only verification uses batches. Collection callbacks
+  // keep their original order and never overlap with another callback.
+  const batch: { rel: string; read: () => Promise<TreeFile> }[] = []
+  let buffered = 0
+  async function verifyBatch() {
+    const results = await Promise.allSettled(batch.map((item) => item.read()))
+    for (const [i, result] of results.entries()) {
+      if (result.status === 'rejected') throw result.reason
+      files[batch[i].rel] = result.value
+    }
+    batch.length = 0
+    buffered = 0
+  }
+  async function collect(rel: string, size: number, read: () => Promise<TreeFile>) {
+    if (!parallelRead || onFile || onDirectory) {
+      files[rel] = await read()
+      return
+    }
+    if (batch.length && buffered + size > 8 * 1024 * 1024) await verifyBatch()
+    batch.push({ rel, read })
+    buffered += size
+    if (batch.length === 8) await verifyBatch()
+  }
   async function visit(dir: string) {
     signal?.throwIfAborted()
     const folder = path.join(root, dir)
@@ -104,6 +128,7 @@ export async function scanManifest(
         continue
       }
       if (info.isDirectory()) {
+        if (batch.length) await verifyBatch()
         onDirectory?.(rel)
         await visit(rel)
         continue
@@ -111,27 +136,33 @@ export async function scanManifest(
       bytes += info.size
       if (++count > limits.files || info.size > limits.fileBytes || bytes > limits.bytes)
         fail('BASELINE_LIMIT', `文件或项目超过基线容量限制：${rel}`)
-      const handle = await open(file, 'r')
-      let data: Buffer
-      try {
-        const current = await handle.stat()
-        if (
-          !current.isFile() ||
-          current.nlink !== 1 ||
-          current.ino !== info.ino ||
-          current.dev !== info.dev ||
-          current.size !== info.size ||
-          (await realpath(file)) !== file
-        )
-          changed()
-        data = await handle.readFile({ signal })
-        if (data.length !== info.size) changed()
-      } finally {
-        await handle.close()
+      async function read() {
+        signal?.throwIfAborted()
+        const handle = await open(file, 'r')
+        let data: Buffer
+        try {
+          const current = await handle.stat()
+          if (
+            !current.isFile() ||
+            current.nlink !== 1 ||
+            current.ino !== info.ino ||
+            current.dev !== info.dev ||
+            current.size !== info.size ||
+            (await realpath(file)) !== file
+          )
+            changed()
+          data = await handle.readFile({ signal })
+          if (data.length !== info.size) changed()
+        } finally {
+          await handle.close()
+        }
+        const entry = { sha256: sha256(data), size: data.length, executable: !!(info.mode & 0o111) }
+        await onFile?.(rel, data, entry.sha256)
+        return entry
       }
-      files[rel] = { sha256: sha256(data), size: data.length, executable: !!(info.mode & 0o111) }
-      await onFile?.(rel, data, files[rel].sha256)
+      await collect(rel, info.size, read)
     }
+    if (batch.length) await verifyBatch()
   }
   try {
     await visit('')

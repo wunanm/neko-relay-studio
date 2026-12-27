@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { acpPool } from '../acpPool.mjs'
-import type { AcpProfile } from '../acpSession.mjs'
+import { acpPool } from '../acpPool.mts'
+import type { AcpProfile } from '../acpSession.mts'
 
 async function fixture(t: import('node:test').TestContext, options = {}, mode = 'modern') {
   const root = await mkdtemp(path.join(tmpdir(), 'neko-acp-pool-test-'))

@@ -1,7 +1,7 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { nodeEntry as entry } from './adapterCatalog.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { nodeEntry as entry } from './adapterCatalog.mts'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -29,7 +29,7 @@ export async function buildModules(
   {
     isolated = false,
     access,
-  }: { isolated?: boolean; access?: ReturnType<typeof import('./exploration.mjs').discoveryAccess> } = {}
+  }: { isolated?: boolean; access?: ReturnType<typeof import('./exploration.mts').discoveryAccess> } = {}
 ): Promise<{
   status: string
   exitCode: number

@@ -1,6 +1,6 @@
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { errorInfo } from '../errorInfo.mjs'
+import { errorInfo } from '../errorInfo.mts'
 
 // Match SpeakerAvatar's visual identity without sending its driver/model string.
 // Kimi's moon is drawn inline. Fish and helium use cell 8 of the desktop atlas.

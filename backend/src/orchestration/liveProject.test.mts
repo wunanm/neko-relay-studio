@@ -1,11 +1,11 @@
-import { stateFixture } from './sparseFixture.mjs'
+import { stateFixture } from './sparseFixture.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { scriptCatalog, resolveScripts, projectTree, reservedFile } from './projectScripts.mjs'
-import { runProject, routeOwner, drainScript } from './runProject.mjs'
+import { scriptCatalog, resolveScripts, projectTree, reservedFile } from './projectScripts.mts'
+import { runProject, routeOwner, drainScript } from './runProject.mts'
 
 async function setup(t: import('node:test').TestContext) {
   const parent = await mkdtemp(path.join(tmpdir(), 'neko-run-test-'))

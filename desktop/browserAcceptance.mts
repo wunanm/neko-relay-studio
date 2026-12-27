@@ -1,6 +1,6 @@
 import { BrowserWindow, nativeImage, session } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
-import { inspectPage } from './visualProbe.mjs'
+import { inspectPage } from './visualProbe.mts'
 
 const origin = 'https://neko-preview.invalid'
 type ServiceEndpoints = { web: string; api?: string; route: string }

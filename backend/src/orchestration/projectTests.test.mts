@@ -1,19 +1,19 @@
-import { required } from '../required.mjs'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmod, mkdir, mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { projectAdapter, projectTargets, requestedAdapter } from './adapterCatalog.mjs'
-import { checkEnvironment } from './environment.mjs'
-import { runAcceptance } from './projectAdapters.mjs'
-import { goResults, rustResults, nodeResults } from './projectResults.mjs'
-import { command, toolEnv } from './projectProcess.mjs'
-import { authorizeNative } from './native.mjs'
-import { transition } from './workflow.mjs'
-import { planDigest } from './planner.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { test } from 'node:test'
+import { required } from '../required.mts'
+import { projectAdapter, projectTargets, requestedAdapter } from './adapterCatalog.mts'
+import { checkEnvironment } from './environment.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { authorizeNative } from './native.mts'
+import { planDigest } from './planner.mts'
+import { runAcceptance } from './projectAdapters.mts'
+import { command, toolEnv } from './projectProcess.mts'
+import { goResults, nodeResults, rustResults } from './projectResults.mts'
+import { transition } from './workflow.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 const go = { id: 'go', root: 'api' },
   rust = { id: 'rust', root: 'cli' },
@@ -599,13 +599,18 @@ test(
     )
     assert.equal(await readFile(path.join(root, file), 'utf8'), implementation('rust', 0))
     const merge = { ...agreement, expectedUpdatedAt: retested.updatedAt, idempotencyKey: 'write' }
-    await put(testFile, `${original}//external`)
+    // An external edit to the actual write target needs fresh approval.
+    await put(file, implementation('rust', 1))
     await assert.rejects(desktopProject({ action: 'approval', id, body: merge }), {
-      code: 'WORKSPACE_CHANGED',
+      code: 'WRITEBACK_REVIEW_REQUIRED',
     })
-    await put(testFile, original)
+    assert.equal(await readFile(path.join(root, file), 'utf8'), implementation('rust', 1))
+    await put(file, implementation('rust', 0))
+    // Only the implementation is being delivered. Preserve the developer's test edit.
+    await put(testFile, `${original}//external`)
     await desktopProject({ action: 'approval', id, body: merge })
     await restart()
+    assert.equal(await readFile(path.join(root, testFile), 'utf8'), `${original}//external`)
     assert.equal((await request(route)).task.orchestration.status, 'completed')
     assert.equal(await readFile(path.join(root, file), 'utf8'), implementation('rust', 2))
     assert.equal((await request(`${route}/ledger`)).ledger.length, 3)
@@ -613,7 +618,7 @@ test(
 )
 
 test('Cargo workspace / fixed members, internal edges, invalid roots and source classification', async () => {
-  const { cargoMembers } = await import('./projectToolchains.mjs')
+  const { cargoMembers } = await import('./projectToolchains.mts')
   const manifest = { workspace: { members: ['lib', 'crates/runner'] } }
   const packages: Record<string, string> = {
     'lib/Cargo.toml': '[package]\nname="cost"\nversion="0.1.0"',

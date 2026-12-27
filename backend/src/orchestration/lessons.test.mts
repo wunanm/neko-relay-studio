@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { mkdir } from 'node:fs/promises'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const endpoint = 'orchestration/experience'
 const agent = (agentId: string, respond: (req: { kind: string; prompt: string }) => string) => ({

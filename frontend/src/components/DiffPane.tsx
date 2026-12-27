@@ -1,22 +1,24 @@
+import { GitBranch, MessageSquarePlus, RefreshCw, Trash2 } from 'lucide-react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { relayApi } from '../services/api'
+import type { Task } from '../services/core'
+import { nameOf, stepTitle } from '../services/core'
+import { latestSubmission } from '../services/observe'
+import { attemptSnapshot, taskDiff } from '../services/taskDiff'
+import { useCommittedCallback } from '../services/useCommittedCallback'
+import type { DiffReport, InlineComment, RelayLane } from '../types/relay'
 import { useOnChange } from '../useOnChange'
 import { ensureValue, focusOnOpen, keyedRows } from '../viewValues'
-import { useCommittedCallback } from '../services/useCommittedCallback'
-import { latestSubmission } from '../services/observe'
-import { PairDiff } from './PairDiff'
-import { useAction } from './interaction'
 import { agentNames } from './CoreWorkbench'
-import { nameOf, stepTitle } from '../services/core'
-import { attemptSnapshot, taskDiff } from '../services/taskDiff'
-import type { Task } from '../services/core'
+import { deliveryView, mergeNotice, type WritebackPreview } from './desk/useWriteback'
 import { GitPanel } from './GitPanel'
-import React, { useCallback, useEffect, useState } from 'react'
-import { GitBranch, MessageSquarePlus, RefreshCw, Trash2 } from 'lucide-react'
-import type { DiffReport, InlineComment, RelayLane } from '../types/relay'
-import { relayApi } from '../services/api'
+import { useAction } from './interaction'
 import { NekoEmpty } from './NekoIcons'
+import { PairDiff } from './PairDiff'
 
 interface DiffPaneProps {
   coreTask?: Task
+  writeback?: WritebackPreview
   coreMember?: string
   onDiscuss?: (text: string) => void
   updatedAt: string
@@ -35,6 +37,7 @@ interface DiffPaneProps {
 export const DiffPane: React.FC<DiffPaneProps> = ({
   taskId,
   coreTask,
+  writeback,
   coreMember = '',
   onDiscuss,
   updatedAt,
@@ -89,14 +92,18 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     ' · ' +
     (a.displayName || nameOf(a.agentId)) +
     (a.repairRound ? ` · 返工 ${a.repairRound}` : ` · ${stepTitle(a.nodeId)}`)
+  const finalDiff =
+    !worktree && !attempt && !member && !!(writeback?.review || state?.project?.writebackSource)
   const snapshot = React.useMemo(
     () =>
       !worktree && state && !state.project
         ? { project: { source: state.replans?.at(-1)?.previous ?? {} }, documents: state.documents ?? {} }
         : !worktree && state
-          ? attemptSnapshot(state, attempt?.id ?? '', member)
+          ? finalDiff
+            ? deliveryView(state, writeback)
+            : attemptSnapshot(state, attempt?.id ?? '', member)
           : undefined,
-    [state, worktree, attempt?.id, member]
+    [state, worktree, attempt?.id, member, finalDiff, writeback]
   )
   // An activity-only refresh must not cancel and restart the same comparison.
   const previous = React.useRef<Parameters<typeof taskDiff>[0]>()
@@ -410,24 +417,36 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     return (
       <PairDiff
         displayPath={displayPath(currentFile.path)}
-        key={JSON.stringify([source, attempt?.id, member, currentFile.path])}
+        key={JSON.stringify([source, attempt?.id, member, currentFile.path, writeback?.review?.digest])}
         file={currentFile}
         comments={marked}
         onInspect={pin}
         oldTitle={
-          snapshot
-            ? attempt &&
-              state?.attempts
-                .slice(0, state.attempts.indexOf(attempt))
-                .some((a) => a.files && a.nodeId === attempt.nodeId && a.planVersion === attempt.planVersion)
-              ? '上轮快照'
-              : !state?.project
-                ? '上版文本'
-                : '任务基线'
-            : 'Git 基线'
+          finalDiff
+            ? '写入前磁盘'
+            : snapshot
+              ? attempt &&
+                state?.attempts
+                  .slice(0, state.attempts.indexOf(attempt))
+                  .some(
+                    (a) => a.files && a.nodeId === attempt.nodeId && a.planVersion === attempt.planVersion
+                  )
+                ? '上轮快照'
+                : !state?.project
+                  ? '上版文本'
+                  : '任务基线'
+              : 'Git 基线'
         }
         newTitle={
-          snapshot ? (attempt ? label(attempt) : stage === 'APPROVED' ? '交付快照' : '候选改动') : '工作区'
+          finalDiff
+            ? '最终版本'
+            : snapshot
+              ? attempt
+                ? label(attempt)
+                : stage === 'APPROVED'
+                  ? '交付快照'
+                  : '候选改动'
+              : '工作区'
         }
         remove={onRemoveComment}
         save={(mark, comment) =>
@@ -446,6 +465,25 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
     <div ref={pane} className="pane-fill diff-pane">
       {/* 极简工具头 */}
       {renderSubToolbar()}
+      {(writeback?.review || writeback?.pending) && (
+        <div className="merge-notice" role="status">
+          {mergeNotice(writeback)}
+          {writeback.review && !finalDiff && (
+            <button
+              type="button"
+              className="btn-orca"
+              onClick={() => {
+                setWorktree(false)
+                filterMember('')
+                chooseAttempt('')
+                followLatest(false)
+              }}
+            >
+              查看最终差异
+            </button>
+          )}
+        </div>
+      )}
 
       {snapshot && state?.project && (
         <div className="ct-history" data-attempt={attempt?.id} data-author={attempt?.agentId}>

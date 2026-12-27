@@ -2,10 +2,10 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { errorInfo } from './errorInfo.mjs'
-import { childEnv, localWorkspace, protectedFile } from './runtimeSafety.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { childEnv, localWorkspace, protectedFile } from './runtimeSafety.mts'
 
-import { httpError } from './store.mjs'
+import { httpError } from './store.mts'
 
 // 使用分段构造，避免源码本身被外层回复解包器识别为文件边界。
 const FILE_SUFFIX = '>'.repeat(3)

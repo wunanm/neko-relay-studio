@@ -3,8 +3,8 @@ import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync } f
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { SqlStore } from './contracts.mjs'
-import { errorInfo } from './errorInfo.mjs'
-import { httpError } from './store.mjs'
+import { errorInfo } from './errorInfo.mts'
+import { httpError } from './store.mts'
 
 // A portable task backup is an untrusted input. It must never be a source of
 // executable paths, host permissions, prompt injection permissions or MCP pins.

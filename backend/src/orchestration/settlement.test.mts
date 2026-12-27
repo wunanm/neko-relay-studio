@@ -1,10 +1,10 @@
-import { stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { ageHolds, committedMicros } from './settlement.mjs'
-import { transition } from './workflow.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { ageHolds, committedMicros } from './settlement.mts'
+import { transition } from './workflow.mts'
 
 async function billable(t: import('node:test').TestContext, invoke: unknown) {
   const connection = { connectionId: 'demo', accountKey: 'test', configVersion: 1 }

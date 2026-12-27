@@ -688,7 +688,7 @@ export type Task = {
           id: string
           start: number
           end: number
-          before: string
+          before: string | null
           options: { nodeId: string; text: string | null }[]
         }[]
       }[]
@@ -702,6 +702,7 @@ export type Task = {
       conflicts: number
     }[]
     project?: {
+      writebackSource?: Record<string, string | null>
       reviewedExtras?: { path: string; kind: 'dependency' | 'test' | 'other'; hash: string; value: string }[]
       projectTests?: { id: 'go' | 'rust' | 'mixed'; targets: TestTarget[] }
       python?: boolean
@@ -1040,6 +1041,7 @@ export function registerNames(members: { agentId: string; displayName?: string }
   for (const a of members)
     if (a.agentId.startsWith('api-') && a.displayName) customNames.set(a.agentId, a.displayName)
 }
+
 import { catSeat, friendlyModelName } from './models'
 export const nameOf = (id: string) =>
   id.startsWith('neko:claude-')

@@ -1,16 +1,16 @@
-import { createdId, verifiedTask } from './verifiedTask.mjs'
-import { finishVerification } from './verificationRetention.mjs'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { lstat, mkdir, mkdtemp, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 // Prepare a real persisted conflict via the production scheduler using two offline test writers.
 // Start the desktop in a private profile. All human decisions below go through the live controls.
 import { chromium } from 'playwright-core'
-import { createOrchestrationApi } from '../../backend/src/orchestration/api.mjs'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
-import { mkdtemp, writeFile, readFile, mkdir, unlink, rename, lstat } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { setTimeout as wait } from 'node:timers/promises'
-import path from 'node:path'
-import assert from 'node:assert/strict'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
+import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
+import { finishVerification } from './verificationRetention.mts'
+import { createdId, verifiedTask } from './verifiedTask.mts'
 
 const dir = await mkdtemp(path.join(verificationRoot, 'merge-ui-')),
   profile = path.join(dir, 'profile'),
@@ -132,10 +132,12 @@ try {
   await api.close()
 }
 
-const desktop = path.resolve(import.meta.dirname, '..'),
+const source = path.resolve(import.meta.dirname, '../..')
+const root = path.basename(source) === '.dist-node' ? path.dirname(source) : source
+const desktop = path.join(root, 'desktop'),
   exe = process.argv[2]
     ? path.resolve(process.argv[2])
-    : path.join(desktop, 'node_modules/electron/dist/electron.exe')
+    : process.env.NEKO_VERIFY_ELECTRON || path.join(desktop, 'node_modules/electron/dist/electron.exe')
 const args = [
   `--user-data-dir=${profile}`,
   '--remote-debugging-address=127.0.0.1',
@@ -205,6 +207,9 @@ try {
   await button('稍后设置')
     .click({ timeout: 4500 })
     .catch(() => {})
+  await button('全部项目').click()
+  await page.locator('.orca-main').waitFor()
+  page.setDefaultTimeout(15000)
   const panel = page.getByRole('region', { name: '共享文件合并' })
   if (!(await panel.isVisible())) await page.getByText('配送规则 · 合并核对', { exact: true }).first().click()
   await panel.waitFor()
@@ -212,7 +217,7 @@ try {
   assert(await choose.isDisabled())
   const cdp = await page.context().newCDPSession(page)
   if (process.env.NEKO_VERIFY_TARGETS === '1')
-    await (await import('./verify-shell-targets.mjs')).shellTargets({
+    await (await import('./verify-shell-targets.mts')).shellTargets({
       page,
       cdp,
       capture,
@@ -222,7 +227,7 @@ try {
     })
   if (process.env.NEKO_VERIFY_WORKBENCH === '1') {
     page.setDefaultTimeout(13500)
-    await (await import('./verify-workbench.mjs')).verifyWorkbench({ page, cdp, capture, route, url })
+    await (await import('./verify-workbench.mts')).verifyWorkbench({ page, cdp, capture, route, url })
     page.setDefaultTimeout(45000)
   }
   for (const [width, height] of [
@@ -267,9 +272,62 @@ try {
   await capture('consent')
   await page.keyboard.press('Space')
   assert(await commit.isEnabled())
-  await commit.click()
-  await page.getByText('已按通过验收的版本写入项目。').first().waitFor()
-  assert.equal(await readFile(script, 'utf8'), original.replace('4', '8').replace('0', '2'))
+  const retained = '// from editor\n'
+  const unrelated = path.join(site, 'notes.txt')
+  await writeFile(unrelated, 'outside the write scope')
+  await writeFile(script, original.concat(retained))
+  await button('刷新任务').click()
+  const final = button('确认最终差异并写入')
+  await final.waitFor()
+  assert(await final.isDisabled())
+  assert(!(await consent.isChecked()))
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 1380,
+    height: 860,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  const tab = (text: string) =>
+    activePage.locator('.pane-tabs button').filter({ hasText: text }).first().click()
+  await tab('Diff')
+  await page.locator('.merge-notice').filter({ hasText: '无冲突融合' }).first().waitFor()
+  await capture('external-clean')
+  await tab('进度')
+  await consent.check()
+  const conflict = original.replace('4', '7').concat(retained)
+  await writeFile(script, conflict)
+  await final.click()
+  const external = page.getByRole('region', { name: '核对外部修改' })
+  await external.waitFor()
+  assert.equal(await readFile(script, 'utf8'), conflict)
+  const preview = button('预览合并结果')
+  assert(await preview.isDisabled())
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 960,
+    height: 620,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  await external.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  assert(
+    await external.evaluate(
+      (e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().right <= innerWidth + 1
+    )
+  )
+  await external.getByRole('radio', { name: '采纳 任务候选' }).first().focus()
+  await page.keyboard.press('Space')
+  await capture('external-conflict')
+  await preview.click()
+  await final.waitFor()
+  assert(await final.isDisabled())
+  await consent.check()
+  await final.click()
+  await page
+    .getByText(/已按确认的合并版本写入/)
+    .first()
+    .waitFor()
+  assert.equal(await readFile(script, 'utf8'), original.replace('4', '8').replace('0', '2').concat(retained))
+  assert.equal(await readFile(unrelated, 'utf8'), 'outside the write scope')
   await assert.rejects(lstat(path.join(site, from)), { code: 'ENOENT' })
   assert.equal(await readFile(path.join(site, to, leaf), 'utf8'), original)
   assert((await lstat(path.join(site, to, 'local/empty'))).isDirectory())
@@ -278,7 +336,7 @@ try {
   assert.equal(task.orchestration.invocations.length, 3)
   assert.equal(task.orchestration.mergeDecisions.length, 1)
   if (process.env.NEKO_VERIFY_TARGETS === '1')
-    await (await import('./verify-shell-targets.mjs')).shellTargets({
+    await (await import('./verify-shell-targets.mts')).shellTargets({
       page,
       cdp,
       capture,
@@ -286,7 +344,7 @@ try {
       url,
       completed: true,
     })
-  await page.getByRole('button', { name: /^新建/ }).first().click()
+  await button('高级新建任务').click()
   const modal = page.getByRole('dialog', { name: '新建任务' })
   const setup = modal.getByRole('button', { name: '自定义设置' })
   if ((await setup.getAttribute('aria-expanded')) === 'false') await setup.click()
@@ -303,7 +361,7 @@ try {
   assert(await field.evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
   assert.deepEqual(errors, [])
   console.log(
-    'PASS conflict restored, directory tree, desktop and narrow layout, keyboard, tests, final write without replay'
+    'PASS contributor conflict, external merge, stale review, hunk selection, directory tree, desktop and narrow layout, keyboard, final write without replay'
   )
 } catch (e) {
   if (page) await capture('issue').catch(() => {})

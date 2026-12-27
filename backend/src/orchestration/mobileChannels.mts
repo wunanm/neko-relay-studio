@@ -1,16 +1,16 @@
 import type { ChatBody, StoreHandle } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import type { ChannelDirectory } from './drivers/channelMembers.mjs'
-import type { ApprovedDevice, Device, PhoneInput } from './remoteGate.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import type { ChannelDirectory } from './drivers/channelMembers.mts'
+import type { ApprovedDevice, Device, PhoneInput } from './remoteGate.mts'
 
 type MessageInput = ChatBody & {
   channelId: string
   relay?: { members: { id: string; key: string }[]; limit: number }
 }
 
-import { mobileAvatar } from './mobilePortraits.mjs'
-import { phoneEvents } from './phoneEvents.mjs'
-import { deny } from './remoteGate.mjs'
+import { mobileAvatar } from './mobilePortraits.mts'
+import { phoneEvents } from './phoneEvents.mts'
+import { deny } from './remoteGate.mts'
 
 const allowed = new Set([
   'channelId',

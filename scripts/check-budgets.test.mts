@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { assetBytes, dependencyCounts, desktopLimits, initialAssets, violations } from './check-budgets.mjs'
-import { median, probeEnvironment } from './sample-desktop.mjs'
+import { assetBytes, dependencyCounts, desktopLimits, initialAssets, violations } from './check-budgets.mts'
+import { median, probeEnvironment } from './sample-desktop.mts'
 
 test('budgets / entry imports count once, lazy files only count when opened at startup', async (t) => {
   const web = await mkdtemp(path.join(tmpdir(), 'neko-assets-'))

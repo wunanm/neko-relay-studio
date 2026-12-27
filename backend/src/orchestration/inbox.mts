@@ -1,10 +1,10 @@
 import type { SqlStore } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
+import { errorInfo } from '../errorInfo.mts'
 // The receiver owns one provider connection. Only an executor can consume its
 // sealed reply, run local tools and save a checkpoint. Neither role can retry.
-import { recoverReply, rememberLookup } from './codexReceipt.mjs'
+import { recoverReply, rememberLookup } from './codexReceipt.mts'
 import { createHash, randomUUID } from 'node:crypto'
-import { childEnv } from '../runtimeSafety.mjs'
+import { childEnv } from '../runtimeSafety.mts'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -40,7 +40,7 @@ export function spawnTurn(
         : agentId
           ? ['AGY_CONFIG_DIR', 'NEKO_AGY_ACCOUNT_KEY']
           : []
-  const child = spawn(process.execPath, [fileURLToPath(new URL('./turnWorker.mjs', import.meta.url))], {
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./turnWorker.mts', import.meta.url))], {
     stdio: ['pipe', 'ignore', 'ignore'],
     detached: true,
     windowsHide: true,

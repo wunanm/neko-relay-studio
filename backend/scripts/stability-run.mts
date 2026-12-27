@@ -1,16 +1,16 @@
-import type { Invocation, Ledger, BrowserCase } from './verification-evidence.mjs'
-import { evidence as readEvidence } from './verification-evidence.mjs'
+import type { Invocation, Ledger, BrowserCase } from './verification-evidence.mts'
+import { evidence as readEvidence } from './verification-evidence.mts'
 // Sequential, opt-in real providers. No resume or operator approval path.
-import { verificationRoot } from './verification-temp.mjs'
+import { verificationRoot } from './verification-temp.mts'
 import { existsSync } from 'node:fs'
-import { directoryCase } from './stability-directory.mjs'
-import { stopAt, restartSeries } from './stability-series.mjs'
-import { root, scenarios as standard, contract } from './stability-projects.mjs'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { bailianResources } from '../src/orchestration/ledger.mjs'
+import { directoryCase } from './stability-directory.mts'
+import { stopAt, restartSeries } from './stability-series.mts'
+import { root, scenarios as standard, contract } from './stability-projects.mts'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { bailianResources } from '../src/orchestration/ledger.mts'
 import { readFile, writeFile, mkdir, cp, mkdtemp, readdir } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { verificationBrowser } from './verification-browser.mjs'
+import { verificationBrowser } from './verification-browser.mts'
 import { spawnSync, execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -67,13 +67,13 @@ async function version() {
   const code: Record<string, string> = {}
   for (const dir of ['backend/src', 'backend/scripts']) {
     for (const [file, hash] of Object.entries(await fingerprint(path.join(root, dir))))
-      if (file.endsWith('.mjs')) code[`${dir}/${file}`] = hash
+      if (file.endsWith('.mts')) code[`${dir}/${file}`] = hash
   }
   for (const file of [
     'backend/package.json',
-    'desktop/browserAcceptance.mjs',
-    'desktop/scripts/cloudwave-browser.mjs',
-    'desktop/visualProbe.mjs',
+    'desktop/browserAcceptance.mts',
+    'desktop/scripts/cloudwave-browser.mts',
+    'desktop/visualProbe.mts',
     'frontend/node_modules/typescript/lib/tsc.js',
     'frontend/node_modules/typescript/lib/_tsc.js',
   ]) {
@@ -141,7 +141,7 @@ if (['--live', '--series'].includes(process.argv[2])) {
     const dir = path.join(batch, name)
     const start = new Date()
     const run = (script: string, args: string[]) =>
-      spawnSync(process.execPath, [path.join(import.meta.dirname, `${script}.mjs`), ...args], {
+      spawnSync(process.execPath, [path.join(import.meta.dirname, `${script}.mts`), ...args], {
         stdio: 'inherit',
         windowsHide: true,
       })

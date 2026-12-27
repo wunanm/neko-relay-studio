@@ -1,6 +1,6 @@
 import type { CaseItem } from '../contracts.mjs'
-import { retainedPaths } from './fileOps.mjs'
-import { suiteHash, validScenario } from './browserCases.mjs'
+import { retainedPaths } from './fileOps.mts'
+import { suiteHash, validScenario } from './browserCases.mts'
 
 export const testKinds = ['call', 'throws', 'json', 'contains', 'excludes']
 export const generatedTestFile = '.neko-acceptance.test.mjs'

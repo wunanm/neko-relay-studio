@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { AgentRun, RuntimeMember } from '../../contracts.mjs'
-import { catalog, onboarding, type Registration, registration, resolveDriver } from './catalog.mjs'
-import { memberRecord } from './memberRegistry.mjs'
+import { catalog, onboarding, type Registration, registration, resolveDriver } from './catalog.mts'
+import { memberRecord } from './memberRegistry.mts'
 
-export { identity } from './catalog.mjs'
+export { identity } from './catalog.mts'
 
 const digest = (s: unknown) => createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 24)
 function check(ok: unknown, message: string): asserts ok {

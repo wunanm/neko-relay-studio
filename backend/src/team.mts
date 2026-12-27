@@ -1,10 +1,10 @@
 import net from 'node:net'
-import { isValidGptModelId } from './bridges.mjs'
-import { fishMode } from './fish.mjs'
-import { normalizeRelativePath } from './handoffBuilder.mjs'
-import { FISH_REASONING_EFFORTS } from './orchestration/drivers/fish.mjs'
-import { proxyPort } from './orchestration/drivers/shared/proxy.mjs'
-import { httpError } from './store.mjs'
+import { isValidGptModelId } from './bridges.mts'
+import { fishMode } from './fish.mts'
+import { normalizeRelativePath } from './handoffBuilder.mts'
+import { FISH_REASONING_EFFORTS } from './orchestration/drivers/fish.mts'
+import { proxyPort } from './orchestration/drivers/shared/proxy.mts'
+import { httpError } from './store.mts'
 
 export { proxyPort }
 export function workerModel(model: string) {
@@ -121,4 +121,4 @@ export const supportsImages = (model: string, direct = false) =>
     : model === 'kimi'
       ? /k2\.[5-9]|vision|vl/i.test(process.env.KIMI_MODEL || '')
       : !['acp', 'neko-acp'].includes(model)
-export * from './orchestration/drivers/bailian/cli.mjs'
+export * from './orchestration/drivers/bailian/cli.mts'

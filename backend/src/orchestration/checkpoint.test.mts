@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -6,8 +6,8 @@ import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { captureBaseline } from './workspace/baseline.mjs'
-import { createMemberWorkspace } from './workspace/materialize.mjs'
+import { captureBaseline } from './workspace/baseline.mts'
+import { createMemberWorkspace } from './workspace/materialize.mts'
 import {
   collectChanges,
   listCheckpoints,
@@ -15,7 +15,7 @@ import {
   restoreCheckpoint,
   resumeMemberWorkspace,
   saveCheckpoint,
-} from './workspace/checkpoint.mjs'
+} from './workspace/checkpoint.mts'
 
 async function fixture(t: import('node:test').TestContext, git = false) {
   const dir = await mkdtemp(path.join(tmpdir(), 'neko-restart-'))
@@ -87,7 +87,7 @@ test('checkpoint / Git-independent cumulative and incremental changes, explicit 
 // and during the next capture, bypassing finally handlers and in-memory state.
 test('restart / killed process preserves unsaved files and last published checkpoint', async (t) => {
   const { options } = await fixture(t)
-  const moduleURL = new URL('./workspace/checkpoint.mjs', import.meta.url).href
+  const moduleURL = new URL('./workspace/checkpoint.mts', import.meta.url).href
   const script = [
     'import {writeFile} from "node:fs/promises"; import path from "node:path";',
     `import {listMemberWorkspaces,saveCheckpoint} from ${JSON.stringify(moduleURL)};`,

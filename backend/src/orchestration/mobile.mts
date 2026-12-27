@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { PhoneRights } from '../../../frontend/src/types/phone.js'
 import type { JobRecord, JobState, RuntimeMember, StoreHandle } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { registration } from './drivers/catalog.mjs'
-import type { ChannelDirectory } from './drivers/channelMembers.mjs'
-import { mobileChannels } from './mobileChannels.mjs'
-import type { ApprovedDevice, PhoneInput, PhoneOptions } from './remoteGate.mjs'
-import { deny, remoteGate } from './remoteGate.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { registration } from './drivers/catalog.mts'
+import type { ChannelDirectory } from './drivers/channelMembers.mts'
+import { mobileChannels } from './mobileChannels.mts'
+import type { ApprovedDevice, PhoneInput, PhoneOptions } from './remoteGate.mts'
+import { deny, remoteGate } from './remoteGate.mts'
 
 const base = '/api/orchestration/tasks'
 const limit = 256 * 1024
@@ -178,7 +178,7 @@ export function mobile({
   ) => Promise<unknown>
   agents: RuntimeMember[]
   store: StoreHandle
-  runtime: ReturnType<typeof import('./driverPools.mjs').driverRuntime>
+  runtime: ReturnType<typeof import('./driverPools.mts').driverRuntime>
   directoryForChat: () => ChannelDirectory
 }) {
   const chat = mobileChannels({ open, store, runtime, directoryForChat })

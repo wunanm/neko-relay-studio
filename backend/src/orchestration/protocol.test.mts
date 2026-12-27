@@ -1,26 +1,27 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   canTransition,
   transitionSchema,
   validateRequest,
-  validGlobalEvent,
   validChannelFrame,
-} from '../../../packages/protocol/runtime.mjs'
-import { guardedRoutes } from './routes/index.mjs'
+  validGlobalEvent,
+} from '../../../packages/protocol/index.mts'
+import { guardedRoutes } from './routes/index.mts'
 
 test('compiled protocol is current and Zod license ships with desktop notices', async () => {
   const root = new URL('../../../', import.meta.url)
-  execFileSync(process.execPath, ['packages/protocol/build.mjs', '--check'], {
+  execFileSync(process.execPath, ['packages/protocol/build.mts', '--test-bundle'], {
     cwd: fileURLToPath(root),
     windowsHide: true,
   })
   const normalized = async (name: string) =>
     (await readFile(new URL(name, root), 'utf8')).trim().replaceAll(/\s+/g, ' ')
-  const license = await normalized('frontend/node_modules/zod/LICENSE')
+  const license = await normalized('node_modules/zod/LICENSE')
+  assert.equal(license, await normalized('frontend/node_modules/zod/LICENSE'))
   assert.ok((await normalized('docs/OSS-NOTICES.txt')).includes(license))
 })
 test('invalid payloads fail before any driver or task storage can run', async () => {

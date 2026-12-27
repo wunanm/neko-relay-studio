@@ -9,28 +9,28 @@ import type {
   TerminalEntry,
   TurnResult,
 } from '../../contracts.mjs'
-import { required } from '../../required.mjs'
-import { isLocalCli } from '../cliContract.mjs'
-import { triageSchema } from '../decisionRouter.mjs'
-import { toolStep, usesTools } from '../engineering.mjs'
-import { discoveryAccess } from '../exploration.mjs'
-import { fishExchange } from '../fishTools.mjs'
-import { assemblyPrompt, compilePage, integrationMeter } from '../integration.mjs'
-import type { reproduceReview } from '../isolatedJs.mjs'
-import { lessonPrompt } from '../lessons.mjs'
-import { sharedWriter } from '../merge.mjs'
-import { dependencies, nativeKey, nativePrompt, runNativeStep } from '../native.mjs'
-import { appendTerminal } from '../nativeConsole.mjs'
-import { isPlanning, plannerNode, schemaFor } from '../planner.mjs'
-import { checkCandidate } from '../project.mjs'
-import { recoveryPrompt, recoverySchema } from '../replan.mjs'
-import { readReview } from '../review.mjs'
-import { receiptId, reconcile } from '../settlement.mjs'
-import { leafModulePrompt, markupPacket } from '../staticContext.mjs'
-import { taskOperations } from '../taskOperations.mjs'
-import { triagePrompt } from '../tieredPlan.mjs'
-import { compareImages, comparisonSchema, visualNode } from '../visualComparison.mjs'
-import { previousFeedback, promptFor } from './promptBuilder.mjs'
+import { required } from '../../required.mts'
+import { isLocalCli } from '../cliContract.mts'
+import { triageSchema } from '../decisionRouter.mts'
+import { toolStep, usesTools } from '../engineering.mts'
+import { discoveryAccess } from '../exploration.mts'
+import { fishExchange } from '../fishTools.mts'
+import { assemblyPrompt, compilePage, integrationMeter } from '../integration.mts'
+import type { reproduceReview } from '../isolatedJs.mts'
+import { lessonPrompt } from '../lessons.mts'
+import { sharedWriter } from '../merge.mts'
+import { dependencies, nativeKey, nativePrompt, runNativeStep } from '../native.mts'
+import { appendTerminal } from '../nativeConsole.mts'
+import { isPlanning, plannerNode, schemaFor } from '../planner.mts'
+import { checkCandidate } from '../project.mts'
+import { recoveryPrompt, recoverySchema } from '../replan.mts'
+import { readReview } from '../review.mts'
+import { receiptId, reconcile } from '../settlement.mts'
+import { leafModulePrompt, markupPacket } from '../staticContext.mts'
+import { taskOperations } from '../taskOperations.mts'
+import { triagePrompt } from '../tieredPlan.mts'
+import { compareImages, comparisonSchema, visualNode } from '../visualComparison.mts'
+import { previousFeedback, promptFor } from './promptBuilder.mts'
 import type { Services } from './services.mjs'
 
 function hasFileOperations(project: { fileOps?: unknown[] }) {
@@ -105,7 +105,7 @@ export function createTurnExecutor({
     group?: import('./services.mjs').WorkGroup,
     planningPool?: import('../../contracts.mjs').RuntimeMember[],
     pickup = false,
-    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
+    firstPlan?: import('../desktopLaunch.mts').FirstPlan
   ) {
     const work = invokeOnce(task, call, controller, group, planningPool, pickup, firstPlan)
     if (pickup || !isLocalCli(call) || call.effectivePermissions.exec === 'native') return work
@@ -120,7 +120,7 @@ export function createTurnExecutor({
     group: import('./services.mjs').WorkGroup | undefined,
     planningPool: import('../../contracts.mjs').RuntimeMember[] | undefined,
     pickup: boolean,
-    firstPlan?: import('../desktopLaunch.mjs').FirstPlan
+    firstPlan?: import('../desktopLaunch.mts').FirstPlan
   ) {
     const agents = participants(task)
     const { id } = task
@@ -167,7 +167,7 @@ export function createTurnExecutor({
     let result: TurnResult | undefined
     let operations: Awaited<ReturnType<typeof taskOperations>> | undefined
     try {
-      const bindAccount = ({ accountKey, quota }: import('../drivers/runtime.mjs').AccountBinding) =>
+      const bindAccount = ({ accountKey, quota }: import('../drivers/runtime.mts').AccountBinding) =>
         !lifecycle.closed &&
         !controller.signal.aborted &&
         Boolean(
@@ -556,7 +556,7 @@ export function createTurnExecutor({
     ) {
       const objection = readReview(result.summary, '', undefined, false).reason
       if (objection)
-        reviewProbe = await (await import('../isolatedJs.mjs')).reproduceReview(
+        reviewProbe = await (await import('../isolatedJs.mts')).reproduceReview(
           task.orchestration.documents,
           objection,
           task.command,

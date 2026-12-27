@@ -1,12 +1,12 @@
 import type { JobRecord, RecordedCall, RuntimeMember } from '../../contracts.mjs'
-import { transport as agyTransport, entries as antigravity } from './antigravity/manifest.mjs'
-import { entries as bailian } from './bailian/manifest.mjs'
-import { entries as claude, transport as claudeTransport } from './claude/manifest.mjs'
-import { entries as codex, transport as codexTransport } from './codex/manifest.mjs'
-import { entries as kimi } from './kimi/manifest.mjs'
-import { entries as local } from './local/manifest.mjs'
-import { standardDriver } from './modelDrivers.mjs'
-import { entries as opencode } from './opencode/manifest.mjs'
+import { transport as agyTransport, entries as antigravity } from './antigravity/manifest.mts'
+import { entries as bailian } from './bailian/manifest.mts'
+import { entries as claude, transport as claudeTransport } from './claude/manifest.mts'
+import { entries as codex, transport as codexTransport } from './codex/manifest.mts'
+import { entries as kimi } from './kimi/manifest.mts'
+import { entries as local } from './local/manifest.mts'
+import { standardDriver } from './modelDrivers.mts'
+import { entries as opencode } from './opencode/manifest.mts'
 
 // Host-owned declarations only. Every entry requires an actual agent binding.
 // Relay, image support and pricing are independent of display identity.

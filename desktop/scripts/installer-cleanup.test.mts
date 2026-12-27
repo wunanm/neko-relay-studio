@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import cleanup from './installer-cleanup.cjs'
+import cleanup from './installer-cleanup.cts'
 
 const entry = 'resources/app/desktop/main.mjs'
 const extra = 'resources/app/backend/src/obsolete.mjs'

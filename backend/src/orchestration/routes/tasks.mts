@@ -1,16 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { errorInfo } from '../../errorInfo.mjs'
-import { imagePaths } from '../../media.mjs'
-import { required } from '../../required.mjs'
-import { collaborationRecords } from '../consultation.mjs'
-import { memberRegistry } from '../drivers/memberRegistry.mjs'
-import { gitDelivery } from '../gitDelivery.mjs'
-import { inspectReplan } from '../replan.mjs'
-import { ageHolds } from '../settlement.mjs'
-import { fail, publicTask, text } from '../taskDefinition.mjs'
-import { historyPage } from '../terminalJournal.mjs'
-import { createTaskCommands } from './taskCommands.mjs'
+import { errorInfo } from '../../errorInfo.mts'
+import { imagePaths } from '../../media.mts'
+import { required } from '../../required.mts'
+import { collaborationRecords } from '../consultation.mts'
+import { memberRegistry } from '../drivers/memberRegistry.mts'
+import { gitDelivery } from '../gitDelivery.mts'
+import { inspectReplan } from '../replan.mts'
+import { ageHolds } from '../settlement.mts'
+import { fail, publicTask, text } from '../taskDefinition.mts'
+import { historyPage } from '../terminalJournal.mts'
+import { createTaskCommands } from './taskCommands.mts'
 
 export function taskRoutes(services: import('./services.mjs').RouteServices) {
   const {
@@ -86,7 +86,7 @@ export function taskRoutes(services: import('./services.mjs').RouteServices) {
           s = task.orchestration
         if (!s.project?.engineering) fail(400, 'INVALID_PROJECT', '需要工程任务。')
         const report = await environment(task.workspacePath, s.project, s.planning?.native)
-        if (get(id).orchestration.planHash !== s.planHash)
+        if (store.readHeader(id)?.orchestration.planHash !== s.planHash)
           fail(409, 'ORCHESTRATION_CONFLICT', '计划已更新，请重新检查。')
         return { status: 200, body: report }
       }

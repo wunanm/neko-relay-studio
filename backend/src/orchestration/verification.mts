@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { JobRecord } from '../contracts.mjs'
-import { required } from '../required.mjs'
-import { acceptanceResults } from './acceptance.mjs'
-import { repair as repairApproved, testOwners } from './repair.mjs'
-import { transition } from './workflow.mjs'
+import { required } from '../required.mts'
+import { acceptanceResults } from './acceptance.mts'
+import { repair as repairApproved, testOwners } from './repair.mts'
+import { transition } from './workflow.mts'
 
 export function verifyDelivery(
   task: JobRecord,
@@ -18,8 +18,8 @@ export function verifyDelivery(
     repair?: typeof repairApproved
     hash: (value: unknown) => string
     checks: Record<string, unknown>
-    documentContext: typeof import('./engine/review.mjs').documentContext
-    reviewTargets: typeof import('./engine/review.mjs').reviewTargets
+    documentContext: typeof import('./engine/review.mts').documentContext
+    reviewTargets: typeof import('./engine/review.mts').reviewTargets
   }
 ) {
   const state = task.orchestration

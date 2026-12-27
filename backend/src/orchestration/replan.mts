@@ -1,20 +1,21 @@
-import { required } from '../required.mjs'
-import type { JobState, JobRecord, RuntimeMember } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { planningMinimum } from './team.mjs'
-import { planDigest } from './planner.mjs'
-import { changedFiles, snapshot, templateNodes } from './project.mjs'
-import { countedCalls } from './recovery.mjs'
-import { testOwners, logRevision } from './repair.mjs'
+import type { JobRecord, JobState, RuntimeMember } from '../contracts.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { required } from '../required.mts'
+import { writeTargets } from './incremental.mts'
+import { planDigest } from './planner.mts'
+import { changedFiles, snapshot, templateNodes } from './project.mts'
+import { countedCalls } from './recovery.mts'
+import { logRevision, testOwners } from './repair.mts'
 import {
-  planningPool,
   assignedTo,
-  replacement,
-  unavailable,
   assignPlan,
   chooseRecoveryReviewer,
-} from './scheduler.mjs'
-import { transition } from './workflow.mjs'
+  planningPool,
+  replacement,
+  unavailable,
+} from './scheduler.mts'
+import { planningMinimum } from './team.mts'
+import { transition } from './workflow.mts'
 
 function conflict(code: string, message: string): never {
   throw Object.assign(Error(message), { status: 409, code })
@@ -311,7 +312,13 @@ export async function inspectReplan(
   const changed = sources
     ? Object.keys(sources.baseline).filter((f) => sources.baseline[f] !== s.project.baseline[f])
     : s.project
-      ? await changedFiles(task, options)
+      ? await changedFiles(
+          task,
+          options,
+          s.status === 'awaiting_merge_approval' && s.documents
+            ? new Set(writeTargets(s).map((t) => t.file))
+            : undefined
+        )
       : []
   if (!changed.length && !replace && !resumeBudget && s.blockedReason !== 'WORKSPACE_CHANGED') return
   const hint = makeHint(s, changed, replace, resumeBudget)

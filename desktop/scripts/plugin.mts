@@ -1,7 +1,7 @@
 // Author utility. Private keys stay outside the plugin file and the app bundle.
 import { generateKeyPairSync, createPublicKey, sign, createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
-import { inspectPackage } from '../../backend/src/ecosystem.mjs'
+import { inspectPackage } from '../../backend/src/ecosystem.mts'
 
 const [action, key, manifest, out] = process.argv.slice(2)
 if (action === 'keygen' && key) {
@@ -24,5 +24,5 @@ if (action === 'keygen' && key) {
   console.log(info.id, info.version, 'SHA-256', info.hash)
 } else
   throw Error(
-    'node desktop/scripts/plugin.mjs keygen publisher.pem | sign publisher.pem manifest.json plugin.neko.json'
+    'node desktop/scripts/plugin.mts keygen publisher.pem | sign publisher.pem manifest.json plugin.neko.json'
   )

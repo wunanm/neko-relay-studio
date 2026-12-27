@@ -1,6 +1,6 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { TestReceipt, JobState, CaseItem } from '../contracts.mjs'
-import { reviewPairs } from './visualPairs.mjs'
+import { reviewPairs } from './visualPairs.mts'
 import { createHash } from 'node:crypto'
 
 export const viewports = [

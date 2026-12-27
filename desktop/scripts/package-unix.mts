@@ -1,4 +1,4 @@
-import { checkBudgets } from '../../scripts/check-budgets.mjs'
+import { checkBudgets } from '../../scripts/check-budgets.mts'
 // Native preview builds only. This script never publishes, elevates, disables the
 // Chromium sandbox or treats an ad-hoc signature as formal release evidence.
 import path from 'node:path'
@@ -18,11 +18,11 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
-import { sha } from '../profileStore.mjs'
-import { checkSetup, parseManifest } from '../updates.mjs'
-import { platformTarget, stageApplication } from './package-files.mjs'
-import { version } from './branding.mjs'
-import { inspectRuntime, sealRuntime } from '../portableRuntime.mjs'
+import { sha } from '../profileStore.mts'
+import { checkSetup, parseManifest } from '../updates.mts'
+import { platformTarget, stageApplication } from './package-files.mts'
+import { version } from './branding.mts'
+import { inspectRuntime, sealRuntime } from '../portableRuntime.mts'
 
 const target = platformTarget()
 if (!['linux', 'darwin'].includes(process.platform) || process.env.NEKO_RELEASE === '1')
@@ -177,10 +177,10 @@ try {
   const executableSha256 = await sha(exe)
   inspectRuntime(exe, config, version, runtime.runtimeSha256, executableSha256)
   if (process.env.NEKO_VERIFY_PACKAGE === '1') {
-    execute(exe, [path.join(desktop, 'scripts/verify-terminal.mjs')], {
+    execute(exe, [path.join(desktop, '../.dist-node/desktop/scripts/verify-terminal.mjs')], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     })
-    execute(process.execPath, [path.join(desktop, 'scripts/verify-win.mjs'), exe])
+    execute(process.execPath, [path.join(desktop, 'scripts/verify-win.mts'), exe])
   }
   if (mac) {
     execute('/usr/bin/hdiutil', [

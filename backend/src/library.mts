@@ -8,8 +8,8 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import type { JobRecord } from './contracts.mjs'
-import { rankSources } from './rankSources.mjs'
-import { atomicWriteJson, httpError } from './store.mjs'
+import { rankSources } from './rankSources.mts'
+import { atomicWriteJson, httpError } from './store.mts'
 
 const base = path.resolve(
   process.env.NEKO_LIBRARY ||

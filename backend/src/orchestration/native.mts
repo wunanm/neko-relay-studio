@@ -1,4 +1,5 @@
-import type { AccountBinding, NativeRequest } from './drivers/runtime.mjs'
+import type { AccountBinding, NativeRequest } from './drivers/runtime.mts'
+
 type NativeSession = NonNullable<RecordedCall['native']>
 type NativeStep = {
   home: string
@@ -11,7 +12,7 @@ type NativeStep = {
     pythonWheels?: string
     signal: AbortSignal
     assembly?: boolean
-    markup?: false | ReturnType<typeof import('./staticContext.mjs').markupPacket>
+    markup?: false | ReturnType<typeof import('./staticContext.mts').markupPacket>
     reopen?: NativeSession
     incremental?: boolean
     prompt: string
@@ -39,43 +40,45 @@ type NativeStep = {
   pythonExecutable?: string
   pythonWheels?: string
 }
-import { required } from '../required.mjs'
+
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import type {
-  StepSpec,
-  JobState,
   JobRecord,
-  RuntimeMember,
+  JobState,
   RecordedCall,
+  RuntimeMember,
+  StepSpec,
   TerminalEntry,
   TokenCount,
 } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { byteLimit, singleFileLimit } from './reviewBatches.mjs'
-import { changeReview } from './exploration.mjs'
-import { preparePython } from './pythonEnv.mjs'
-import { runPytest, memberPytestCommand, compileMember } from './pytest.mjs'
-import { hostTools } from './hostTools.mjs'
-import { operationsFor } from './fileOps.mjs'
-import { integratedFiles, sharedWriter, hasConflictMarkers } from './merge.mjs'
-import path from 'node:path'
-import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises'
-import { captureBaseline, loadBaseline } from './workspace/baseline.mjs'
-import { contains, fail, localDirectory } from './workspace/policy.mjs'
-import { scanManifest, sha256 } from './workspace/manifest.mjs'
-import { createMemberWorkspace, workspacePolicy } from './workspace/materialize.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { validateWorkspaceFile, writeWorkspaceText } from '../handoffBuilder.mts'
+import { required } from '../required.mts'
+import { changeReview } from './exploration.mts'
+import { operationsFor } from './fileOps.mts'
+import { fishExchange } from './fishTools.mts'
+import { hostTools } from './hostTools.mts'
+import { writeTargets } from './incremental.mts'
+import { patchScript } from './integration.mts'
+import { hasConflictMarkers, integratedFiles, sharedWriter } from './merge.mts'
+import { nativeConsole } from './nativeConsole.mts'
+import { continuation, contractHash } from './nativeContext.mts'
+import { compileMember, memberPytestCommand, runPytest } from './pytest.mts'
+import { preparePython } from './pythonEnv.mts'
+import { byteLimit, singleFileLimit } from './reviewBatches.mts'
+import { skillHints } from './skillHints.mts'
+import { assemblyContext, resumeAssembly } from './staticContext.mts'
+import { baselineManifest, captureBaseline, loadBaseline } from './workspace/baseline.mts'
 import {
   collectChanges,
   listMemberWorkspaces,
   resumeMemberWorkspace,
   saveCheckpoint,
-} from './workspace/checkpoint.mjs'
-import { validateWorkspaceFile, writeWorkspaceText } from '../handoffBuilder.mjs'
-import { assemblyContext, resumeAssembly } from './staticContext.mjs'
-import { patchScript } from './integration.mjs'
-import { skillHints } from './skillHints.mjs'
-import { nativeConsole } from './nativeConsole.mjs'
-import { contractHash, continuation } from './nativeContext.mjs'
-import { fishExchange } from './fishTools.mjs'
+} from './workspace/checkpoint.mts'
+import { scanManifest, sha256 } from './workspace/manifest.mts'
+import { createMemberWorkspace, workspacePolicy } from './workspace/materialize.mts'
+import { contains, fail, localDirectory } from './workspace/policy.mts'
 
 const roots = (home: string, project: string) => ({
   project,
@@ -114,10 +117,29 @@ export async function authorizeNative(
   return receipt
 }
 
-export async function verifyNativeProject(home: string, task: JobRecord) {
+export async function verifyNativeProject(
+  home: string,
+  task: JobRecord,
+  stage: 'checkpoint' | 'writeback' = task.orchestration.status === 'awaiting_merge_approval'
+    ? 'writeback'
+    : 'checkpoint'
+) {
   const receipt = task.orchestration.project.nativeBase
   if (!receipt) return
   const { store, project } = roots(home, task.workspacePath)
+  if (stage === 'writeback') {
+    const base = await baselineManifest(store, receipt)
+    const policy = workspacePolicy(base, project)
+    for (const { file } of writeTargets(task.orchestration)) {
+      await validateWorkspaceFile(project, file, policy)
+      if (
+        (base.files[file]?.sha256 ?? null) !== task.orchestration.project.baseline[file] ||
+        policy.protectedPaths.some((p) => contains(p, path.join(project, file)))
+      )
+        fail('BASELINE_CORRUPT', '写入范围与已授权的原生基线不符。')
+    }
+    return
+  }
   const base = await loadBaseline(store, receipt)
   const current = await scanManifest(project, workspacePolicy(base, project))
   if (current.baselineHash !== base.baselineHash) fail('WORKSPACE_CHANGED', '原项目有外部改动，请重新核对。')
@@ -352,7 +374,7 @@ export type NativeStepResult = {
   history?: {
     role: string
     content: string
-    tool_calls?: import('./drivers/shared/completion.mjs').ToolCall[]
+    tool_calls?: import('./drivers/shared/completion.mts').ToolCall[]
     tool_call_id?: string
   }[]
   continueTools?: boolean

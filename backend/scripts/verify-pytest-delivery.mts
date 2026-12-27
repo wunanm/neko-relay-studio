@@ -1,14 +1,14 @@
-import type { Invocation } from './verification-evidence.mjs'
+import type { Invocation } from './verification-evidence.mts'
 // Independent black-box checks. Never write to the delivered project or feed
 // feedback to a member. Use a fresh copy and a new private interpreter.
-import { verificationRoot } from './verification-temp.mjs'
+import { verificationRoot } from './verification-temp.mts'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import path from 'node:path'
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { preparePython } from '../src/orchestration/pythonEnv.mjs'
-import { scanManifest, sha256 } from '../src/orchestration/workspace/manifest.mjs'
+import { preparePython } from '../src/orchestration/pythonEnv.mts'
+import { scanManifest, sha256 } from '../src/orchestration/workspace/manifest.mts'
 
 const dir = path.resolve(process.argv[2])
 assert.equal(path.dirname(dir), verificationRoot)

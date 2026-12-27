@@ -3,9 +3,9 @@ import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { resolveSafePath, validateWorkspaceFile } from './handoffBuilder.mjs'
-import { childEnv } from './runtimeSafety.mjs'
-import { httpError } from './store.mjs'
+import { resolveSafePath, validateWorkspaceFile } from './handoffBuilder.mts'
+import { childEnv } from './runtimeSafety.mts'
+import { httpError } from './store.mts'
 
 const IGNORED_NAMES = new Set([
   '.git',

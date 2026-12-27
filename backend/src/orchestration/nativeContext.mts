@@ -1,4 +1,4 @@
-import { sha256 } from './workspace/manifest.mjs'
+import { sha256 } from './workspace/manifest.mts'
 
 // Only omit content already delivered to the same confirmed thread.
 function contract(prompt: string) {

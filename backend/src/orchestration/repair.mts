@@ -1,9 +1,9 @@
 import type { JobState, CaseItem, RuntimeMember } from '../contracts.mjs'
-import { includeExtras } from './reviewedChanges.mjs'
-import { integratedFiles, integrate } from './merge.mjs'
-import { countedCalls } from './recovery.mjs'
-import { assignedTo, handoff } from './scheduler.mjs'
-import { transition } from './workflow.mjs'
+import { includeExtras } from './reviewedChanges.mts'
+import { integratedFiles, integrate } from './merge.mts'
+import { countedCalls } from './recovery.mts'
+import { assignedTo, handoff } from './scheduler.mts'
+import { transition } from './workflow.mts'
 
 // A relay's final writer owns the integrated file. A race keeps only the chosen lane.
 export function testOwners(state: JobState, paths: string[]) {

@@ -18,7 +18,7 @@ export type AuxiliaryOperation = {
 }
 export type TerminalEntry = { seq: number; channel: string; text: string; at: string }
 export interface FlightProgress {
-  account?: import('./orchestration/drivers/runtime.mjs').AccountBinding
+  account?: import('./orchestration/drivers/runtime.mts').AccountBinding
   requestId?: string
   lookup?: object
   session: NonNullable<RecordedCall['native']>
@@ -28,13 +28,13 @@ export interface FlightProgress {
   context?: object
   preview?: string
 }
-export type TurnResult = import('./orchestration/native.mjs').NativeStepResult & {
+export type TurnResult = import('./orchestration/native.mts').NativeStepResult & {
   toolEvent?: RecordedCall['tool']
   proposal?: Pick<NonNullable<JobState['scopeDrafts']>[string], 'changes' | 'files' | 'baselineHash'>
 }
 
 import type { DatabaseSync } from 'node:sqlite'
-import type { Driver } from './orchestration/drivers/runtime.mjs'
+import type { Driver } from './orchestration/drivers/runtime.mts'
 export type SpendCap = {
   source: string
   verificationMethod: string
@@ -75,9 +75,9 @@ export type BillingResources = {
   ) => { authorized: boolean; providerSpendCap?: SpendCap } | undefined
 }
 export type SqlStore = DatabaseSync
-export type StoreHandle = ReturnType<typeof import('./orchestration/apiStore.mjs').createApiStore>
+export type StoreHandle = ReturnType<typeof import('./orchestration/apiStore.mts').createApiStore>
 export type FixtureRequest = Awaited<
-  ReturnType<typeof import('./orchestration/fixture.mjs').fixture>
+  ReturnType<typeof import('./orchestration/fixture.mts').fixture>
 >['request']
 
 export interface StepSpec {
@@ -259,7 +259,7 @@ export interface JobState {
   decisionTier?: DecisionTier
   verificationTier?: VerificationTier
   recon?: ReconSnapshot
-  environment?: Awaited<ReturnType<typeof import('./orchestration/environment.mjs').checkEnvironment>>
+  environment?: Awaited<ReturnType<typeof import('./orchestration/environment.mts').checkEnvironment>>
   status: string
   plan: PlanState
   planVersion: number
@@ -296,7 +296,7 @@ export interface JobState {
   }[]
   attempts: TrialAttempt[]
   decisions: { kind?: string; nodeId?: string; callId?: string; action?: string; [key: string]: unknown }[]
-  evidence: import('./orchestration/acceptance.mjs').AcceptanceState['evidence']
+  evidence: import('./orchestration/acceptance.mts').AcceptanceState['evidence']
   reviews: {
     reason?: string
     conflictingReading?: string
@@ -334,7 +334,7 @@ export interface JobState {
     nodeIds: string[]
     passed: string[]
   }
-  context: Awaited<ReturnType<typeof import('./orchestration/projectContext.mjs').prepareContext>>
+  context: Awaited<ReturnType<typeof import('./orchestration/projectContext.mts').prepareContext>>
   memory: { notes: { id: string; at: string; text: string }[] }
   workspaces: Record<
     string,
@@ -441,11 +441,11 @@ export interface JobState {
   reviewedExtras?: string[]
   historyDegraded?: boolean
   firstCandidate?: string
-  acceptance: import('./orchestration/acceptance.mjs').AcceptanceState['acceptance']
+  acceptance: import('./orchestration/acceptance.mts').AcceptanceState['acceptance']
 }
 export interface JobRecord {
   replan?: NonNullable<
-    Awaited<ReturnType<typeof import('./orchestration/replan.mjs').inspectReplan>>
+    Awaited<ReturnType<typeof import('./orchestration/replan.mts').inspectReplan>>
   >['hint'] & { reviewers?: string[] }
   workspaceError?: string
   id: string
@@ -473,7 +473,7 @@ export interface AgentRun {
   directScope?: string
   conversationScope?: string
   onRequestId?: (id: string) => void
-  bindAccount: (account: import('./orchestration/drivers/runtime.mjs').AccountBinding) => boolean
+  bindAccount: (account: import('./orchestration/drivers/runtime.mts').AccountBinding) => boolean
   prompt: string
   signal: AbortSignal
   images?: string[]
@@ -509,7 +509,7 @@ export type RuntimeMember = Driver & {
     node: StepSpec,
     plan: PlanState
   ) =>
-    | ReturnType<ReturnType<typeof import('./orchestration/experience.mjs').installExperience>['lookup']>
+    | ReturnType<ReturnType<typeof import('./orchestration/experience.mts').installExperience>['lookup']>
     | undefined
   health?: { remaining?: number | null; reason?: string; checkedAt?: string; status?: string }
 }
@@ -558,6 +558,8 @@ export interface RuntimePolicy {
   unknownResources: { grantsAllowed: boolean; allowedKinds: string[] }
 }
 export interface ProjectSettings {
+  writebackSource?: Record<string, string | null>
+  workspaceIdentity?: string
   [property: string]: unknown
   files: string[]
   source: Record<string, string>
@@ -569,11 +571,11 @@ export interface ProjectSettings {
   adapter?: { version: number; id: string; mode: string }
   python?: boolean
   test: string
-  pytest: import('./orchestration/pythonEnv.mjs').PythonPlan
+  pytest: import('./orchestration/pythonEnv.mts').PythonPlan
   suite: { hash: string; cases: CaseItem[]; source: string; companions?: string[]; complete?: boolean }
   fileOps: { kind: string; owner?: string; resolver?: string; from: string; to?: string }[]
   directoryOps: { from: string; to: string; dirs: string[]; files: string[] }[]
-  projectTests: import('./orchestration/projectToolchains.mjs').ProjectTestPlan
+  projectTests: import('./orchestration/projectToolchains.mts').ProjectTestPlan
   baseline: Record<string, string | null>
   reviewedExtras?: {
     nodeId?: string
@@ -585,7 +587,7 @@ export interface ProjectSettings {
     kind: string
   }[]
   tree: { fingerprint: string }
-  live: import('./orchestration/projectScripts.mjs').LiveScripts
+  live: import('./orchestration/projectScripts.mts').LiveScripts
 }
 export interface PlanningSettings {
   tiered?: boolean
@@ -620,7 +622,7 @@ export interface PlanningSettings {
   visual: boolean
   visualAgent: string
   browser: boolean
-  projectTests: ReturnType<typeof import('./orchestration/adapterCatalog.mjs').projectTargets>
+  projectTests: ReturnType<typeof import('./orchestration/adapterCatalog.mts').projectTargets>
   discovery: {
     receipt: ProjectSettings['nativeBase']
     visited?: number
@@ -631,7 +633,7 @@ export interface PlanningSettings {
   }
   subtasks: { members: string[]; max: number; parallel: number; fileDrafts?: boolean }
   textOnly: boolean
-  mcp: Awaited<ReturnType<ReturnType<typeof import('./mcpManager.mjs').createMcpManager>['bindTask']>>
+  mcp: Awaited<ReturnType<ReturnType<typeof import('./mcpManager.mts').createMcpManager>['bindTask']>>
   checks: object[]
 }
 export interface TrialAttempt {
@@ -750,7 +752,7 @@ export type DraftInput = {
   context?: { images?: string[] }
   team?: PlanningSettings['team']
   planning?: Partial<Omit<PlanningSettings, 'fileOps' | 'directoryOps' | 'live'>> & {
-    live?: Parameters<typeof import('./orchestration/projectScripts.mjs').resolveScripts>[1]
+    live?: Parameters<typeof import('./orchestration/projectScripts.mts').resolveScripts>[1]
     fileOps?: ProjectSettings['fileOps']
     directoryOps?: { from: string; to: string }[]
   } & { adapter?: string; test?: string; targets?: string[]; exploration?: { exclude?: string[] } }

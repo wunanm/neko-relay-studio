@@ -1,7 +1,7 @@
-import { command } from './projectProcess.mjs'
-import { buildCli } from './drivers/shared/cli.mjs'
-import { cli as claude } from './drivers/claude/cli.mjs'
-import { cli as opencode } from './drivers/opencode/cli.mjs'
+import { command } from './projectProcess.mts'
+import { buildCli } from './drivers/shared/cli.mts'
+import { cli as claude } from './drivers/claude/cli.mts'
+import { cli as opencode } from './drivers/opencode/cli.mts'
 
 export function externalCliAgents(
   env: NodeJS.ProcessEnv = process.env,

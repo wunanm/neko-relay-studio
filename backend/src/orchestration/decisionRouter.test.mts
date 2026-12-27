@@ -4,8 +4,8 @@ import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { DraftInput, L1TriageOutput, ReconSnapshot } from '../contracts.mjs'
-import { parseTriage, routeDecision, triageSchema } from './decisionRouter.mjs'
-import { recon, safeReconPath } from './recon.mjs'
+import { parseTriage, routeDecision, triageSchema } from './decisionRouter.mts'
+import { recon, safeReconPath } from './recon.mts'
 
 const base: Partial<DraftInput> = {
   mode: 'smart',

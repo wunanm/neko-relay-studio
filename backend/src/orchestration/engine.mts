@@ -1,20 +1,20 @@
 import type { EngineServices } from './engine/services.mjs'
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobRecord } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { integrationMeter } from './integration.mjs'
-import { isPlanning } from './planner.mjs'
-import { planningPool } from './scheduler.mjs'
-import { checkCandidate } from './project.mjs'
-import { createGrantChecks } from './engine/grantChecks.mjs'
-import { createReservation } from './engine/reservation.mjs'
-import { createRepairFlow } from './engine/repairFlow.mjs'
-import { createTurnExecutor } from './engine/turnExecutor.mjs'
-import { createWaveScheduler } from './engine/waveScheduler.mjs'
-import { createVerificationFlow } from './engine/verificationFlow.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { integrationMeter } from './integration.mts'
+import { isPlanning } from './planner.mts'
+import { planningPool } from './scheduler.mts'
+import { checkCandidate } from './project.mts'
+import { createGrantChecks } from './engine/grantChecks.mts'
+import { createReservation } from './engine/reservation.mts'
+import { createRepairFlow } from './engine/repairFlow.mts'
+import { createTurnExecutor } from './engine/turnExecutor.mts'
+import { createWaveScheduler } from './engine/waveScheduler.mts'
+import { createVerificationFlow } from './engine/verificationFlow.mts'
 
-export { singlePlan, reviewPlan } from './engine/plans.mjs'
-export { documentContext } from './engine/review.mjs'
+export { singlePlan, reviewPlan } from './engine/plans.mts'
+export { documentContext } from './engine/review.mts'
 
 export function createEngine({
   agents,
@@ -46,6 +46,7 @@ export function createEngine({
   onTerminal,
   nativeHome,
   read,
+  readMembers = read,
   env = process.env,
 }: Omit<EngineServices, 'participants' | 'originFor' | 'withProfiles' | 'env'> &
   Partial<Pick<EngineServices, 'participants' | 'originFor' | 'withProfiles' | 'env'>>) {
@@ -111,7 +112,7 @@ export function createEngine({
     update,
     markStarted,
     participants,
-    read,
+    readMembers,
   })
   const execute = createVerificationFlow({
     hash,
@@ -130,6 +131,7 @@ export function createEngine({
     pythonWheels,
     saveImages,
     read,
+    readMembers,
     prepareSeats,
     participants,
     wave,
@@ -251,7 +253,7 @@ export function createEngine({
         })
       }
     },
-    dispatch(task: JobRecord, checked = false, firstPlan?: import('./desktopLaunch.mjs').FirstPlan) {
+    dispatch(task: JobRecord, checked = false, firstPlan?: import('./desktopLaunch.mts').FirstPlan) {
       const { id, orchestration: state } = task
       if (lifecycle.closed || (!state.plan && !state.planning)) return
       if (['cancelling', 'cancelled'].includes(state.status)) {

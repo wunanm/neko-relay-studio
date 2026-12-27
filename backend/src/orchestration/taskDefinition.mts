@@ -9,16 +9,16 @@ import type {
   ResourceGrant,
   SqlStore,
 } from '../contracts.mjs'
-import { required } from '../required.mjs'
-import { projectTargets, requestedAdapter, usesProjectTests } from './adapterCatalog.mjs'
-import { reviewPlan, singlePlan } from './engine.mjs'
-import { requestedOps, retainedPaths } from './fileOps.mjs'
-import { planDigest } from './planner.mjs'
-import { names, projectPlan } from './project.mjs'
-import { reviewSettings } from './reviewBatches.mjs'
-import { subtaskGrant } from './taskOperations.mjs'
-import { teamSettings } from './team.mjs'
-import { transition } from './workflow.mjs'
+import { required } from '../required.mts'
+import { projectTargets, requestedAdapter, usesProjectTests } from './adapterCatalog.mts'
+import { reviewPlan, singlePlan } from './engine.mts'
+import { requestedOps, retainedPaths } from './fileOps.mts'
+import { planDigest } from './planner.mts'
+import { names, projectPlan } from './project.mts'
+import { reviewSettings } from './reviewBatches.mts'
+import { subtaskGrant } from './taskOperations.mts'
+import { teamSettings } from './team.mts'
+import { transition } from './workflow.mts'
 
 const text = (s: unknown): s is string => typeof s === 'string' && s.trim().length > 0
 const positive = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
@@ -65,7 +65,7 @@ function publicTask(task: JobRecord) {
   return { ...task, orchestration }
 }
 
-import { catSeat } from '../store.mjs'
+import { catSeat } from '../store.mts'
 
 function createTask(
   input: DraftInput,

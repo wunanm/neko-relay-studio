@@ -1,10 +1,11 @@
 // Integration fixture: real npm scripts, two loopback servers, offscreen Chromium and synthetic writers.
-import { app, BrowserWindow, ipcMain } from 'electron'
-import { mkdir, writeFile, readFile, readdir, mkdtemp } from 'node:fs/promises'
+
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import path from 'node:path'
-import assert from 'node:assert/strict'
+import { app, BrowserWindow, ipcMain } from 'electron'
 
 if (process.argv.length < 4) throw Error('Missing app directory and output directory')
 const baseDir = path.resolve(process.argv[process.argv.length - 2])
@@ -275,13 +276,13 @@ async function verify() {
       subjectHash: s.subjectHash,
     }
     await file('web/check-change.txt', 'changed')
-    await request(`${route}/approval`, merge, 409)
     const retest = { expectedUpdatedAt: final.updatedAt, idempotencyKey: key(), subjectHash: s.subjectHash }
     await request(`${route}/test`, retest, 403)
     await server.desktopProject({ action: 'test', id: task.id, body: retest })
     const fresh = await wait('awaiting_merge_approval')
     assert.equal(fresh.orchestration.invocations.length, s.invocations.length)
     assert.notEqual(fresh.orchestration.projectRun.fingerprint, s.projectRun.fingerprint)
+    await file('web/check-change.txt', 'changed again')
     await request(`${route}/approval`, {
       ...merge,
       expectedUpdatedAt: fresh.updatedAt,
@@ -291,6 +292,7 @@ async function verify() {
     server = await start()
     const stored = (await request(route)).task.orchestration
     assert.equal(stored.status, 'completed')
+    assert.equal(await readFile(path.join(ws, 'web/check-change.txt'), 'utf8'), 'changed again')
     assert.equal(
       stored.evidence
         .filter((e: { screenshots?: object[] }) => e.screenshots)
@@ -298,7 +300,7 @@ async function verify() {
       6
     )
     console.log(
-      'PASS npm build + tests, actual API and web, 6 screenshots, targeted repair, cleanup, stale tree rejected, local recheck without calls, cold restart'
+      'PASS npm build + tests, actual API and web, 6 screenshots, targeted repair, cleanup, unrelated edits preserved, local recheck without calls, cold restart'
     )
   } catch (e) {
     console.error(e instanceof Error ? e.stack : e)

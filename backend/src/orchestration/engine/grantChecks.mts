@@ -1,8 +1,8 @@
 import type { Services } from './services.mjs'
-import { required } from '../../required.mjs'
+import { required } from '../../required.mts'
 import type { JobState, JobRecord } from '../../contracts.mjs'
 import type { SqlStore } from '../../contracts.mjs'
-import { isPlanning } from '../planner.mjs'
+import { isPlanning } from '../planner.mts'
 
 type Grant = JobState['grants'][number]
 type LimitedGrant = Grant & { limits: { maxCalls: number; maxWallMs: number } }

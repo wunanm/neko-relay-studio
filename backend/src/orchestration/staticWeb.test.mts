@@ -1,13 +1,13 @@
-import { stepFixture, stateFixture, taskFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stepFixture, stateFixture, taskFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { previewSkill } from '../skills.mjs'
+import { previewSkill } from '../skills.mts'
 import assert from 'node:assert/strict'
-import { presentationOnly, reuseIntegration, webHints } from './staticWeb.mjs'
-import { advance } from './graph.mjs'
-import { nativePrompt } from './native.mjs'
-import { continuation, contractHash } from './nativeContext.mjs'
+import { presentationOnly, reuseIntegration, webHints } from './staticWeb.mts'
+import { advance } from './graph.mts'
+import { nativePrompt } from './native.mts'
+import { continuation, contractHash } from './nativeContext.mts'
 
 const page = (rule: string) =>
   '<head><style>/* layout */ .title{width:80px}' +

@@ -1,5 +1,5 @@
-import { assignPlan } from './scheduler.mjs'
-import { stateFixture, stepFixture } from './sparseFixture.mjs'
+import { assignPlan } from './scheduler.mts'
+import { stateFixture, stepFixture } from './sparseFixture.mts'
 export function assignFixture(
   plan: { nodes: { id: string; role?: string }[] },
   state: Parameters<typeof stateFixture>[0],

@@ -1,7 +1,7 @@
 // Run on one host by default. On Windows, optionally pass --wsl DISTRO USER
 // /path/to/checkout for a real Linux worker across WSL localhost forwarding.
 // Only test data, a random one-session secret, and a fixed model are used.
-import { tcpPort } from '../src/tcpPort.mjs'
+import { tcpPort } from '../src/tcpPort.mts'
 import assert from 'node:assert/strict'
 import { randomBytes, createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as pause } from 'node:timers/promises'
-import { startWorker } from '../src/headless.mjs'
+import { startWorker } from '../src/headless.mts'
 
 const say = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`)
 async function fixture() {
@@ -170,7 +170,7 @@ export function launchFixture([mode, distro, user, root]: string[] = []) {
           root,
           '--exec',
           '/usr/local/bin/node',
-          'backend/scripts/verify-worker.mjs',
+          'backend/scripts/verify-worker.mts',
           '--fixture',
         ],
         { windowsHide: true }

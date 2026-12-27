@@ -1,6 +1,6 @@
 import type { AgentRun } from '../../../contracts.mjs'
 import type { NativeRequest } from '../shared/driver.mjs'
-import type { RateLimits } from './limits.mjs'
+import type { RateLimits } from './limits.mts'
 
 type TurnOptions = Parameters<typeof codexStream>[0]
 type Check = NonNullable<TurnOptions['beforeTurn']>
@@ -10,12 +10,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { errorInfo } from '../../../errorInfo.mjs'
-import { relayTool } from '../relayTool.mjs'
-import { patchSchema, reviewSchema } from '../shared/outputSchemas.mjs'
-import { CODEX_MODEL } from './cli.mjs'
-import { codexLimits, remainingPercent, windowsFor } from './limits.mjs'
-import { codexStream } from './stream.mjs'
+import { errorInfo } from '../../../errorInfo.mts'
+import { relayTool } from '../relayTool.mts'
+import { patchSchema, reviewSchema } from '../shared/outputSchemas.mts'
+import { CODEX_MODEL } from './cli.mts'
+import { codexLimits, remainingPercent, windowsFor } from './limits.mts'
+import { codexStream } from './stream.mts'
 
 // codexStream returns null only before turn/start. The account callback
 // can persist a dispatch marker, so never repeat a handshake once entered.
@@ -96,7 +96,7 @@ function interrupted(value: unknown) {
 
 export function codexAgent(
   { model = CODEX_MODEL, effort }: { model?: string; effort?: string } = {},
-  conversations?: ReturnType<typeof import('./conversationPool.mjs').codexConversations>
+  conversations?: ReturnType<typeof import('./conversationPool.mts').codexConversations>
 ) {
   return {
     agentId: 'codex',

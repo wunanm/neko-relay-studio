@@ -1,10 +1,10 @@
 import { mkdtemp } from 'node:fs/promises'
 import path from 'node:path'
-import { runtimePaths } from '../../../localPaths.mjs'
-import { childEnv } from '../../../runtimeSafety.mjs'
-import { acpHelp } from '../shared/acpDiscovery.mjs'
-import { bindAcpModel, includesOption } from '../shared/acpSessionConfig.mjs'
-import { consultationArgs } from './cli.mjs'
+import { runtimePaths } from '../../../localPaths.mts'
+import { childEnv } from '../../../runtimeSafety.mts'
+import { acpHelp } from '../shared/acpDiscovery.mts'
+import { bindAcpModel, includesOption } from '../shared/acpSessionConfig.mts'
+import { consultationArgs } from './cli.mts'
 
 export async function detectAntigravity() {
   const file = runtimePaths.agy

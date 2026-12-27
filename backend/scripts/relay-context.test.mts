@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { historyBudget } from '../src/orchestration/roomPrompt.mjs'
-import { contextCase, gradeChatAnswer, sourceCase } from './relay-context.mjs'
+import { historyBudget } from '../src/orchestration/roomPrompt.mts'
+import { contextCase, gradeChatAnswer, sourceCase } from './relay-context.mts'
 
 test('chat can quote a different stage without changing exact-match scoring or accepting ambiguous results', () => {
   const reply = '引用【小计=774】，所以【结算=738】喵~'

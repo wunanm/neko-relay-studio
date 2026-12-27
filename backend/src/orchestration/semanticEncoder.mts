@@ -28,7 +28,7 @@ export function encoder() {
     if (!worker) {
       const folder = process.env.NEKO_EMBEDDING_DIR
       if (folder && !existsSync(path.join(folder, 'model_quantized.onnx'))) return null
-      worker = new Worker(new URL('./semanticWorker.mjs', import.meta.url), {
+      worker = new Worker(new URL('./semanticWorker.mts', import.meta.url), {
         workerData: { folder },
         env: {},
         execArgv: [],

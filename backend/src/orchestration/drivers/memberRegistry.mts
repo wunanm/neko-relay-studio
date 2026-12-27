@@ -1,6 +1,6 @@
 import type { RuntimeMember } from '../../contracts.mjs'
-import { registration } from './catalog.mjs'
-import { validRates } from './shared/billingRates.mjs'
+import { registration } from './catalog.mts'
+import { validRates } from './shared/billingRates.mts'
 // Advertise only observed capabilities. A configured CLI may still need login.
 export function memberRecord({
   agentId,

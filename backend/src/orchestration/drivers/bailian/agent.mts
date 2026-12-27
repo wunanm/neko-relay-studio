@@ -1,6 +1,6 @@
-import { textAgent } from '../shared/text.mjs'
-import { bailian, bailianModel } from './cli.mjs'
-import { rates } from './pricing.mjs'
+import { textAgent } from '../shared/text.mts'
+import { bailian, bailianModel } from './cli.mts'
+import { rates } from './pricing.mts'
 export function createAgent(
   binding: { providerId: string; connectionId: string; configVersion?: string; accountKey?: string | null },
   direct: { modelId: string; invoke: Parameters<typeof textAgent>[0]['invoke'] } | undefined,

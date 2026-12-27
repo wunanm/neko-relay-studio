@@ -15,7 +15,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createStage, registerLegacyStage, retireStage, sweepStages } from './staging-cleanup.mjs'
+import { createStage, registerLegacyStage, retireStage, sweepStages } from './staging-cleanup.mts'
 
 async function fixture(t: import('node:test').TestContext) {
   const desktop = await mkdtemp(path.join(tmpdir(), 'neko-stage-'))

@@ -1,14 +1,14 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtemp, mkdir, readFile, writeFile, rename, symlink, readdir, rm } from 'node:fs/promises'
-import { checkEnvironment } from './environment.mjs'
-import { resolveScripts } from './projectScripts.mjs'
-import { inspectProject } from './projectInspection.mjs'
-import { hostTools } from './hostTools.mjs'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { checkEnvironment } from './environment.mts'
+import { resolveScripts } from './projectScripts.mts'
+import { inspectProject } from './projectInspection.mts'
+import { hostTools } from './hostTools.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const py = process.env.NEKO_TEST_PYTHON
 const has = (report: { checks: { code: string; status: string }[] }, code: string, status?: string) =>

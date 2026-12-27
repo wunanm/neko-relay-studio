@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StepSpec } from '../contracts.mjs'
 // Run with node src/orchestration/benchmark.mjs. All replies and prior results
 // are fixed fixtures. Real scheduler, generated Node tests, SQLite and delivery.
@@ -6,9 +6,9 @@ import type { StepSpec } from '../contracts.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { createApiStore } from './apiStore.mjs'
-import { dimensions, summarize, policyVersion, type LearningAgent } from './experience.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { createApiStore } from './apiStore.mts'
+import { dimensions, summarize, policyVersion, type LearningAgent } from './experience.mts'
 
 const unit = (
   file: string,

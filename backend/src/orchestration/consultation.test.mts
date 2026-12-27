@@ -1,11 +1,11 @@
-import { taskFixture, stateFixture } from './sparseFixture.mjs'
+import { taskFixture, stateFixture } from './sparseFixture.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { collaborationRecords, consultationContext, beginConsultation } from './consultation.mjs'
-import { memberRegistry } from './drivers/memberRegistry.mjs'
-import { installLedger, readLedger } from './ledger.mjs'
-import { installBudgets, changeLimits, dailyUsage } from './dailyBudget.mjs'
+import { collaborationRecords, consultationContext, beginConsultation } from './consultation.mts'
+import { memberRegistry } from './drivers/memberRegistry.mts'
+import { installLedger, readLedger } from './ledger.mts'
+import { installBudgets, changeLimits, dailyUsage } from './dailyBudget.mts'
 import { readFileSync, readdirSync } from 'node:fs'
 
 test('consultation / bounded, versioned, no tools or detached conversation by default', () => {
@@ -70,7 +70,7 @@ test('registry / unsupported routes are not offered as consultants', () => {
 })
 test('architecture / core modules no longer import legacy execution', () => {
   for (const f of readdirSync(new URL('./', import.meta.url)).filter(
-    (p) => p.endsWith('.mjs') && !p.endsWith('.test.mjs')
+    (p) => p.endsWith('.mts') && !p.endsWith('.test.mts')
   ))
-    assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /orcaEngine\.mjs/, f)
+    assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /orcaEngine\.m[jt]s/, f)
 })

@@ -1,10 +1,10 @@
-import { tcpPort } from './tcpPort.mjs'
+import { tcpPort } from './tcpPort.mts'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { createRelayServer } from './server.mjs'
-import { commitBatch, fingerprint } from './workspaceFiles.mjs'
+import { createRelayServer } from './server.mts'
+import { commitBatch, fingerprint } from './workspaceFiles.mts'
 import { createHash } from 'node:crypto'
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'relay-regression-'))

@@ -1,5 +1,5 @@
 import type { StepSpec } from '../contracts.mjs'
-import { webHints } from './staticWeb.mjs'
+import { webHints } from './staticWeb.mts'
 
 // Only a project-enabled skill can request additional outline data. A skill
 // cannot expand the source scope, run a script, or modify acceptance criteria.

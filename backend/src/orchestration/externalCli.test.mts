@@ -1,13 +1,13 @@
-import { stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { externalCliAgents } from './externalCli.mjs'
-import { cliCapabilities, isLocalCli, interruptReceipt } from './cliContract.mjs'
-import { command } from './projectProcess.mjs'
-import { createCatTeam } from './catAgents.mjs'
-import { codexAgent } from './codexAgent.mjs'
-import { transition } from './workflow.mjs'
+import { externalCliAgents } from './externalCli.mts'
+import { cliCapabilities, isLocalCli, interruptReceipt } from './cliContract.mts'
+import { command } from './projectProcess.mts'
+import { createCatTeam } from './catAgents.mts'
+import { codexAgent } from './codexAgent.mts'
+import { transition } from './workflow.mts'
 
 const registrations = {
   NEKO_CLAUDE_ENABLED: '1',

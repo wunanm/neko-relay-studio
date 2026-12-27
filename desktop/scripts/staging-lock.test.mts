@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
-import { createStage, retireStage, sweepStages } from './staging-cleanup.mjs'
+import { createStage, retireStage, sweepStages } from './staging-cleanup.mts'
 
 // Hold an ordinary, readable file without FILE_SHARE_DELETE. Closing the input
 // pipe releases the lock even if the test process exits unexpectedly.

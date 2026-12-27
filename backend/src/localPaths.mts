@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { errorInfo } from './errorInfo.mjs'
+import { errorInfo } from './errorInfo.mts'
 
 const appRoot = fileURLToPath(new URL('../../', import.meta.url))
 const system = process.platform === 'win32' ? '.exe' : ''

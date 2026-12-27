@@ -1,12 +1,12 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import type { ChatBody, JobRecord, SqlStore } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { required, storedText } from '../required.mjs'
-import { prepareLibrary } from './channelLibrary.mjs'
-import { boundRoot, preferenceChange } from './channelPreferences.mjs'
-import { deliver } from './channelSchema.mjs'
-import { channelStream } from './channelStream.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { required, storedText } from '../required.mts'
+import { prepareLibrary } from './channelLibrary.mts'
+import { boundRoot, preferenceChange } from './channelPreferences.mts'
+import { deliver } from './channelSchema.mts'
+import { channelStream } from './channelStream.mts'
 import {
   changeChannel,
   channel,
@@ -15,32 +15,41 @@ import {
   linkTask,
   listChannels,
   prepareMessage,
-} from './channels.mjs'
-import { changeLimits, dailyUsage, installBudgets, limits } from './dailyBudget.mjs'
-import { uiPreferences, uiRecord } from './desktopPreferences.mjs'
-import type { ChannelDirectory } from './drivers/channelMembers.mjs'
-import { installExperience } from './experience.mjs'
-import { installFlights } from './flights.mjs'
-import { installLedger, readLedger, recordUsage } from './ledger.mjs'
-import { createMobileHandoffs } from './mobileHandoff.mjs'
-import { installNotifications } from './notifications.mjs'
-import { ownership } from './ownership.mjs'
-import { authorizeProject } from './projectDiscussion.mjs'
-import { installRecycle, recycle } from './recycle.mjs'
-import { relayDiscussion } from './relayApproval.mjs'
-import { createRoom } from './room.mjs'
+} from './channels.mts'
+import { changeLimits, dailyUsage, installBudgets, limits } from './dailyBudget.mts'
+import { uiPreferences, uiRecord } from './desktopPreferences.mts'
+import type { ChannelDirectory } from './drivers/channelMembers.mts'
+import { installExperience } from './experience.mts'
+import { installFlights } from './flights.mts'
+import { installLedger, readLedger, recordUsage } from './ledger.mts'
+import { createMobileHandoffs } from './mobileHandoff.mts'
+import { installNotifications } from './notifications.mts'
+import { ownership } from './ownership.mts'
+import { authorizeProject } from './projectDiscussion.mts'
+import { installRecycle, recycle } from './recycle.mts'
+import { relayDiscussion } from './relayApproval.mts'
+import { createRoom } from './room.mts'
 import type { Activity, Body } from './roomTypes.mjs'
-import { indexTask, installSearch, searchChannels, searchTasks, taskList } from './taskIndex.mjs'
-import { installTaskStorage, migrateTaskStorage, packTask, unpackTask } from './taskStorage.mjs'
-import { installTerminalJournal } from './terminalJournal.mjs'
+import { indexTask, installSearch, searchChannels, searchTasks, taskList } from './taskIndex.mts'
+import {
+  installTaskStorage,
+  migrateTaskStorage,
+  packTask,
+  readEvents,
+  readStoredTask,
+  unpackTask,
+} from './taskStorage.mts'
+import { parseHeader, readHeader as readTaskHeader, type TaskHeader } from './taskHeader.mts'
+import { collectTaskObjects } from './taskObjectRefs.mts'
+import { installTerminalJournal } from './terminalJournal.mts'
 
 // Read earlier review verdicts without rewriting stored events or usage.
 function legacyRevision(status: string, failureReason?: string) {
   return status === 'failed' && failureReason === 'REVIEW_REJECTED'
 }
 
-function parseTask(db: SqlStore, json: string): JobRecord {
-  const task = unpackTask(db, json)
+function parseTask(db: SqlStore, json: string, eventsTail?: number): JobRecord {
+  const task = unpackTask(db, json, { eventsTail })
   const state = task.orchestration
   if (state.status === 'blocked' && state.blockedReason === 'APPROVAL_REJECTED') {
     state.status = state.approvals?.at(-1)?.gate === 'merge' ? 'rejected' : 'cancelled'
@@ -100,9 +109,50 @@ export function createApiStore(
     flights: ReturnType<typeof installFlights> | undefined,
     notices: ReturnType<typeof installNotifications>,
     owner: ReturnType<typeof ownership> | undefined
-  function read(id: string) {
-    const row = connectionForStore().prepare('SELECT body FROM core_tasks WHERE id = ?').get(id)
-    return row && parseTask(connectionForStore(), storedText(row.body))
+  let maintenance: ReturnType<typeof setInterval> | undefined
+  let activeAt = Date.now()
+  let collected = ''
+  function maintenanceIdle() {
+    const db = connectionForStore()
+    const now = new Date()
+    const day = now.toISOString().slice(0, 10)
+    if (db.isTransaction || day === collected || now.getTime() - activeAt < 30000) return
+    try {
+      db.exec('PRAGMA busy_timeout=0')
+      collectTaskObjects(db, now)
+      collected = day
+    } catch (error) {
+      console.warn('任务对象回收稍后重试', errorInfo(error).code ?? errorInfo(error).name)
+    } finally {
+      db.exec('PRAGMA busy_timeout=5000')
+    }
+  }
+
+  const readHeader = (id: string) => readTaskHeader(connectionForStore(), id)
+  type Options = { includeObjects?: boolean; eventsTail?: number }
+  type Summary = TaskHeader & { orchestration: { events: JobRecord['orchestration']['events'] } }
+  function read(id: string, options: Options & { includeObjects: false }): Summary | undefined
+  function read(id: string, options?: Options & { includeObjects?: true }): JobRecord | undefined
+  function read(id: string, options: Options): Summary | JobRecord | undefined
+  function read(id: string): JobRecord | undefined
+  function read(id: string, { includeObjects = true, eventsTail }: Options = {}) {
+    if (eventsTail !== undefined && (!Number.isSafeInteger(eventsTail) || eventsTail < 0))
+      throw RangeError('事件条数无效。')
+    const db = connectionForStore()
+    return readStoredTask(db, id, (body) => {
+      if (includeObjects) {
+        const task = parseTask(db, body, eventsTail)
+        if (task.id !== id) throw Error('任务标识不匹配。')
+        return task
+      }
+      const header = parseHeader(id, body)
+      const events = !eventsTail
+        ? []
+        : header._storage
+          ? readEvents(db, id, header._storage.length, eventsTail)
+          : (unpackTask(db, body, { eventsTail }).orchestration.events ?? [])
+      return { ...header, orchestration: { ...header.orchestration, events } }
+    })
   }
 
   // The task and its retry marker are durable together. Derived data can
@@ -165,6 +215,7 @@ export function createApiStore(
         }
         experience = installExperience(connection, true, { strategy: 'bayes' })
         database = connection
+        if (file !== ':memory:') maintenance = setInterval(maintenanceIdle, 60_000).unref()
         for (const row of connectionForStore().prepare('SELECT task_id FROM core_index_queue').all())
           refreshIndex(storedText(row.task_id))
       } catch (error) {
@@ -173,6 +224,7 @@ export function createApiStore(
       }
     },
     read,
+    readHeader,
     get notices() {
       return notices
     },
@@ -192,7 +244,7 @@ export function createApiStore(
     },
     uiPreferences: (input: unknown) => uiPreferences(connectionForStore(), input),
     uiRecord: (input: unknown) => uiRecord(connectionForStore(), input),
-    pendingWrites(): import('./writeback.mjs').WriteJournal[] {
+    pendingWrites(): import('./writeback.mts').WriteJournal[] {
       return connectionForStore()
         .prepare('SELECT body FROM core_writebacks')
         .all()
@@ -227,7 +279,7 @@ export function createApiStore(
       }
       connectionForStore().exec('BEGIN IMMEDIATE')
       try {
-        if (read(row.id)?.updatedAt !== row.input.expectedUpdatedAt) busy()
+        if (readHeader(row.id)?.updatedAt !== row.input.expectedUpdatedAt) busy()
         if (retry) this.dropWrite(retry)
         const base = (p: string) => path.resolve(p).toLowerCase() + path.sep
         for (const other of this.pendingWrites()) {
@@ -454,6 +506,7 @@ export function createApiStore(
             connectionForStore().exec('ROLLBACK')
             return {}
           }
+          activeAt = Date.now()
           task = applied
           const json = packTask(connectionForStore(), task)
           reindex =
@@ -491,6 +544,7 @@ export function createApiStore(
       }
     },
     close() {
+      clearInterval(maintenance)
       const stopping = experience?.close()
       flights?.close()
       flights = undefined

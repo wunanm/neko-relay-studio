@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
-import { tcpPort } from '../src/tcpPort.mjs'
-import { notifier, installNotifications } from '../src/orchestration/notifications.mjs'
+import { tcpPort } from '../src/tcpPort.mts'
+import { notifier, installNotifications } from '../src/orchestration/notifications.mts'
 
 const dir = process.argv[2]
 assert(dir && process.env.NODE_EXTRA_CA_CERTS, 'Expected test certificate directory and local CA')

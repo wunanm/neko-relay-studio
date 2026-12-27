@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { consultationScope } from './conversationScope.mjs'
+import { consultationScope } from './conversationScope.mts'
 
 test('接力只为具备结构化响应能力的工友复用进程，绝不续用普通咨询的上下文', () => {
   const entry = {

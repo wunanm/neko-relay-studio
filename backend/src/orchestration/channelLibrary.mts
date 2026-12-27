@@ -1,11 +1,11 @@
 import type { AgentRun } from '../contracts.mjs'
-import type { PreparedMessage } from './channels.mjs'
+import type { PreparedMessage } from './channels.mts'
 
 type Selection = Required<PreparedMessage> & { input: { libraryIds: string[] }; agent: { modelId: string } }
 
-import { recordUsage, selectedMaterial } from '../library.mjs'
-import { collaborationRecords, consultationContext } from './consultation.mjs'
-import { fail } from './roomPrompt.mjs'
+import { recordUsage, selectedMaterial } from '../library.mts'
+import { collaborationRecords, consultationContext } from './consultation.mts'
+import { fail } from './roomPrompt.mts'
 
 function validate(req: PreparedMessage): asserts req is Selection {
   const { task, input, group, agent } = req

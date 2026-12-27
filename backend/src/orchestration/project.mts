@@ -9,18 +9,18 @@ import {
   normalizeRelativePath,
   parseFileBlocks,
   validateWorkspaceFile,
-} from '../handoffBuilder.mjs'
-import { required } from '../required.mjs'
-import { commitBatch, fingerprint } from '../workspaceFiles.mjs'
-import { browserResult } from './browserCases.mjs'
-import { stageDirectories } from './directoryOps.mjs'
-import { toolPrompt, usesTools, visibleFiles } from './engineering.mjs'
-import { checkOperations } from './fileOps.mjs'
-import { caseResults } from './generatedTests.mjs'
-import { integratedFiles } from './merge.mjs'
-import { testFailure } from './repair.mjs'
-import { byteLimit, pathLimit, singleFileLimit } from './reviewBatches.mjs'
-import { journalWrite } from './writeback.mjs'
+} from '../handoffBuilder.mts'
+import { required } from '../required.mts'
+import { commitBatch, fingerprint } from '../workspaceFiles.mts'
+import { browserResult } from './browserCases.mts'
+import { stageDirectories } from './directoryOps.mts'
+import { toolPrompt, usesTools, visibleFiles } from './engineering.mts'
+import { caseResults } from './generatedTests.mts'
+import { previewWriteback, projectedState, verifiedReceipt, workspaceIdentity } from './incremental.mts'
+import { integratedFiles } from './merge.mts'
+import { testFailure } from './repair.mts'
+import { byteLimit, pathLimit, singleFileLimit, verifyReview } from './reviewBatches.mts'
+import { journalWrite } from './writeback.mts'
 
 // Native node:test is for approved project snapshots only. This additional
 // policy prevents accidental networking; untrusted exploration stays in WASM.
@@ -198,6 +198,7 @@ export async function snapshot(
   options: { includeOutputs?: string[]; protectedPaths: string[] },
   submitted = false
 ) {
+  const identity = await workspaceIdentity(task.workspacePath)
   const { files, references, test, suite } = task.orchestration.project
   const max = byteLimit(task.orchestration.planning?.batchReview)
   const baseline: Record<string, string | null> = {},
@@ -243,7 +244,9 @@ export async function snapshot(
     if (sha(data) !== old) throw problem('WORKSPACE_CHANGED', '读取期间文件发生变化', 409)
     source[rel] = data.toString()
   }
-  return { baseline, source }
+  if (identity !== (await workspaceIdentity(task.workspacePath)))
+    throw problem('WORKSPACE_CHANGED', '读取期间项目目录已更换。', 409)
+  return { baseline, source, workspaceIdentity: identity }
 }
 
 // Only alias identical, complete read-only files. A matching prefix is not an
@@ -553,10 +556,12 @@ async function testNode(state: JobState, signal: AbortSignal | undefined, local:
 
 export async function changedFiles(
   task: Pick<JobRecord, 'workspacePath' | 'orchestration'>,
-  options: { protectedPaths?: string[]; includeOutputs?: string[] }
+  options: { protectedPaths?: string[]; includeOutputs?: string[] },
+  selected?: Set<string>
 ) {
   const changed = []
   for (const [rel, old] of Object.entries(task.orchestration.project.baseline)) {
+    if (selected && !selected.has(rel)) continue
     const { absolute } = await validateWorkspaceFile(task.workspacePath, rel, options)
     if ((await fingerprint(absolute)) !== old) changed.push(rel)
   }
@@ -577,22 +582,35 @@ export async function applyProject(
   transaction: NonNullable<Parameters<typeof commitBatch>[2]>,
   journal?: Parameters<typeof journalWrite>[4]
 ) {
-  const { project, documents } = task.orchestration
-  await checkBaseline(task, options)
-  checkOperations(project, documents)
+  const submitted = journal?.input.reviewedWriteback
+  if (submitted !== undefined && journal?.actor !== 'desktop')
+    throw problem('PROJECT_CONSENT', '外部修改需要在桌面端核对。', 403)
+  const { targets, review, revisions, pending } = await previewWriteback(task, options, submitted?.choices)
+  if (pending || (revisions ? !verifiedReceipt(task, revisions, submitted) : submitted !== undefined))
+    throw problem(
+      journal ? 'WRITEBACK_REVIEW_REQUIRED' : 'WORKSPACE_CHANGED',
+      '检测到外部修改，请在桌面端核对最终差异后再写回。',
+      409
+    )
+  if (journal && !journal.retry && task.orchestration.planning?.batchReview)
+    verifyReview(revisions ? projectedState(task.orchestration, revisions) : task.orchestration, {
+      reviewedBatches: journal.input.reviewedBatches ?? [],
+    })
   const edits = []
-  for (const [rel, old] of Object.entries(project.baseline)) {
-    if (!project.files.includes(rel)) continue
-    const content = documents[rel]
-    if (content === null) {
-      edits.push({ path: rel, old, hash: null })
-      continue
-    }
-    if (sha(content) !== old) edits.push({ path: rel, old, content, hash: sha(content) })
+  for (const { file, base, right } of targets) {
+    const revision = revisions?.find((r) => r.file === file)
+    const before = revision ? revision.before : base
+    const content = revision ? revision.after : right
+    if (content === before) continue
+    const old = before === null ? null : sha(before)
+    if (content === null) edits.push({ path: file, old, hash: null })
+    else edits.push({ path: file, old, content, hash: sha(content) })
   }
   // Install destinations before removing sources. commitBatch keeps byte-for-byte
   // backups until the task and approval transaction is durable.
   edits.sort((a, b) => Number(a.hash === null) - Number(b.hash === null))
-  if (journal && edits.length) return journalWrite(task, edits, options, transaction, journal)
-  if (edits.length) await commitBatch(task.workspacePath, edits, transaction)
+  if (journal && edits.length)
+    await journalWrite(task, edits, options, transaction, { ...journal, revisions })
+  else if (edits.length) await commitBatch(task.workspacePath, edits, transaction)
+  if (revisions && review) return { revisions, review }
 }

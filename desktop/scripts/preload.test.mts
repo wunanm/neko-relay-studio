@@ -10,7 +10,7 @@ type Preload = {
 }
 
 test('compiled sandbox preload works with Electron require alone and hides the IPC event', async () => {
-  const source = await readFile(new URL('../preload.cjs', import.meta.url), 'utf8')
+  const source = await readFile(new URL('../../.dist-node/desktop/preload.cjs', import.meta.url), 'utf8')
   const ipcRenderer = new EventEmitter()
   const bindings = new Map<string, Preload>()
   // A plain CommonJS require() in this test would implicitly add exports and module.

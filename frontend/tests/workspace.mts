@@ -1,10 +1,10 @@
 // Launch with a clean Electron runtime after building the frontend.
 import assert from 'node:assert/strict'
 import { app, BrowserWindow } from 'electron'
-import { createRelayServer } from '../../backend/src/server.mjs'
-import { desktopFixtures, testMembers, testExtensions, testScenes } from './workspaceControls.mjs'
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
-import { watchPreviewFailures } from '../../desktop/previewFailure.mjs'
+import { createRelayServer } from '../../backend/src/server.mts'
+import { desktopFixtures, testMembers, testExtensions, testScenes } from './workspaceControls.mts'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
+import { watchPreviewFailures } from '../../desktop/previewFailure.mts'
 import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -16,7 +16,7 @@ const folder = mkdtempSync(path.join(os.tmpdir(), 'neko-workspace-'))
 app.setPath('userData', folder)
 process.env.NEKO_HOME = process.env.HOME = process.env.USERPROFILE = folder
 app.on('window-all-closed', () => {})
-import type { WorkspaceTools } from './workspaceControls.mjs'
+import type { WorkspaceTools } from './workspaceControls.mts'
 const out: Array<string> = [],
   log = async (msg: string) => {
     out.push(msg)

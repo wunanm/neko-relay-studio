@@ -11,7 +11,7 @@ export async function shellTargets({
   route,
   url: _url,
   completed,
-}: import('./verify-workbench.mjs').WorkbenchFixture & { completed: boolean }) {
+}: import('./verify-workbench.mts').WorkbenchFixture & { completed: boolean }) {
   const tab = (text: string) => page.locator('.pane-tabs button').filter({ hasText: text }).first().click()
   await tab('终端')
   const buttons = (name: string | RegExp) => page.getByRole('button', { name, exact: true })

@@ -1,13 +1,13 @@
-import { tcpPort } from '../tcpPort.mjs'
+import { tcpPort } from '../tcpPort.mts'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createRelayServer } from '../server.mjs'
+import { createRelayServer } from '../server.mts'
 
 export async function fixture(
   t: { after: (cleanup: () => Promise<void>) => unknown },
-  resources?: import('../server.mjs').OrchestrationOptions['resources'] | null,
+  resources?: import('../server.mts').OrchestrationOptions['resources'] | null,
   options = {},
   env = {}
 ) {

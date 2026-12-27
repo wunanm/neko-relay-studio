@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { type AcpProgram, type AcpRequest, acpConnection, acpFailure, type TurnReply } from './acpSession.mjs'
+import { type AcpProgram, type AcpRequest, acpConnection, acpFailure, type TurnReply } from './acpSession.mts'
 
 type Program = AcpProgram | { prepare: (cwd: string) => Promise<AcpProgram> }
 // Generic extensions are pinned to a single task. Native drivers can supply

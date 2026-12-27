@@ -2,10 +2,10 @@ import { execFile } from 'node:child_process'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { createFileDiff, parseUnifiedPatch } from './diffHunks.mjs'
-import { errorInfo } from './errorInfo.mjs'
-import { childEnv, gitArgs, localWorkspace, protectedFile } from './runtimeSafety.mjs'
-import { assertSafeComponents, createError, safeResolve, statOrNull } from './workspaceFiles.mjs'
+import { createFileDiff, parseUnifiedPatch } from './diffHunks.mts'
+import { errorInfo } from './errorInfo.mts'
+import { childEnv, gitArgs, localWorkspace, protectedFile } from './runtimeSafety.mts'
+import { assertSafeComponents, createError, safeResolve, statOrNull } from './workspaceFiles.mts'
 
 const execFileAsync = promisify(execFile)
 

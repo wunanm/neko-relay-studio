@@ -13,7 +13,7 @@ import {
 import { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
-import { validateStoredTasks } from '../backend/src/archiveReader.mjs'
+import { validateStoredTasks } from '../backend/src/archiveReader.mts'
 
 export async function sha(file: string) {
   const hash = createHash('sha256')
@@ -101,6 +101,7 @@ async function inspect(root: string) {
     const db = new DatabaseSync(path.join(root, base), { readOnly: true })
     try {
       if (db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw Error('任务数据库检查未通过。')
+      const { verifyTaskStorage } = await import('../backend/src/orchestration/taskStorage.mts')
       const hasTable = (name: string) =>
         !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)
       if (
@@ -113,16 +114,13 @@ async function inspect(root: string) {
             ?.count ?? 0
         )
       }
-      const tasksOnly =
-        migrated && !hasTable('core_tasks') ? [] : db.prepare('SELECT id,body FROM core_tasks').iterate()
-      for (const { id, body } of tasksOnly) {
-        if (typeof body !== 'string') throw Error('任务记录损坏。')
-        const task = JSON.parse(body)
-        if (task.id !== id || typeof task.workspacePath !== 'string' || !task.orchestration?.status)
+      if (!migrated && !hasTable('core_tasks')) throw Error('任务记录损坏。')
+      verifyTaskStorage(db, (task) => {
+        if (typeof task.workspacePath !== 'string' || !task.orchestration?.status)
           throw Error('任务记录损坏。')
         if (active.has(task.orchestration.status)) busy++
         tasks++
-      }
+      })
     } finally {
       db.close()
     }

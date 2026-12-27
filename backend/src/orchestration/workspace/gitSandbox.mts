@@ -1,10 +1,10 @@
-import { required } from '../../required.mjs'
+import { required } from '../../required.mts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { pipeline } from 'node:stream/promises'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fail, localDirectory } from './policy.mjs'
+import { fail, localDirectory } from './policy.mts'
 
 const run = promisify(execFile)
 const identity = 'Neko Workspace <workspace@neko.invalid> 946684800 +0000'
@@ -60,7 +60,13 @@ export function privateGit(git: string, signal?: AbortSignal) {
 }
 
 export async function writeLocalConfig(dir: string, bare: boolean) {
-  await writeFile(path.join(dir, 'config'), `${identityConfig}\n[core]\n    bare = ${String(bare)}\n`)
+  // Member-side Git commands may run after the private host Git process has
+  // exited. Keep the default transport and credential policy in the checkout.
+  const memberConfig = bare ? '' : '[protocol]\n    allow = never\n[credential]\n    helper =\n'
+  await writeFile(
+    path.join(dir, 'config'),
+    `${identityConfig}\n[core]\n    bare = ${String(bare)}\n${memberConfig}`
+  )
   const info = path.join(dir, 'info')
   await mkdir(info, { recursive: true })
   await writeFile(path.join(info, 'attributes'), attributes, { flag: 'wx' })

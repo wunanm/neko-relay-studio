@@ -4,15 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/server.mjs",
-    "headless": "node src/headless.mjs",
-    "test:workspace": "node --test src/orchestration/workspace.test.mjs src/orchestration/checkpoint.test.mjs src/orchestration/workspaceAcceptance.test.mjs",
-    "test:core": "node --test --test-concurrency=3 --test-timeout=900000 src/localPaths.test.mjs src/orchestration/*.test.mjs",
-    "test": "npm run test:core && node src/smokeTest.mjs && node src/orcaSmokeTest.mjs && node src/reliabilityTest.mjs && node src/teamTest.mjs && node src/protocolTest.mjs && node src/streamTest.mjs && node src/mediaTest.mjs && node src/libraryTest.mjs && node src/gitFlowTest.mjs && node src/extensionsTest.mjs && node src/skillsTest.mjs && node src/mcpTest.mjs",
-    "prestart": "node ../scripts/build-node.mts",
-    "preheadless": "node ../scripts/build-node.mts",
-    "pretest:workspace": "node ../scripts/build-node.mts",
-    "pretest:core": "node ../scripts/build-node.mts"
+    "start": "node src/server.mts",
+    "headless": "node src/headless.mts",
+    "test:workspace": "node --test src/orchestration/workspace.test.mts src/orchestration/checkpoint.test.mts src/orchestration/workspaceAcceptance.test.mts",
+    "test:core": "node --test --test-concurrency=3 --test-timeout=900000 src/localPaths.test.mts src/orchestration/*.test.mts",
+    "test": "npm run test:core && node src/smokeTest.mts && node src/orcaSmokeTest.mts && node src/reliabilityTest.mts && node src/teamTest.mts && node src/protocolTest.mts && node src/streamTest.mts && node src/mediaTest.mts && node src/libraryTest.mts && node src/gitFlowTest.mts && node src/extensionsTest.mts && node src/skillsTest.mts && node src/mcpTest.mts"
   },
   "engines": {
     "node": ">=22.18.0"

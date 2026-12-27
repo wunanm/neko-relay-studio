@@ -12,23 +12,23 @@ export type ScopeInput = {
   expectedUpdatedAt: string
   choices: { callId: string; action: string; files: string[]; confirmRisk?: boolean }[]
 }
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState, JobRecord, RecordedCall } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { reviewKind } from './reviewedChanges.mjs'
-import { byteLimit } from './reviewBatches.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { reviewKind } from './reviewedChanges.mts'
+import { byteLimit } from './reviewBatches.mts'
 import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { terminalTarget } from './workspace/checkpoint.mjs'
-import { snapshot, checkCandidate, names } from './project.mjs'
-import { guarded } from './exploration.mjs'
-import { baselineManifest, baselineBytes } from './workspace/baseline.mjs'
-import { readSource } from './projectContext.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { terminalTarget } from './workspace/checkpoint.mts'
+import { snapshot, checkCandidate, names } from './project.mts'
+import { guarded } from './exploration.mts'
+import { baselineManifest, baselineBytes } from './workspace/baseline.mts'
+import { readSource } from './projectContext.mts'
 import path from 'node:path'
-import { hasConflictMarkers } from './merge.mjs'
-import { revise } from './replan.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { hasConflictMarkers } from './merge.mts'
+import { revise } from './replan.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 function check(ok: unknown, msg = '越界变更或计划版本已变化，请重新查看。'): asserts ok {
   if (!ok) throw Object.assign(Error(msg), { status: 409, code: 'SCOPE_REVIEW' })

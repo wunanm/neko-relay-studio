@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { clean, frontendNotices, inventory, regularFile, repo } from './oss-inventory.mjs'
+import { clean, frontendNotices, inventory, regularFile, repo } from './oss-inventory.mts'
 
 const revision = '75c43b069aac4d136ba6bc1122f995fedcfd2781'
 const model = 'backend/models/bge-small-zh-v1.5'
@@ -30,7 +30,12 @@ const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 export function checkModel(base: string, data = regularFile) {
   const card = data(base, `${model}/README.md`).toString()
-  const worker = data(base, 'backend/src/orchestration/semanticWorker.mjs').toString()
+  const worker = data(
+    base,
+    base === repo
+      ? 'backend/src/orchestration/semanticWorker.mts'
+      : 'backend/src/orchestration/semanticWorker.mjs'
+  ).toString()
   if (!card.includes(revision) || !card.includes('BAAI/bge-small-zh-v1.5'))
     throw Error('Review BGE provenance')
   for (const [name, digest] of Object.entries(digests)) {
@@ -76,7 +81,19 @@ export function reviewHistory() {
   )
   const risky =
     /(?:^|\/)(?:\.env(?:\..*)?|\.npmrc|\.netrc|(?:auth|credentials|secrets|token)\.json|id_(?:rsa|ed25519)|[^/]+\.(?:pfx|p12|pem|key|sqlite))$/i
-  const sources = ['*.md', '*.mjs', '*.js', '*.ts', '*.tsx', '*.py', '*.ps1', '*.cmd', '*.cjs']
+  const sources = [
+    '*.md',
+    '*.mts',
+    '*.cts',
+    '*.mjs',
+    '*.js',
+    '*.ts',
+    '*.tsx',
+    '*.py',
+    '*.ps1',
+    '*.cmd',
+    '*.cjs',
+  ]
   const pattern = String.raw`([a-z]:[\\/]+(users|neko)[\\/]+|/(users|home)/[a-z0-9_.-]+/)`
   const result = spawnSync(
     'git',

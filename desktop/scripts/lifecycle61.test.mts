@@ -6,10 +6,10 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { Worker } from 'node:worker_threads'
-import { rpcPeer } from '../enginePort.mjs'
-import { installMemory, memoryDir, memoryInstalled } from '../memoryAssets.mjs'
-import { trimPackages } from '../packageRetention.mjs'
-import { phoneOptions } from '../phoneTls.mjs'
+import { rpcPeer } from '../enginePort.mts'
+import { installMemory, memoryDir, memoryInstalled } from '../memoryAssets.mts'
+import { trimPackages } from '../packageRetention.mts'
+import { phoneOptions } from '../phoneTls.mts'
 
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 async function fixture(t: import('node:test').TestContext) {
@@ -35,7 +35,7 @@ test('optional model verifies both files before local CPU inference', async (t) 
     )
   )
   assert.equal(await memoryInstalled(profile), true)
-  const worker = new Worker(new URL('../../backend/src/orchestration/semanticWorker.mjs', import.meta.url), {
+  const worker = new Worker(new URL('../../backend/src/orchestration/semanticWorker.mts', import.meta.url), {
     workerData: { folder: memoryDir(profile) },
   })
   t.after(async () => {

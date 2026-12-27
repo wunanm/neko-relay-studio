@@ -1,4 +1,4 @@
-import { scratch } from './verification-temp.mjs'
+import { scratch } from './verification-temp.mts'
 import {
   readFile,
   writeFile,
@@ -34,7 +34,10 @@ export function verificationBrowser(root: string) {
     }
     for (const lang of ['en-US.pak', 'zh-CN.pak'])
       await copyFile(path.join(dist, 'locales', lang), path.join(bin, 'locales', lang))
-    await copyFile(path.join(root, 'desktop/scripts/cloudwave-browser.mjs'), path.join(app, 'main.mjs'))
+    await copyFile(
+      path.join(root, '.dist-node/desktop/scripts/cloudwave-browser.mjs'),
+      path.join(app, 'main.mjs')
+    )
     await writeFile(
       path.join(app, 'package.json'),
       JSON.stringify({ name: 'neko-live', main: 'main.mjs', type: 'module' })

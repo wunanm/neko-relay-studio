@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
-import { catVariants } from '../../backend/src/orchestration/drivers/antigravity/models.mjs'
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
+import { catVariants } from '../../backend/src/orchestration/drivers/antigravity/models.mts'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 import { createServer } from 'node:http'
 import { writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'

@@ -1,13 +1,13 @@
-import { taskFixture, stepFixture, stateFixture } from './sparseFixture.mjs'
+import { taskFixture, stepFixture, stateFixture } from './sparseFixture.mts'
 
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { generateSuite } from './generatedTests.mjs'
-import { integrationBuild } from './moduleBuild.mjs'
-import { testCandidate } from './project.mjs'
-import { pythonCheck } from './pythonCheck.mjs'
-import { leafModulePrompt } from './staticContext.mjs'
+import { generateSuite } from './generatedTests.mts'
+import { integrationBuild } from './moduleBuild.mts'
+import { testCandidate } from './project.mts'
+import { pythonCheck } from './pythonCheck.mts'
+import { leafModulePrompt } from './staticContext.mts'
 
 function fixture(file: string, python = false) {
   const initialProject = {

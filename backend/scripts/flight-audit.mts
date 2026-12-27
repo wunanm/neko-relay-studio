@@ -1,4 +1,4 @@
-import type { Invocation, Integration } from './verification-evidence.mjs'
+import type { Invocation, Integration } from './verification-evidence.mts'
 type Stop = {
   phase: number
   agent: string
@@ -10,7 +10,7 @@ type Stop = {
   accepted: boolean
   seq: unknown
 }
-import { unpackTask } from './verification-evidence.mjs'
+import { unpackTask } from './verification-evidence.mts'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { DatabaseSync } from 'node:sqlite'

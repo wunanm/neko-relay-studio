@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
-const { inventory, verifyFiles, retired, digest } = require('./runtime-inventory.cjs')
+const { inventory, verifyFiles, retired, digest } = require('./runtime-inventory.cts')
 const marker = 'neko-runtime.json'
 const managed =
   /^(?:resources\/app\/(?:(?:desktop|backend|frontend|packages\/protocol)\/|docs\/OSS-NOTICES\.txt$)|locales\/[^/]+\.pak$|[^/]+\.(?:dll|pak|bin)$)/i

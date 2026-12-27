@@ -1,11 +1,11 @@
 import type { JobState, StepSpec, JobRecord, RuntimeMember } from '../contracts.mjs'
-import { businessFile } from './exploration.mjs'
-import { catSeat } from '../store.mjs'
-import { nodeEntry, projectAdapter } from './adapterCatalog.mjs'
-import { assignOps, retainedPaths } from './fileOps.mjs'
-import { sharedFiles } from './merge.mjs'
-import { reservedFile } from './projectScripts.mjs'
-import { names, projectPlan } from './project.mjs'
+import { businessFile } from './exploration.mts'
+import { catSeat } from '../store.mts'
+import { nodeEntry, projectAdapter } from './adapterCatalog.mts'
+import { assignOps, retainedPaths } from './fileOps.mts'
+import { sharedFiles } from './merge.mts'
+import { reservedFile } from './projectScripts.mts'
+import { names, projectPlan } from './project.mts'
 
 export const duties = [
   'developer',

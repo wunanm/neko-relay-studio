@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StepSpec, JobState } from '../contracts.mjs'
 // Read only the approved snapshot. Hints are data, never executable project code.
 export function webHints(

@@ -1,5 +1,5 @@
 import type { InputFields } from '../contracts.mjs'
-import { projectFiles, rejectRead } from './projectExploreFiles.mjs'
+import { projectFiles, rejectRead } from './projectExploreFiles.mts'
 
 const glob = { type: 'string', maxLength: 128, description: '文件名或根目录相对路径，支持 *、? 和 **/。' }
 const line = { type: 'integer', minimum: 1, maximum: 1_000_000 }

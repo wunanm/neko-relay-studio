@@ -1,12 +1,12 @@
-import { stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { writeFile, readFile, mkdir } from 'node:fs/promises'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { reviewSettings, reviewBatches, verifyReview } from './reviewBatches.mjs'
-import { names } from './project.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { reviewSettings, reviewBatches, verifyReview } from './reviewBatches.mts'
+import { names } from './project.mts'
 
 test('large review is explicitly scoped and old task limits stay unchanged', () => {
   const paths = Array.from({ length: 35 }, (_, i) => `a${i}.css`)

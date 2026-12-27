@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import forge from 'node-forge'
-import { feedAddress } from '../updates.mjs'
+import { feedAddress } from '../updates.mts'
 
 // The offline update identity belongs to the builder, never to a Git checkout or installer.
 function transform(bytes: Buffer, mode: string) {

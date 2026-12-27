@@ -1,4 +1,4 @@
-import { unpackTask } from '../../backend/src/orchestration/taskStorage.mjs'
+import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
 // Verify a full desktop process restart against a private copy of a finished run.
 // Source is read-only. No member launch, task creation, approvals or writeback.
 import { chromium } from 'playwright-core'
@@ -10,9 +10,9 @@ import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 
-import { committedMicros, estimate } from '../../backend/src/orchestration/settlement.mjs'
+import { committedMicros, estimate } from '../../backend/src/orchestration/settlement.mts'
 const budget = process.argv[4] === '--budget'
 const dir = await mkdtemp(path.join(verificationRoot, 'cold-'))
 console.log(dir)

@@ -1,11 +1,11 @@
 import type { RuntimeMember } from '../contracts.mjs'
-import { required } from '../required.mjs'
-import { cloudPool } from './drivers/antigravity/pool.mjs'
-import { codexPool } from './drivers/codex/pool.mjs'
-import { kimiCliAgents } from './drivers/kimi/acp.mjs'
-import { driverRuntime as composeRuntime, type PoolFactory, type RuntimeContext } from './drivers/runtime.mjs'
-import { externalCliAgents } from './externalCli.mjs'
-import { textAgents } from './textAgents.mjs'
+import { required } from '../required.mts'
+import { cloudPool } from './drivers/antigravity/pool.mts'
+import { codexPool } from './drivers/codex/pool.mts'
+import { kimiCliAgents } from './drivers/kimi/acp.mts'
+import { driverRuntime as composeRuntime, type PoolFactory, type RuntimeContext } from './drivers/runtime.mts'
+import { externalCliAgents } from './externalCli.mts'
+import { textAgents } from './textAgents.mts'
 
 function textPool({ env, resources }: RuntimeContext) {
   return { members: textAgents(env, resources?.accounts, resources?.direct) }

@@ -3,10 +3,10 @@ import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { type TestContext, test } from 'node:test'
 import type { AgentRun } from '../contracts.mjs'
-import { boundedTriage } from './engine/turnExecutor.mjs'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { checkCandidate } from './project.mjs'
-import { reviewerLimit } from './review.mjs'
+import { boundedTriage } from './engine/turnExecutor.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { checkCandidate } from './project.mts'
+import { reviewerLimit } from './review.mts'
 
 const textOnly = { textOnly: true, generateTests: false, proposeFiles: false }
 const team = { mode: 'auto', size: 1, parallelism: 1 }

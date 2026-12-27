@@ -4,8 +4,8 @@ import { open, readdir, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
-import { required } from '../../../required.mjs'
-import { childEnv } from '../../../runtimeSafety.mjs'
+import { required } from '../../../required.mts'
+import { childEnv } from '../../../runtimeSafety.mts'
 
 let exhaustionResetSec = 0
 

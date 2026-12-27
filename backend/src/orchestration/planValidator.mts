@@ -1,5 +1,5 @@
 import type { StepSpec } from '../contracts.mjs'
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 
 // Neko Core v1.1 §6.1–6.2. Pure preflight, no provider or filesystem access.
 const levels = ['low', 'medium', 'high']

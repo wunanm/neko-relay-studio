@@ -1,5 +1,4 @@
-// Zod already ships with the frontend. The backend bundle is self-contained.
-import * as z from '../../frontend/node_modules/zod/v4/mini/index.js'
+import * as z from 'zod/v4/mini'
 
 export const taskStatus = z.enum([
   'draft',

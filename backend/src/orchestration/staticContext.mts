@@ -1,7 +1,7 @@
 import type { StepSpec, JobRecord } from '../contracts.mjs'
-import { viewports } from './browserCases.mjs'
-import { skillHints } from './skillHints.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { viewports } from './browserCases.mts'
+import { skillHints } from './skillHints.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 export function markupPacket(task: JobRecord, node: StepSpec, feedback?: string, skillNames: string[] = []) {
   const s = task.orchestration,

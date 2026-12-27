@@ -1,11 +1,12 @@
+import { useCallback, useRef, useState } from 'react'
+import { core, type Task, workQueue } from '../../services/core'
 import { useOnChange } from '../../useOnChange'
 import { ensureValue } from '../../viewValues'
 import type { Camera } from '../LiveBoard'
-import { useCallback, useRef, useState } from 'react'
-import { core, workQueue, type Task } from '../../services/core'
 
 import type { CoreView, DeskProps } from './types'
 import { note, useTaskSnapshot } from './useTaskSnapshot'
+import { useWriteback } from './useWriteback'
 export type DeskModel = ReturnType<typeof useDesk>
 export function useDesk(props: DeskProps) {
   const { id, online, onPreview } = props
@@ -68,15 +69,27 @@ export function useDesk(props: DeskProps) {
   const fishPlan = upcoming.includes('dsh') || fishVisual
   const project = state?.project
   const pinned = status === 'awaiting_approval' && !!current?.channelSeats?.length && !project
+  const writeback = useWriteback(current)
+  const review = writeback.view?.review
   const [confirmed, setConfirmed] = useState('')
-  const approvalKey = JSON.stringify([id, status, state?.planHash, state?.subjectHash, current?.updatedAt])
+  const approvalKey = JSON.stringify([
+    id,
+    status,
+    state?.planHash,
+    state?.subjectHash,
+    current?.updatedAt,
+    review?.digest,
+  ])
   const needsConsent = !!project?.fileOps?.length && confirmed !== approvalKey
   const [extraReview, setExtraReview] = useState<{ scope: string; paths: string[] }>({ scope: '', paths: [] })
   const extraPaths = extraReview.scope === approvalKey ? extraReview.paths : []
   const extras = project?.reviewedExtras ?? []
   const needsExtras = extras.some((file) => !extraPaths.includes(file.path))
   const [reviewed, setReviewed] = useState<{ scope: string; ids: string[] }>({ scope: '', ids: [] })
-  const batches = state?.planning?.batchReview && state.documents ? state.reviewBatches : undefined
+  const batches =
+    state?.planning?.batchReview && state.documents
+      ? (writeback.view?.batches ?? state.reviewBatches)
+      : undefined
   const accepted = reviewed.scope === approvalKey ? reviewed.ids : []
   const needsBatches =
     status === 'awaiting_merge_approval' &&
@@ -132,7 +145,7 @@ export function useDesk(props: DeskProps) {
   const conflict = !!(
     current?.writebackIssue ||
     current?.workspaceError ||
-    current?.replan?.changed.length ||
+    (current?.replan?.changed.length && !review) ||
     reason === 'WORKSPACE_CHANGED'
   )
 
@@ -152,6 +165,7 @@ export function useDesk(props: DeskProps) {
       setTask(next)
     } catch (e) {
       setError(note(e))
+      writeback.refresh()
     } finally {
       setBusy(false)
       refresh()
@@ -194,13 +208,18 @@ export function useDesk(props: DeskProps) {
       })
       version = updated.updatedAt
     }
-    if (accept && needsBatches) throw Error('请逐批核对本轮交付的文件。')
-    if (accept && (project?.fileOps?.length || extras.length || (!plan && batches?.length))) {
+    function verifyReview() {
+      if (writeback.blocked) throw Error('请先核对写入文件和外部改动。')
+      if (needsBatches) throw Error('请逐批核对本轮交付的文件。')
+    }
+    if (accept) verifyReview()
+    if (accept && (review || project?.fileOps?.length || extras.length || (!plan && batches?.length))) {
       if (needsConsent || needsExtras) throw Error('请先核对文件操作与补充文件。')
       return projectAction('approval', {
         expectedUpdatedAt: version,
         decision: 'approve',
         confirmFileOps: !!project?.fileOps?.length,
+        ...(review && { reviewedWriteback: review }),
         ...(extras.length && { reviewedExtras: extras.map(({ path, hash }) => ({ path, hash })) }),
         ...(!plan && batches?.length && { reviewedBatches: batches.map((g) => g.id) }),
         ...(plan
@@ -310,6 +329,7 @@ export function useDesk(props: DeskProps) {
     pinned,
     setConfirmed,
     approvalKey,
+    writeback,
     needsConsent,
     setExtraReview,
     extraPaths,

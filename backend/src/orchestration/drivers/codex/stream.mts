@@ -1,4 +1,4 @@
-import type { RateLimits } from './limits.mjs'
+import type { RateLimits } from './limits.mts'
 
 type Account = { type: string; email?: string }
 type CommandItem = {
@@ -34,12 +34,12 @@ type Message = {
 
 import { spawn } from 'node:child_process'
 import path from 'node:path'
-import { required } from '../../../required.mjs'
-import { childEnv } from '../../../runtimeSafety.mjs'
-import { jsonLines } from '../../../streams.mjs'
-import { relayTool } from '../relayTool.mjs'
-import { resolveCodexCommand } from './limits.mjs'
-import { textCatalog } from './text.mjs'
+import { required } from '../../../required.mts'
+import { childEnv } from '../../../runtimeSafety.mts'
+import { jsonLines } from '../../../streams.mts'
+import { relayTool } from '../relayTool.mts'
+import { resolveCodexCommand } from './limits.mts'
+import { textCatalog } from './text.mts'
 
 // Scope the smaller prompt to standalone text tasks. Project work keeps Codex's coding instructions.
 const textOnlyThread = {
@@ -90,7 +90,7 @@ export async function codexStream({
       delta: (id: string, delta: string) => void
       message: (text: string) => void
       messageEnd: (text: string) => void
-      command: ReturnType<typeof import('../../nativeConsole.mjs').nativeConsole>['command']
+      command: ReturnType<typeof import('../../nativeConsole.mts').nativeConsole>['command']
     }
   }
   signal?: AbortSignal
@@ -99,7 +99,7 @@ export async function codexStream({
   beforeTurn?: (account?: Account, limits?: RateLimits) => boolean
   orchestrationMcp?: { url: string; token: string; expires: number }
   onRequestId?: (id: string) => void
-  conversation?: import('./conversationPool.mjs').CodexTransport
+  conversation?: import('./conversationPool.mts').CodexTransport
   textOnly?: boolean
   catalogDir?: string
   outputSchema?: object

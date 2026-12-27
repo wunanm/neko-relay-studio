@@ -1,11 +1,11 @@
-import type { Invocation, Repair } from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+import type { Invocation, Repair } from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 // Read the scheduler's durable state after exit. Export aggregate facts only.
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { estimate } from '../src/orchestration/settlement.mjs'
-import { sessionRemainders } from '../src/orchestration/ledger.mjs'
+import { estimate } from '../src/orchestration/settlement.mts'
+import { sessionRemainders } from '../src/orchestration/ledger.mts'
 
 const folder = process.argv[2]
 const db = new DatabaseSync(path.join(folder, 'orchestration.sqlite'), { readOnly: true })

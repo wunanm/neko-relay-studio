@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { normalizeRelativePath } from '../handoffBuilder.mjs'
-import { exclusion } from './workspace/policy.mjs'
+import { normalizeRelativePath } from '../handoffBuilder.mts'
+import { exclusion } from './workspace/policy.mts'
 
 // Names are hints, never instructions. Only host-defined modes may execute.
 export const adapterVersion = 1

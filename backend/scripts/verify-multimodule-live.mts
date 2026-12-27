@@ -5,11 +5,11 @@ import type {
   Integration,
   Repair,
   PlanNode,
-} from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+} from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 // Fresh isolated copies only. --double additionally faults the dedicated
 // executor bound to the active call of this test host.
-import { verificationRoot } from './verification-temp.mjs'
+import { verificationRoot } from './verification-temp.mts'
 import { fork, execFileSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
@@ -30,7 +30,7 @@ const triple = process.argv.includes('--triple')
 const track = process.argv.find((s) => s.startsWith('--track='))
 const double = process.argv.includes('--double'),
   generating = double || process.argv.includes('--generating')
-const lifecycle = process.argv[1].endsWith('verify-lifecycle-live.mjs'),
+const lifecycle = process.argv[1].endsWith('verify-lifecycle-live.mts'),
   prefix = generating ? 'flight-' : lifecycle ? 'life-' : observed ? 'history-' : 'multi-'
 const dir = live ? await mkdtemp(path.join(verificationRoot, prefix)) : path.resolve(process.argv[3])
 assert.equal(path.dirname(dir), verificationRoot)
@@ -43,13 +43,13 @@ const site = path.join(dir, 'site'),
       : process.argv[5]
 const spec = await import(
   generating && !(double && lifecycle)
-    ? './flight-case.mjs'
+    ? './flight-case.mts'
     : lifecycle
-      ? './lifecycle-case.mjs'
-      : './multimodule-case.mjs'
+      ? './lifecycle-case.mts'
+      : './multimodule-case.mts'
 )
 const { files, scopes, command, test, tests, src, version, shared, required, fileOps, dependencies } = track
-  ? (await import('./sprint-cases.mjs')).scenario(spec, track.slice(8), lifecycle)
+  ? (await import('./sprint-cases.mts')).scenario(spec, track.slice(8), lifecycle)
   : spec
 const expected = generating && !(double && lifecycle) ? 14 : 8
 const count = expected + (track ? 2 : 0)
@@ -107,7 +107,7 @@ if (live) {
   await save('baseline', { runtime, before, command, files, scopes, test })
   if (generating) {
     try {
-      await (await import('./flight-audit.mjs')).drive({
+      await (await import('./flight-audit.mts')).drive({
         dir,
         app,
         before,
@@ -124,13 +124,13 @@ if (live) {
       })
     } finally {
       if ((await readdir(dir)).includes('task.json'))
-        execFileSync(process.execPath, [path.join(import.meta.dirname, 'cloudwave-report.mjs'), dir], {
+        execFileSync(process.execPath, [path.join(import.meta.dirname, 'cloudwave-report.mts'), dir], {
           stdio: 'inherit',
           windowsHide: true,
         })
     }
   } else {
-    const ui = observed ? await (await import('./observe-restart.mjs')).observer(dir) : null
+    const ui = observed ? await (await import('./observe-restart.mts')).observer(dir) : null
     try {
       for (let phase = 0; phase < 3; phase++) {
         assert.equal(await fingerprint(), runtime)
@@ -174,7 +174,7 @@ if (live) {
     } finally {
       if (ui) await ui.close()
       if ((await readdir(dir)).includes('task.json'))
-        execFileSync(process.execPath, [path.join(import.meta.dirname, 'cloudwave-report.mjs'), dir], {
+        execFileSync(process.execPath, [path.join(import.meta.dirname, 'cloudwave-report.mts'), dir], {
           stdio: 'inherit',
           windowsHide: true,
         })
@@ -383,7 +383,7 @@ async function host(phase: number) {
     },
   }
   const api = observed
-    ? await (await import('./observe-restart.mjs')).withServer({ dir, app, phase, options })
+    ? await (await import('./observe-restart.mts')).withServer({ dir, app, phase, options })
     : createOrchestrationApi(options)
   async function req(url: string, body?: Record<string, unknown>) {
     const r = await api.handle(body ? 'POST' : 'GET', url, body)

@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { agents } from '../discovery.mjs'
-import type { Transcript } from '../shared/acpTransport.mjs'
+import { agents } from '../discovery.mts'
+import type { Transcript } from '../shared/acpTransport.mts'
 import type { AccountBinding } from '../shared/driver.mjs'
-import { consultWithCatalog } from './catalogFailure.mjs'
+import { consultWithCatalog } from './catalogFailure.mts'
 import {
   type AgUsage,
   type CatalogRow,
@@ -12,9 +12,9 @@ import {
   nekoQuotaDetailed,
   providerFailure,
   runNeko,
-} from './cli.mjs'
-import { catVariants } from './models.mjs'
-import { createStandby } from './standby.mjs'
+} from './cli.mts'
+import { catVariants } from './models.mts'
+import { createStandby } from './standby.mts'
 
 type Session = NonNullable<Parameters<typeof runNeko>[0]['native']> & {
   workspacePath: string
@@ -113,7 +113,7 @@ export function createCatTeam({
   quota = nekoQuotaDetailed,
   invoke = runNeko,
 }: {
-  acp?: ReturnType<typeof import('../shared/acpTransport.mjs').acpTransport>
+  acp?: ReturnType<typeof import('../shared/acpTransport.mts').acpTransport>
   account?: string
   detect?: () => Promise<{ neko: boolean }>
   models?: typeof catModels

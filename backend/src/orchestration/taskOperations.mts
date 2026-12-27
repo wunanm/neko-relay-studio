@@ -1,17 +1,17 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobState, JobRecord, RecordedCall, AuxiliaryOperation, TurnResult } from '../contracts.mjs'
 import type { SqlStore } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { sameSecret } from '../runtimeSafety.mjs'
-import { tcpPort } from '../tcpPort.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { sameSecret } from '../runtimeSafety.mts'
+import { tcpPort } from '../tcpPort.mts'
 import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { recordResult, receiptId } from './settlement.mjs'
-import { transition } from './workflow.mjs'
-import { interruptReceipt } from './cliContract.mjs'
-import { confirmStopped, countedCalls } from './recovery.mjs'
-import { childWorkspace, draftFiles } from './childDraft.mjs'
-import { catSeat } from '../store.mjs'
+import { recordResult, receiptId } from './settlement.mts'
+import { transition } from './workflow.mts'
+import { interruptReceipt } from './cliContract.mts'
+import { confirmStopped, countedCalls } from './recovery.mts'
+import { childWorkspace, draftFiles } from './childDraft.mts'
+import { catSeat } from '../store.mts'
 
 const tools = {
   neko_spawn_subtask: { requestId: 'string', agentId: 'string', goal: 'string' },
@@ -203,7 +203,7 @@ export async function taskOperations({
   task: JobRecord
   parent: RecordedCall
   signal: AbortSignal
-  book: ReturnType<typeof import('./engine/reservation.mjs').createReservation>
+  book: ReturnType<typeof import('./engine/reservation.mts').createReservation>
 }) {
   const taskId = task.id,
     initial = task.orchestration
@@ -490,7 +490,7 @@ export async function taskOperations({
       if (prior) return report(prior)
       const agent = agents.find((a) => a.agentId === agentId)
       launch(created, call, async (childSignal: AbortSignal) => {
-        const bindAccount = ({ accountKey, quota }: import('./drivers/runtime.mjs').AccountBinding) =>
+        const bindAccount = ({ accountKey, quota }: import('./drivers/runtime.mts').AccountBinding) =>
           !childSignal.aborted &&
           !!update(taskId, 'subtaskAccount', ({ orchestration: s }: { orchestration: JobState }) => {
             if (!parentActive(s)) return

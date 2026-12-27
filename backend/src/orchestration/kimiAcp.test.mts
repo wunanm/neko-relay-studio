@@ -1,12 +1,12 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, readFile, writeFile, stat, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { kimiCliAgents } from './drivers/kimi/acp.mjs'
-import { prepareKimi } from './drivers/kimi/profile.mjs'
-import { channelDirectory } from './drivers/channelMembers.mjs'
+import { kimiCliAgents } from './drivers/kimi/acp.mts'
+import { prepareKimi } from './drivers/kimi/profile.mts'
+import { channelDirectory } from './drivers/channelMembers.mts'
 
 const key = 'kimi-code/test-model'
 const sample = [

@@ -9,16 +9,16 @@ type CheckpointOptions = {
   git?: string | null
   onProgress?: NonNullable<Parameters<typeof captureBaseline>[2]>['onProgress']
 }
-import { required } from '../../required.mjs'
+import { required } from '../../required.mts'
 import type { JobRecord } from '../../contracts.mjs'
-import { errorInfo } from '../../errorInfo.mjs'
+import { errorInfo } from '../../errorInfo.mts'
 import { lstat, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { captureBaseline, loadBaseline } from './baseline.mjs'
-import { handle, journalIds, publish, readRecord, stale } from './journal.mjs'
-import { diffManifest, scanManifest } from './manifest.mjs'
-import { checkRoots, materialize, workspacePolicy } from './materialize.mjs'
-import { fail, localDirectory } from './policy.mjs'
+import { captureBaseline, loadBaseline } from './baseline.mts'
+import { handle, journalIds, publish, readRecord, stale } from './journal.mts'
+import { diffManifest, scanManifest } from './manifest.mts'
+import { checkRoots, materialize, workspacePolicy } from './materialize.mts'
+import { fail, localDirectory } from './policy.mts'
 
 async function context({ project, store, workspaces, id, revision, signal }: CheckpointOptions) {
   signal?.throwIfAborted()

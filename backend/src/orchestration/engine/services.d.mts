@@ -7,21 +7,25 @@ import type {
   StoreHandle,
   RecordedCall,
 } from '../../contracts.mjs'
-import type { createGrantChecks } from './grantChecks.mjs'
-import type { createRepairFlow } from './repairFlow.mjs'
-import type { createReservation } from './reservation.mjs'
-import type { createTurnExecutor } from './turnExecutor.mjs'
-import type { createWaveScheduler } from './waveScheduler.mjs'
+import type { createGrantChecks } from './grantChecks.mts'
+import type { createRepairFlow } from './repairFlow.mts'
+import type { createReservation } from './reservation.mts'
+import type { createTurnExecutor } from './turnExecutor.mts'
+import type { createWaveScheduler } from './waveScheduler.mts'
 export type TransitionStep = (task: JobRecord, now: string, db: SqlStore) => JobState | undefined
 export type WorkGroup = Map<string, AbortController>
+export type ParticipantScope = Pick<JobRecord, 'channelSeats'> & {
+  orchestration: { project?: unknown; planning?: unknown }
+}
 export interface EngineServices {
   agents: RuntimeMember[]
-  participants: (task: JobRecord) => RuntimeMember[]
+  participants: (task: ParticipantScope) => RuntimeMember[]
+  readMembers?: (id: string) => ParticipantScope
   prepareSeats?: (seats: NonNullable<JobRecord['channelSeats']>) => Promise<unknown>
   flights: () => StoreHandle['flights']
   independent: (agent: RuntimeMember, task: JobRecord, call: RecordedCall) => boolean
-  environment: ReturnType<typeof import('../routes/projects.mjs').projectServices>['environment']
-  mcp?: ReturnType<typeof import('../../mcpManager.mjs').createMcpManager>
+  environment: ReturnType<typeof import('../routes/projects.mts').projectServices>['environment']
+  mcp?: ReturnType<typeof import('../../mcpManager.mts').createMcpManager>
   pythonExecutable?: string
   pythonWheels?: string
   fileOptions: { protectedPaths: string[]; includeOutputs?: string[] }
@@ -35,7 +39,7 @@ export interface EngineServices {
   update: (id: string, kind: string, step: TransitionStep) => JobRecord | undefined
   hash: (value: unknown) => string
   deliver: (task: JobRecord) => Promise<unknown>
-  browser?: import('../runProject.mjs').LiveBrowser & import('../browserCases.mjs').BrowserRunner
+  browser?: import('../runProject.mts').LiveBrowser & import('../browserCases.mts').BrowserRunner
   saveImages: StoreHandle['saveImages']
   readImage: StoreHandle['image']
   isOnline?: () => boolean

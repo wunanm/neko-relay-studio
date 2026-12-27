@@ -4,12 +4,12 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { maintenance } from '../maintenance.mjs'
-import { secureVault } from '../memberCenter.mjs'
-import { sha, writeJson, readJson } from '../profileStore.mjs'
-import { artifactName, parseManifest } from '../updates.mjs'
-import { platformTarget } from './package-files.mjs'
-import { inspectPackage, matrix, testCounts } from './platform-matrix.mjs'
+import { maintenance } from '../maintenance.mts'
+import { secureVault } from '../memberCenter.mts'
+import { sha, writeJson, readJson } from '../profileStore.mts'
+import { artifactName, parseManifest } from '../updates.mts'
+import { platformTarget } from './package-files.mts'
+import { inspectPackage, matrix, testCounts } from './platform-matrix.mts'
 
 test('矩阵只声明原生支持的平台，KWallet 与 Secret Service 不降为明文', () => {
   assert.equal(matrix().filter((t) => t.native).length, 1)

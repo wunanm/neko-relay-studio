@@ -12,7 +12,7 @@ import {
   type RelayMessage,
   repairCases,
   wave,
-} from './relay-load.mjs'
+} from './relay-load.mts'
 
 test('targeted repairs select explicit cases once without accepting an accidental range or duplicate', () => {
   assert.deepEqual(repairCases(['142', '146']), [142, 146])

@@ -34,7 +34,7 @@ function Assert-NekoBackupIdle {
 }
 
 function Invoke-NekoBackupStep([string]$Script, [string]$Action) {
-    & $node (Join-Path $PSScriptRoot $Script) $Action $Base $Backup
+    & $node (Join-Path $PSScriptRoot "../../.dist-node/desktop/scripts/$Script") $Action $Base $Backup
     if ($LASTEXITCODE -ne 0) { throw "Neko backup failed during $Action." }
 }
 

@@ -1,12 +1,12 @@
 // Opt-in local release test. Operate only on a fresh package copy. No model doubles,
 // response interception, operator prompts, injected task state or edited deliveries.
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
-import { scenarios, contract } from '../../backend/scripts/stability-projects.mjs'
-import { observeOutages } from './observe-outages.mjs'
-import { directoryCase, auditMigration } from '../../backend/scripts/stability-directory.mjs'
-import { bailianResources } from '../../backend/src/orchestration/ledger.mjs'
-import { createRelayServer } from '../../backend/src/server.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
+import { scenarios, contract } from '../../backend/scripts/stability-projects.mts'
+import { observeOutages } from './observe-outages.mts'
+import { directoryCase, auditMigration } from '../../backend/scripts/stability-directory.mts'
+import { bailianResources } from '../../backend/src/orchestration/ledger.mts'
+import { createRelayServer } from '../../backend/src/server.mts'
 import { chromium } from 'playwright-core'
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -57,10 +57,10 @@ async function freeze() {
   for (const part of ['frontend/dist', 'backend/src', 'backend/scripts']) {
     const list = await fingerprint(path.join(root, part))
     for (const [file, h] of Object.entries(list))
-      if ((part === 'frontend/dist' || file.endsWith('.mjs')) && !file.endsWith('.test.mjs'))
+      if ((part === 'frontend/dist' || file.endsWith('.mts')) && !file.endsWith('.test.mts'))
         files[`${part}/${file}`] = h
   }
-  files.link = sha(await readFile(path.join(root, 'desktop/scripts/observe-outages.mjs')))
+  files.link = sha(await readFile(path.join(root, 'desktop/scripts/observe-outages.mts')))
   files.runner = sha(await readFile(import.meta.filename))
   return sha(JSON.stringify(files))
 }
@@ -102,7 +102,7 @@ type Receipt = {
   received: number
   at: string
 }
-type WorkState = import('./observe-outages.mjs').ObservedState & {
+type WorkState = import('./observe-outages.mts').ObservedState & {
   documents: Record<string, string | null>
   planVersion: number
   testResult: { tests: number }
@@ -488,7 +488,7 @@ try {
   if (continuity)
     execFileSync(
       process.execPath,
-      [path.join(root, 'backend/scripts/stability-check.mjs'), dir, 'typescript'],
+      [path.join(root, 'backend/scripts/stability-check.mts'), dir, 'typescript'],
       { windowsHide: true, stdio: 'inherit' }
     )
   assert.equal(await freeze(), version)
@@ -572,7 +572,7 @@ try {
   if (browser) await browser.close()
   await server.shutdown()
   if (route)
-    execFileSync(process.execPath, [path.join(root, 'backend/scripts/cloudwave-report.mjs'), dir], {
+    execFileSync(process.execPath, [path.join(root, 'backend/scripts/cloudwave-report.mts'), dir], {
       windowsHide: true,
       stdio: 'inherit',
     })

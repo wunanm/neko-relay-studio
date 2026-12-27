@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
-import { chatInstructions } from '../../backend/src/extensions.mjs'
+import { chatInstructions } from '../../backend/src/extensions.mts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { outputFiles } = await build({

@@ -1,4 +1,4 @@
-import type { AcpReply } from '../../../acpSession.mjs'
+import type { AcpReply } from '../../../acpSession.mts'
 function issue(code: string) {
   throw Object.assign(Error('ACP 未确认指定型号或权限。'), { code })
 }

@@ -1,5 +1,5 @@
-import { required } from '../required.mjs'
-import { errorInfo } from '../errorInfo.mjs'
+import { required } from '../required.mts'
+import { errorInfo } from '../errorInfo.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -7,10 +7,10 @@ import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile, utimes, link } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { captureBaseline, loadBaseline } from './workspace/baseline.mjs'
-import { createMemberWorkspace } from './workspace/materialize.mjs'
-import { listMemberWorkspaces, saveCheckpoint } from './workspace/checkpoint.mjs'
-import { resumeTeam, reviewWorkspaces, verifyReview } from './workspace/review.mjs'
+import { captureBaseline, loadBaseline } from './workspace/baseline.mts'
+import { createMemberWorkspace } from './workspace/materialize.mts'
+import { listMemberWorkspaces, saveCheckpoint } from './workspace/checkpoint.mts'
+import { resumeTeam, reviewWorkspaces, verifyReview } from './workspace/review.mts'
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
@@ -59,7 +59,7 @@ async function fixture(t: import('node:test').TestContext, tracked: boolean, git
   return { roots, receipt, create }
 }
 
-const checkpointUrl = new URL('./workspace/checkpoint.mjs', import.meta.url).href
+const checkpointUrl = new URL('./workspace/checkpoint.mts', import.meta.url).href
 const worker = [
   `import {saveCheckpoint} from ${JSON.stringify(checkpointUrl)};`,
   'import {writeFile,rm} from "node:fs/promises"; import path from "node:path";',

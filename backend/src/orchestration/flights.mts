@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { JobRecord, RecordedCall, SqlStore } from '../contracts.mjs'
-import { alive, digest, installInbox, recoverLocal, spawnTurn } from './inbox.mjs'
+import { alive, digest, installInbox, recoverLocal, spawnTurn } from './inbox.mts'
 
 export { digest }
 export function binding(task: JobRecord, c: RecordedCall) {

@@ -1,8 +1,8 @@
-import { errorInfo } from '../../errorInfo.mjs'
+import { errorInfo } from '../../errorInfo.mts'
 import { tmpdir } from 'node:os'
 import { realpath } from 'node:fs/promises'
-import { hostTools } from '../hostTools.mjs'
-import { privateGit, withTemporaryGit, importTree } from './gitSandbox.mjs'
+import { hostTools } from '../hostTools.mts'
+import { privateGit, withTemporaryGit, importTree } from './gitSandbox.mts'
 
 const oid = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 

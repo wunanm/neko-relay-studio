@@ -1,11 +1,11 @@
-import { unpackTask } from '../../backend/src/orchestration/taskStorage.mjs'
+import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
 // Wall-clock endurance. The streaming provider is local and counted separately
 // from the real tasks. Reopen *only completed* task replicas, with no credentials.
-import { tcpPort } from '../../backend/src/tcpPort.mjs'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
-import { installFlights, binding, digest } from '../../backend/src/orchestration/flights.mjs'
-import { executeTurn, type TurnRequest } from '../../backend/src/orchestration/turnWorker.mjs'
-import { createOrchestrationApi } from '../../backend/src/orchestration/api.mjs'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
+import { installFlights, binding, digest } from '../../backend/src/orchestration/flights.mts'
+import { executeTurn, type TurnRequest } from '../../backend/src/orchestration/turnWorker.mts'
+import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
 import { DatabaseSync, backup } from 'node:sqlite'
 import { fork } from 'node:child_process'
 import { createServer } from 'node:http'

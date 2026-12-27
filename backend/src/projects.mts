@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import type { JobRecord } from './contracts.mjs'
-import { projectMemory } from './projectMemory.mjs'
-import { sensitive } from './retro.mjs'
-import { DEFAULT_DATA_FILE, httpError } from './store.mjs'
+import { projectMemory } from './projectMemory.mts'
+import { sensitive } from './retro.mts'
+import { DEFAULT_DATA_FILE, httpError } from './store.mts'
 
 function key(p: string) {
   const absolute = path.resolve(p)

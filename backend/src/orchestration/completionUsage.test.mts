@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { createOrchestrationApi } from './api.mjs'
-import { createApiStore } from './apiStore.mjs'
-import { bailianResources } from './drivers/bailian/account.mjs'
-import { createAgent } from './drivers/bailian/agent.mjs'
-import { CompletionLimitError, CompletionResponseError, completion } from './drivers/shared/completion.mjs'
+import { createOrchestrationApi } from './api.mts'
+import { createApiStore } from './apiStore.mts'
+import { bailianResources } from './drivers/bailian/account.mts'
+import { createAgent } from './drivers/bailian/agent.mts'
+import { CompletionLimitError, CompletionResponseError, completion } from './drivers/shared/completion.mts'
 
 const usage = { prompt_tokens: 311, completion_tokens: 1024, total_tokens: 1335 }
 const measured = { input: 311, output: 1024, reportedTotal: 1335 }

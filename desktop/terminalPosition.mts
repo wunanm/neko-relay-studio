@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { readJson, writeJson } from './profileStore.mjs'
+import { readJson, writeJson } from './profileStore.mts'
 
 function ids(body: unknown) {
   if (body === null) return null

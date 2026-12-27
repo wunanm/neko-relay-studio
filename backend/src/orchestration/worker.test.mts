@@ -1,5 +1,5 @@
-import { required } from '../required.mjs'
-import { tcpPort } from '../tcpPort.mjs'
+import { required } from '../required.mts'
+import { tcpPort } from '../tcpPort.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -7,8 +7,8 @@ import { mkdtemp, rm, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { setTimeout as pause } from 'node:timers/promises'
 import path from 'node:path'
-import { startWorker, workerAddress } from '../headless.mjs'
-import { installNotifications, notifier, destinations } from './notifications.mjs'
+import { startWorker, workerAddress } from '../headless.mts'
+import { installNotifications, notifier, destinations } from './notifications.mts'
 
 test('worker / reject non-loopback and arbitrary overlay interfaces; require a host key', async () => {
   for (const addr of ['0.0.0.0', '192.168.1.1', '100.94.0.1']) {

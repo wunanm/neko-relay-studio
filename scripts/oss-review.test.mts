@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkModel, checkNotices, report } from './oss-review.mjs'
-import { frontendNotices, lockRows, regularFile, repo } from './oss-inventory.mjs'
-import { runtimeFiles } from '../desktop/scripts/runtimeFiles.mjs'
+import { checkModel, checkNotices, report } from './oss-review.mts'
+import { frontendNotices, lockRows, regularFile, repo } from './oss-inventory.mts'
+import { runtimeFiles } from '../desktop/scripts/runtimeFiles.mts'
 
 test('OSS / npm distinguishes dev and optional platform records and rejects drift', () => {
   const manifest = { dependencies: { pkg: '^1.0.0' }, devDependencies: { qa: '^2.0.0' } }
@@ -60,6 +60,6 @@ test('OSS / BGE rejects changed assets or source revision before any inference',
     )
   assert.throws(() => damaged('README.md'), /provenance/)
   assert.throws(() => damaged('model_quantized.onnx'), /digest mismatch/)
-  assert.throws(() => damaged('semanticWorker.mjs'), /digest mismatch/)
+  assert.throws(() => damaged('semanticWorker.mts'), /digest mismatch/)
   assert.equal(checkModel(repo).assets, 3)
 })

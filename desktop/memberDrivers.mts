@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { command } from '../backend/src/orchestration/projectProcess.mjs'
-import { cli as claude } from '../backend/src/orchestration/drivers/claude/cli.mjs'
-import { cli as opencode } from '../backend/src/orchestration/drivers/opencode/cli.mjs'
-import { desktopKimi } from '../backend/src/orchestration/drivers/kimi/agent.mjs'
-import { buildCli, validCliModel } from '../backend/src/orchestration/drivers/shared/cli.mjs'
-import { hash } from '../backend/src/orchestration/drivers/shared/cliResult.mjs'
-import { registration } from '../backend/src/orchestration/drivers/catalog.mjs'
+import { command } from '../backend/src/orchestration/projectProcess.mts'
+import { cli as claude } from '../backend/src/orchestration/drivers/claude/cli.mts'
+import { cli as opencode } from '../backend/src/orchestration/drivers/opencode/cli.mts'
+import { desktopKimi } from '../backend/src/orchestration/drivers/kimi/agent.mts'
+import { buildCli, validCliModel } from '../backend/src/orchestration/drivers/shared/cli.mts'
+import { hash } from '../backend/src/orchestration/drivers/shared/cliResult.mts'
+import { registration } from '../backend/src/orchestration/drivers/catalog.mts'
 
 const drivers = new Map()
 drivers.set(claude.id, claude)
@@ -34,7 +34,7 @@ async function verifyFile(file: string | undefined) {
   throw Error('无法访问该程序，请重新选择本机应用程序。')
 }
 type DriverBinding = { id: string; model: string; revision: string; accountKey?: string; executable?: string }
-import type { MemberConfig } from './memberCenter.mjs'
+import type { MemberConfig } from './memberCenter.mts'
 export type DriverRow = DriverBinding & { secret: string }
 type DriverChange = { model?: string; ticket?: string; key?: string }
 export type DriverOptions = { pickExecutable?: () => Promise<string | undefined>; execute?: typeof command }

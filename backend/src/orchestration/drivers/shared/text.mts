@@ -1,6 +1,6 @@
 import type { AgentRun } from '../../../contracts.mjs'
-import { type CompletionInvoker, CompletionLimitError, CompletionResponseError } from './completion.mjs'
-import { CompletionTrace } from './completionTrace.mjs'
+import { type CompletionInvoker, CompletionLimitError, CompletionResponseError } from './completion.mts'
+import { CompletionTrace } from './completionTrace.mts'
 import type { NativeToolRequest } from './driver.mjs'
 
 type TextOutcome = Pick<
@@ -16,7 +16,7 @@ type TextOutcome = Pick<
 type NativeTurn = (
   invoke: CompletionInvoker,
   request: NativeToolRequest
-) => Promise<import('../../native.mjs').NativeStepResult>
+) => Promise<import('../../native.mts').NativeStepResult>
 // The host selects endpoints and credentials. Tasks can only name a registered agent.
 export function textAgent({
   vision = false,

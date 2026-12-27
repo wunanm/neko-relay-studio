@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
-import { errorInfo } from '../../../errorInfo.mjs'
-import { required } from '../../../required.mjs'
-import { jsonLines } from '../../../streams.mjs'
+import { errorInfo } from '../../../errorInfo.mts'
+import { required } from '../../../required.mts'
+import { jsonLines } from '../../../streams.mts'
 
 // Login and configuration changes retire the transport. Inspect metadata only.
 // The per-turn account and allowance checks in the agent still run on every use.

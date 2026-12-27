@@ -1,10 +1,9 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StepSpec, JobState, RuntimeMember } from '../contracts.mjs'
-import { firstPassPrior } from './bayes.mjs'
-import { minTasks, policyVersion } from './experience.mjs'
-import { blendHistory } from './decisionNetwork.mjs'
-import { median } from './outcomes.mjs'
-import { countedCalls } from './recovery.mjs'
+import { firstPassPrior, blendHistory } from './bayes.mts'
+import { minTasks, policyVersion } from './experience.mts'
+import { median } from './outcomes.mts'
+import { countedCalls } from './recovery.mts'
 // A preset may be overridden by the host. Task input selects only the preset.
 const weights: Record<string, Record<string, number>> = {
   balanced: { capability: 0.4, history: 0.2, quota: 0.15, economy: 0.15, speed: 0.1 },
@@ -13,7 +12,7 @@ const weights: Record<string, Record<string, number>> = {
   speed: { capability: 0.25, history: 0.15, quota: 0.2, economy: 0.1, speed: 0.3 },
 }
 
-import { matchTeam, planningMinimum } from './team.mjs'
+import { matchTeam, planningMinimum } from './team.mts'
 
 export function allowed(agent: RuntimeMember, state: JobState, planning = false) {
   if (state.selection.candidates && !state.selection.candidates.includes(agent.agentId)) return false

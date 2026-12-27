@@ -59,8 +59,8 @@ ClickFinish=点击“完成”退出安装向导。
 Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [Files]
-Source: "installer-cleanup.cjs"; Flags: dontcopy
-Source: "runtime-inventory.cjs"; Flags: dontcopy
+Source: "..\..\.dist-node\desktop\scripts\installer-cleanup.cjs"; Flags: dontcopy
+Source: "..\..\.dist-node\desktop\scripts\runtime-inventory.cjs"; Flags: dontcopy
 Source: "{#Payload}\neko-next.json"; Flags: dontcopy
 Source: "{#Payload}\*"; Excludes: "\neko-next.json,\neko.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "{#Payload}\neko.exe"; DestDir: "{app}"; Flags: ignoreversion; AfterInstall: VerifyAndRetire

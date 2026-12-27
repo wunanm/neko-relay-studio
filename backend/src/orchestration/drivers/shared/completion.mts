@@ -8,8 +8,8 @@ export type CompletionInvoker = (
 
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { errorInfo } from '../../../errorInfo.mjs'
-import type { CompletionTrace } from './completionTrace.mjs'
+import { errorInfo } from '../../../errorInfo.mts'
+import type { CompletionTrace } from './completionTrace.mts'
 
 function tokenUsage(usage: {
   prompt_tokens: number

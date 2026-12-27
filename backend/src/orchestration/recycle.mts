@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { SqlStore } from '../contracts.mjs'
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 
 // A local recycle bin is a reversible change to the library, not a filesystem
 // operation. Keep execution evidence, learning rows and billing references intact.

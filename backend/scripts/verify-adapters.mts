@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { generateSuite, generatedTestFile } from '../src/orchestration/generatedTests.mjs'
-import { inspectProject } from '../src/orchestration/projectInspection.mjs'
-import { projectAdapter } from '../src/orchestration/adapterCatalog.mjs'
-import { checkEnvironment } from '../src/orchestration/environment.mjs'
-import { resolveScripts } from '../src/orchestration/projectScripts.mjs'
-import { runAcceptance } from '../src/orchestration/projectAdapters.mjs'
-import { sha256 } from '../src/orchestration/workspace/manifest.mjs'
+import { generateSuite, generatedTestFile } from '../src/orchestration/generatedTests.mts'
+import { inspectProject } from '../src/orchestration/projectInspection.mts'
+import { projectAdapter } from '../src/orchestration/adapterCatalog.mts'
+import { checkEnvironment } from '../src/orchestration/environment.mts'
+import { resolveScripts } from '../src/orchestration/projectScripts.mts'
+import { runAcceptance } from '../src/orchestration/projectAdapters.mts'
+import { sha256 } from '../src/orchestration/workspace/manifest.mts'
 
 const base = path.resolve(import.meta.dirname, '../..')
 const pythonExecutable = process.env.NEKO_TEST_PYTHON

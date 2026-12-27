@@ -1,5 +1,5 @@
 import type { ChatBody } from '../contracts.mjs'
-import type { ChannelDirectory } from './drivers/channelMembers.mjs'
+import type { ChannelDirectory } from './drivers/channelMembers.mts'
 export type ChannelSeat = { id: string; key: string; role?: string }
 type SummaryTask = { id: string; title: string; status: string; version: number }
 type ChannelUsage = { calls: number; tokens: number; missing: number; unknown: number }
@@ -45,12 +45,12 @@ export type PreparedMessage = {
 
 import { randomUUID } from 'node:crypto'
 import type { JobRecord, SqlStore } from '../contracts.mjs'
-import { required } from '../required.mjs'
-import { installPreferences } from './channelPreferences.mjs'
-import { installUsage, upgradeRoom } from './channelSchema.mjs'
-import { describeReceipt } from './drivers/catalog.mjs'
-import { bindMember, identity } from './drivers/channelMembers.mjs'
-import { installLedger } from './ledger.mjs'
+import { required } from '../required.mts'
+import { installPreferences } from './channelPreferences.mts'
+import { installUsage, upgradeRoom } from './channelSchema.mts'
+import { describeReceipt } from './drivers/catalog.mts'
+import { bindMember, identity } from './drivers/channelMembers.mts'
+import { installLedger } from './ledger.mts'
 
 function check(ok: unknown, message = '频道参数无效', status = 400): asserts ok {
   if (!ok) throw Object.assign(Error(message), { status })
@@ -72,7 +72,7 @@ function atomic<T>(db: SqlStore, fn: () => T) {
 export function installChannels(db: SqlStore) {
   atomic(db, () => {
     const version = required(required(db.prepare('PRAGMA user_version').get(), 'get').user_version, 'version')
-    check(Number(version) <= 1, '数据库版本较新，请升级 Neko 后打开。', 409)
+    check(Number(version) <= 2, '数据库版本较新，请升级 Neko 后打开。', 409)
     db.exec(`CREATE TABLE IF NOT EXISTS core_channels(
       id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('group','direct')),
       revision INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL,updated TEXT NOT NULL);
@@ -111,8 +111,8 @@ export function installChannels(db: SqlStore) {
     installUsage(db)
     db.exec(`CREATE TABLE IF NOT EXISTS channel_rounds(
       root TEXT PRIMARY KEY,channel_id TEXT NOT NULL REFERENCES core_channels(id) ON DELETE CASCADE,
-      owner INTEGER NOT NULL,lease TEXT,limit_calls INTEGER NOT NULL,result TEXT NOT NULL);
-      PRAGMA user_version=1;`)
+      owner INTEGER NOT NULL,lease TEXT,limit_calls INTEGER NOT NULL,result TEXT NOT NULL);`)
+    if (Number(version) < 1) db.exec('PRAGMA user_version=1')
     db.exec(
       "CREATE INDEX IF NOT EXISTS ledger_by_channel ON core_ledger(json_extract(snapshot,'$.channelId'))"
     )

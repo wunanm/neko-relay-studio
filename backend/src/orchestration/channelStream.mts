@@ -11,7 +11,7 @@ type Feed = {
 }
 
 import { randomUUID } from 'node:crypto'
-import { validChannelFrame } from '../../../packages/protocol/runtime.mjs'
+import { validChannelFrame } from '../../../packages/protocol/index.mts'
 // Only authenticated local subscribers to one channel receive content. The
 // shared workbench stream gets status metadata only.
 export function channelStream() {

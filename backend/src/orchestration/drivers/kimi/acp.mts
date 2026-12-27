@@ -1,7 +1,7 @@
-import { acpHelp } from '../shared/acpDiscovery.mjs'
-import { acpTransport, type Transcript } from '../shared/acpTransport.mjs'
-import { hash } from '../shared/cliResult.mjs'
-import { configuredKimi, isolatedConfig, kimiEnvironment, loginVersion, prepareKimi } from './profile.mjs'
+import { acpHelp } from '../shared/acpDiscovery.mts'
+import { acpTransport, type Transcript } from '../shared/acpTransport.mts'
+import { hash } from '../shared/cliResult.mts'
+import { configuredKimi, isolatedConfig, kimiEnvironment, loginVersion, prepareKimi } from './profile.mts'
 
 type Request = {
   prompt: string

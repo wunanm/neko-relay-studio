@@ -1,14 +1,14 @@
-import { stepFixture, taskFixture, stateFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
+import { stepFixture, taskFixture, stateFixture } from './sparseFixture.mts'
+import { required } from '../required.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createApiStore } from './apiStore.mjs'
-import { dimensions, summarize } from './experience.mjs'
-import { taskOutcome } from './outcomes.mjs'
-import { assignFixture as assignPlan } from './assignmentFixture.mjs'
-import { compactFiles } from './project.mjs'
-import { compactRefs } from './projectContext.mjs'
-import { toolPrompt, visibleFiles } from './engineering.mjs'
+import { createApiStore } from './apiStore.mts'
+import { dimensions, summarize } from './experience.mts'
+import { taskOutcome } from './outcomes.mts'
+import { assignFixture as assignPlan } from './assignmentFixture.mts'
+import { compactFiles } from './project.mts'
+import { compactRefs } from './projectContext.mts'
+import { toolPrompt, visibleFiles } from './engineering.mts'
 
 const node = stepFixture({
   id: 'work',

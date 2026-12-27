@@ -1,7 +1,7 @@
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { sha256 } from './manifest.mjs'
-import { fail, localDirectory } from './policy.mjs'
+import { sha256 } from './manifest.mts'
+import { fail, localDirectory } from './policy.mts'
 
 const validId = /^w-[A-Za-z0-9]{6}$/
 const invalid = () => fail('JOURNAL_CORRUPT', '工作区恢复记录无效，请保留现场。')

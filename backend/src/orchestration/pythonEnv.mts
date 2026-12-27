@@ -1,23 +1,23 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { InputFields } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
+import { errorInfo } from '../errorInfo.mts'
 import {
   readPythonLock,
   pythonToolKey,
   verifyLockedWheels,
   preparedPool,
   clonePackages,
-} from './pythonLock.mjs'
-import { command } from './projectProcess.mjs'
+} from './pythonLock.mts'
+import { command } from './projectProcess.mts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { copyFile, lstat, mkdtemp, readFile, rm } from 'node:fs/promises'
-import { validateWorkspaceFile } from '../handoffBuilder.mjs'
-import { contains, localDirectory } from './workspace/policy.mjs'
-import { sha256 } from './workspace/manifest.mjs'
-import { hostTools } from './hostTools.mjs'
+import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { contains, localDirectory } from './workspace/policy.mts'
+import { sha256 } from './workspace/manifest.mts'
+import { hostTools } from './hostTools.mts'
 
 const run = promisify(execFile)
 const windows = process.platform === 'win32'

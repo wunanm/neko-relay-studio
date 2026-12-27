@@ -1,10 +1,10 @@
-import { createdId, verifiedTask } from './verifiedTask.mjs'
-import { finishVerification } from './verificationRetention.mjs'
+import { createdId, verifiedTask } from './verifiedTask.mts'
+import { finishVerification } from './verificationRetention.mts'
 // Restore an approved Python task in an isolated profile, then inspect real
 // folders through the desktop bridge. The member is offline. Python is real.
 import { chromium } from 'playwright-core'
-import { createOrchestrationApi } from '../../backend/src/orchestration/api.mjs'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
+import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 import { mkdtemp, writeFile, readFile, mkdir } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'

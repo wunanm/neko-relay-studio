@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { createGrantChecks } from './engine/grantChecks.mjs'
-import { stateFixture, stepFixture } from './sparseFixture.mjs'
-import { assignPlan } from './scheduler.mjs'
+import { createGrantChecks } from './engine/grantChecks.mts'
+import { stateFixture, stepFixture } from './sparseFixture.mts'
+import { assignPlan } from './scheduler.mts'
 
 test('历史授权缺少有效的调用次数或时间上限时，不进入付费核验', () => {
   const db = new DatabaseSync(':memory:')

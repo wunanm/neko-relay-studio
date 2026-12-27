@@ -1,10 +1,10 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { JobRecord, AgentRun } from '../contracts.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const ok = (summary: string) => ({ status: 'succeeded', summary, usage: { input: 41, output: 8 } })
 const actor = (agentId: string, run: unknown, extra = {}) => ({

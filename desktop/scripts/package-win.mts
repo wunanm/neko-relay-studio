@@ -1,15 +1,15 @@
-import { checkBudgets } from '../../scripts/check-budgets.mjs'
+import { checkBudgets } from '../../scripts/check-budgets.mts'
 import { execFileSync } from 'node:child_process'
 import { copyFile, stat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createReadStream, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import cleanup from './installer-cleanup.cjs'
-import { stageApplication } from './package-files.mjs'
-import { releaseSigner } from './releaseSigning.mjs'
-import { createStage, retireStage, sweepStages } from './staging-cleanup.mjs'
-import { brand, version } from './branding.mjs'
+import cleanup from './installer-cleanup.cts'
+import { stageApplication } from './package-files.mts'
+import { releaseSigner } from './releaseSigning.mts'
+import { createStage, retireStage, sweepStages } from './staging-cleanup.mts'
+import { brand, version } from './branding.mts'
 
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('请使用 Windows x64 构建')
 const desktop = fileURLToPath(new URL('../', import.meta.url))
@@ -75,18 +75,18 @@ try {
   await stageApplication(root, app, version)
   if (signer.config) await writeFile(path.join(app, 'desktop', 'release.json'), JSON.stringify(signer.config))
   if (process.env.NEKO_VERIFY_PACKAGE === '1') {
-    execFileSync(process.execPath, [path.join(desktop, 'scripts/check-project.mjs'), app, build], {
+    execFileSync(process.execPath, [path.join(desktop, 'scripts/check-project.mts'), app, build], {
       stdio: 'inherit',
       windowsHide: true,
     })
     const exe = path.join(stage, 'neko.exe')
-    execFileSync(exe, [path.join(desktop, 'scripts/verify-terminal.mjs')], {
+    execFileSync(exe, [path.join(desktop, '../.dist-node/desktop/scripts/verify-terminal.mjs')], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       timeout: 120000,
       windowsHide: true,
       stdio: 'inherit',
     })
-    execFileSync(process.execPath, [path.join(desktop, 'scripts/verify-win.mjs'), exe], {
+    execFileSync(process.execPath, [path.join(desktop, 'scripts/verify-win.mts'), exe], {
       stdio: 'inherit',
       windowsHide: true,
     })

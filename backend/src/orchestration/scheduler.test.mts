@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { RuntimeMember } from '../contracts.mjs'
-import { assignPlan, chooseTriageModel } from './scheduler.mjs'
-import { stateFixture, stepFixture } from './sparseFixture.mjs'
+import { assignPlan, chooseTriageModel } from './scheduler.mts'
+import { stateFixture, stepFixture } from './sparseFixture.mts'
 
 function agent(agentId: string, modelId: string, providerId = 'local'): RuntimeMember {
   return {

@@ -1,10 +1,10 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { rates, bailianModel } from './drivers/bailian/pricing.mjs'
-import { describeReceipt } from './drivers/catalog.mjs'
-import { channelReceipts } from './channels.mjs'
+import { rates, bailianModel } from './drivers/bailian/pricing.mts'
+import { describeReceipt } from './drivers/catalog.mts'
+import { channelReceipts } from './channels.mts'
 
 const usage = {
   agentId: 'dsh',

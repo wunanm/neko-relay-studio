@@ -1,5 +1,5 @@
 import type { SqlStore } from '../contracts.mjs'
-import { storedText } from '../required.mjs'
+import { storedText } from '../required.mts'
 
 const allowed = new Set([
   'neko:last-channel',

@@ -1,9 +1,9 @@
-import { taskFixture } from './sparseFixture.mjs'
+import { taskFixture } from './sparseFixture.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { summarize, samplesFor, dimensions } from './experience.mjs'
-import { assignFixture as assignPlan } from './assignmentFixture.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { summarize, samplesFor, dimensions } from './experience.mts'
+import { assignFixture as assignPlan } from './assignmentFixture.mts'
 
 const done = (summary: string, input = 80) => ({ status: 'succeeded', summary, usage: { input, output: 20 } })
 const draft = {

@@ -3,10 +3,10 @@
  * Neko × GPT Relay Studio · 自举一键落盘与收尾验证工具
  *
  * 用法 1（最爽！复制 GPT小姐的回复后直接运行）：
- *   node scripts/apply-gpt-response.mjs --from-clipboard
+ *   node scripts/apply-gpt-response.mts --from-clipboard
  *
  * 用法 2（从文本文件读取 GPT小姐的回复）：
- *   node scripts/apply-gpt-response.mjs gpt-reply.txt
+ *   node scripts/apply-gpt-response.mts gpt-reply.txt
  */
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -93,14 +93,14 @@ async function main() {
     console.log(`🟢 语法静态检查全部通过 (${writtenMjs.length} 个 JS/MJS 文件)！`)
   }
 
-  const smokeTestPath = path.join(ROOT_DIR, 'backend', 'src', 'smokeTest.mjs')
+  const smokeTestPath = path.join(ROOT_DIR, 'backend', 'src', 'smokeTest.mts')
   try {
     await fs.access(smokeTestPath)
-    console.log('🧪 检测到 GPT小姐编写的收尾自检脚本 smokeTest.mjs，立即执行验收测试...')
+    console.log('🧪 检测到 GPT小姐编写的收尾自检脚本 smokeTest.mts，立即执行验收测试...')
     execFileSync(process.execPath, [smokeTestPath], { cwd: ROOT_DIR, stdio: 'inherit' })
   } catch (err) {
     if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
-      console.log('ℹ️ 未发现 backend/src/smokeTest.mjs，跳过自动冒烟测试。')
+      console.log('ℹ️ 未发现 backend/src/smokeTest.mts，跳过自动冒烟测试。')
     } else {
       console.error('❌ 收尾冒烟测试未通过，请把报错发给 GPT小姐或猫猫微调！')
       process.exit(1)

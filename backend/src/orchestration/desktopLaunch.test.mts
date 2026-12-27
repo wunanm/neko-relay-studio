@@ -4,8 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { writeFile, readFile, mkdir, rename } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { firstPlanApproval } from './desktopLaunch.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { firstPlanApproval } from './desktopLaunch.mts'
 import { DatabaseSync } from 'node:sqlite'
 
 const policy = {
@@ -21,7 +21,7 @@ const member = (run: unknown, extra = {}) => ({
   run,
   ...extra,
 })
-import { taskFixture } from './sparseFixture.mjs'
+import { taskFixture } from './sparseFixture.mts'
 const submit = (desktopProject: Awaited<ReturnType<typeof fixture>>['desktopProject'], body: object) =>
   desktopProject({ action: 'launch', body: { ...policy, ...body } })
 const one = { mode: 'single', singleAgent: 'writer' }

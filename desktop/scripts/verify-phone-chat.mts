@@ -5,8 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
-import { phoneFixture } from './phoneChatFixture.mjs'
-import { exercisePhone } from './phoneChatChecks.mjs'
+import { phoneFixture } from './phoneChatFixture.mts'
+import { exercisePhone } from './phoneChatChecks.mts'
 
 const browsers = [chromium.executablePath()]
 if (process.platform === 'win32') {

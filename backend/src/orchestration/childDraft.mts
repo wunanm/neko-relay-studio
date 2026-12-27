@@ -1,8 +1,8 @@
 import type { StepSpec, JobState } from '../contracts.mjs'
-import { guarded } from './exploration.mjs'
-import { checkCandidate, names } from './project.mjs'
-import { hasConflictMarkers } from './merge.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { guarded } from './exploration.mts'
+import { checkCandidate, names } from './project.mts'
+import { hasConflictMarkers } from './merge.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 // One private in-memory file per child. Never open a path supplied by an
 // agent. Resolve only an approved existing text file in the immutable B0.

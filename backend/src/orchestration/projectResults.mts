@@ -1,5 +1,5 @@
-import { required } from '../required.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { required } from '../required.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 const limit = 20000
 const rows = (text: string) => text.trim().split(/\r?\n/).filter(Boolean)

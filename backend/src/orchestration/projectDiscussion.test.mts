@@ -1,11 +1,11 @@
-import { consultationDeadline, consultationLimitMs } from './consultationDeadline.mjs'
+import { consultationDeadline, consultationLimitMs } from './consultationDeadline.mts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fixture } from './fixture.mjs'
-import { projectDecision } from './projectProtocol.mjs'
+import { fixture } from './fixture.mts'
+import { projectDecision } from './projectProtocol.mts'
 const usage = { input: 120, output: 40 }
 const ok = (summary: string) => ({ status: 'succeeded', summary, usage })
 const call = (name: string, args: object) => ({

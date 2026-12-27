@@ -483,7 +483,7 @@ async function fresh() {
   console.log('PASS restart, four screenshots, ledger, one failed and one repaired attempt, no replay')
 }
 async function reopen() {
-  const { auditProfile } = await import('./audit-profile.mjs')
+  const { auditProfile } = await import('./audit-profile.mts')
   profile = path.join(root, 'migrated')
   const expected = JSON.parse(await readFile(path.join(root, 'verified.json'), 'utf8'))
   await start()
@@ -518,7 +518,7 @@ try {
   else {
     await fresh()
     await stopTestProcess()
-    const { auditProfile } = await import('./audit-profile.mjs')
+    const { auditProfile } = await import('./audit-profile.mts')
     await writeFile(path.join(root, 'verified.json'), JSON.stringify(auditProfile(profile)), { flag: 'wx' })
   }
 } finally {

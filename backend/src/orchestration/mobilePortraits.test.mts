@@ -4,11 +4,11 @@ import https from 'node:https'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { phoneTls } from '../../../desktop/phoneTls.mjs'
-import { channelDirectory } from './drivers/channelMembers.mjs'
-import { mobileChannels } from './mobileChannels.mjs'
-import { mobileAvatar, portraitReader } from './mobilePortraits.mjs'
-import { remoteGate } from './remoteGate.mjs'
+import { phoneTls } from '../../../desktop/phoneTls.mts'
+import { channelDirectory } from './drivers/channelMembers.mts'
+import { mobileChannels } from './mobileChannels.mts'
+import { mobileAvatar, portraitReader } from './mobilePortraits.mts'
+import { remoteGate } from './remoteGate.mts'
 
 const sprites = {
   carbon: 'carbon-idle',

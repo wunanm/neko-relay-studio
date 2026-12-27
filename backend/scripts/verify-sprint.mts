@@ -1,10 +1,10 @@
-import type { Invocation, BatchRun } from './verification-evidence.mjs'
-import { unpackTask } from './verification-evidence.mjs'
+import type { Invocation, BatchRun } from './verification-evidence.mts'
+import { unpackTask } from './verification-evidence.mts'
 // Opt-in release run. One process schedules distinct, fresh real tasks.
 // Never resubmit a failed assignment. Stream audit logs without exposing prompts.
-import { verificationRoot } from './verification-temp.mjs'
-import { tracks } from './sprint-cases.mjs'
-import { exercise } from './sprint-load.mjs'
+import { verificationRoot } from './verification-temp.mts'
+import { tracks } from './sprint-cases.mts'
+import { exercise } from './sprint-load.mts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
@@ -20,7 +20,7 @@ const source = path.join(import.meta.dirname, '../src')
 async function version() {
   const hash = createHash('sha256')
   for (const f of (await readdir(source, { recursive: true })).sort()) {
-    if (f.endsWith('.mjs') && !f.endsWith('.test.mjs'))
+    if (f.endsWith('.mts') && !f.endsWith('.test.mts'))
       hash.update(f).update(await readFile(path.join(source, f)))
   }
   return hash.digest('hex')
@@ -48,7 +48,7 @@ for (const [index, [key, life]] of jobs.entries()) {
     : ['--live', '--double', `--track=${key}`, ...(fault ? ['--triple'] : [])]
   const start = Date.now()
   console.log('TASK', index, key, new Date().toISOString())
-  const child = spawn(process.execPath, [path.join(import.meta.dirname, `${name}.mjs`), ...args], {
+  const child = spawn(process.execPath, [path.join(import.meta.dirname, `${name}.mts`), ...args], {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'inherit'],
   })

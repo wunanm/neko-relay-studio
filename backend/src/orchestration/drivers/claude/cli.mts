@@ -1,5 +1,5 @@
-import { hash, tokens } from '../shared/cliResult.mjs'
-import { detectAcp } from './acp.mjs'
+import { hash, tokens } from '../shared/cliResult.mts'
+import { detectAcp } from './acp.mts'
 
 const id = 'claude'
 export const cli = {
@@ -54,7 +54,7 @@ export const cli = {
       usage: tokens(usage?.input_tokens, usage?.output_tokens, usage?.cache_read_input_tokens),
     }
   },
-  async authenticate(run: import('../shared/cli.mjs').RunCli) {
+  async authenticate(run: import('../shared/cli.mts').RunCli) {
     const auth = await run(['--safe-mode', '--max-turns', '1', 'auth', 'status', '--json'])
     if (auth.exitCode !== 0)
       return {

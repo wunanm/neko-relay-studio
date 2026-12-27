@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, stat, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { acpTransport } from './drivers/shared/acpTransport.mjs'
-import { createCatTeam } from './drivers/antigravity/agent.mjs'
-import { consultationScope } from './conversationScope.mjs'
-import { installedClaudeAdapter } from './drivers/claude/acp.mjs'
-import { catVariants } from './drivers/antigravity/models.mjs'
+import { acpTransport } from './drivers/shared/acpTransport.mts'
+import { createCatTeam } from './drivers/antigravity/agent.mts'
+import { consultationScope } from './conversationScope.mts'
+import { installedClaudeAdapter } from './drivers/claude/acp.mts'
+import { catVariants } from './drivers/antigravity/models.mts'
 
 const model = catVariants[0].modelId
 async function setup(t: import('node:test').TestContext, mode = 'ok') {

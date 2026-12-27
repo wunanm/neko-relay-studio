@@ -1,9 +1,9 @@
-type FishMessage = NonNullable<import('./native.mjs').NativeStepResult['history']>[number]
+type FishMessage = NonNullable<import('./native.mts').NativeStepResult['history']>[number]
 import type { StepSpec, JobState } from '../contracts.mjs'
-import { operationsFor } from './fileOps.mjs'
-import { contractHash, continuation } from './nativeContext.mjs'
-import { createFishTurn, fishTools, tool, integer, submit, kind } from './drivers/bailian/tools.mjs'
-import { executeNativeTool } from './nativeToolExecution.mjs'
+import { operationsFor } from './fileOps.mts'
+import { contractHash, continuation } from './nativeContext.mts'
+import { createFishTurn, fishTools, tool, integer, submit, kind } from './drivers/bailian/tools.mts'
+import { executeNativeTool } from './nativeToolExecution.mts'
 export { fishTools }
 export const fishTurn = createFishTurn(executeNativeTool)
 // Only summarize a closed exchange. A tool response that still needs the

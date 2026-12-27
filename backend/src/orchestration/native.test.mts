@@ -1,17 +1,17 @@
-import { taskFixture, stepFixture } from './sparseFixture.mjs'
-import { required } from '../required.mjs'
-import type { RuntimeMember } from '../contracts.mjs'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fixture, tasks, waitFor } from './fixture.mjs'
-import { nativeEvent } from '../codexStream.mjs'
-import { agyEvents } from '../agents.mjs'
-import { createCatTeam } from './catAgents.mjs'
-import { authorizeNative, runNativeStep, verifyNativeProject } from './native.mjs'
+import { test } from 'node:test'
+import { agyEvents } from '../agents.mts'
+import { nativeEvent } from '../codexStream.mts'
+import type { RuntimeMember } from '../contracts.mjs'
+import { required } from '../required.mts'
+import { createCatTeam } from './catAgents.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
+import { authorizeNative, runNativeStep, verifyNativeProject } from './native.mts'
+import { stepFixture, taskFixture } from './sparseFixture.mts'
 
 async function setup(t: import('node:test').TestContext) {
   const project = await mkdtemp(path.join(tmpdir(), 'neko-native-'))
@@ -183,7 +183,7 @@ test('native / desktop consent → execution → live events → failed test →
   assert.match(await readFile(path.join(project, 'index.mjs'), 'utf8'), /=50;/)
 })
 
-test('native / out-of-scope changes never become candidates; external edits invalidate delivery', async (t) => {
+test('native / out-of-scope changes never become candidates; execution checkpoints detect external edits', async (t) => {
   const project = await setup(t),
     home = await setup(t)
   const task = taskFixture({
@@ -412,7 +412,7 @@ test('Agy / a parallel author defers the joint build and preserves an invalid fi
     invoke: async ({ handoffPrompt }) => {
       sent = handoffPrompt
       calls++
-      const { parseNeko } = await import('../agents.mjs')
+      const { parseNeko } = await import('../agents.mts')
       return parseNeko(
         JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'internal diagnostics' } })
       )

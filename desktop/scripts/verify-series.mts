@@ -1,4 +1,4 @@
-import { unpackTask } from '../../backend/src/orchestration/taskStorage.mjs'
+import { unpackTask } from '../../backend/src/orchestration/taskStorage.mts'
 // Read-only delivery audit. Run against the checkout or an installed app.
 import { DatabaseSync } from 'node:sqlite'
 import { readFile, writeFile, mkdir, lstat } from 'node:fs/promises'
@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
-import { verificationRoot } from '../../backend/scripts/verification-temp.mjs'
-import { verificationBrowser } from '../../backend/scripts/verification-browser.mjs'
+import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
+import { verificationBrowser } from '../../backend/scripts/verification-browser.mts'
 
 const repo = path.resolve(import.meta.dirname, '../..'),
   batch = path.resolve(process.argv[2])

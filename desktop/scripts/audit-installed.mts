@@ -9,7 +9,7 @@ const root = path.resolve(import.meta.dirname, '../..')
 const digest = (buffer: Buffer | string) => createHash('sha256').update(buffer).digest('hex')
 
 export async function inventory(app: string) {
-  const { platformTarget } = await import('./package-files.mjs')
+  const { platformTarget } = await import('./package-files.mts')
   const meta = JSON.parse(await readFile(path.join(app, 'package.json'), 'utf8'))
   const config = JSON.parse(await readFile(path.join(app, 'desktop/release.json'), 'utf8'))
   const source = JSON.parse(await readFile(path.join(root, 'desktop/package.json'), 'utf8'))
@@ -20,7 +20,7 @@ export async function inventory(app: string) {
   assert.equal(config.platform ?? 'win32-x64', target.id)
   assert.ok(['test', 'release'].includes(config.mode))
   assert.ok(config.publicKey)
-  const { runtimeFiles, frontendFiles, runtimeContent } = await import('./runtimeFiles.mjs')
+  const { runtimeFiles, frontendFiles, runtimeContent } = await import('./runtimeFiles.mts')
   const traced = await runtimeFiles(root),
     web = await frontendFiles(root)
   const expected = new Set([...traced, ...web])

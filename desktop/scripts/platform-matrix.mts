@@ -3,10 +3,10 @@ import { lstat, readFile, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { checkSetup, parseManifest } from '../updates.mjs'
-import { sha } from '../profileStore.mjs'
-import { platformTarget } from './package-files.mjs'
-import { readRuntime, inspectRuntime } from '../portableRuntime.mjs'
+import { checkSetup, parseManifest } from '../updates.mts'
+import { sha } from '../profileStore.mts'
+import { platformTarget } from './package-files.mts'
+import { readRuntime, inspectRuntime } from '../portableRuntime.mts'
 
 const platforms = [
   ['win32', 'x64'],

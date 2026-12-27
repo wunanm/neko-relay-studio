@@ -1,9 +1,9 @@
 import type { ChatBody, JobRecord, RuntimeMember, SqlStore } from '../contracts.mjs'
-import { chatInstructions } from '../extensions.mjs'
-import { decodeImage } from '../media.mjs'
-import { required } from '../required.mjs'
-import type { Channel } from './channels.mjs'
-import { collaborationRecords, consultationContext } from './consultation.mjs'
+import { chatInstructions } from '../extensions.mts'
+import { decodeImage } from '../media.mts'
+import { required } from '../required.mts'
+import type { Channel } from './channels.mts'
+import { collaborationRecords, consultationContext } from './consultation.mts'
 import type { Bound, Material, RelayPlan, StoredMessage, TextFile, Turn } from './roomTypes.mjs'
 export function fail(status: number, message: string): never {
   throw Object.assign(Error(message), { status })

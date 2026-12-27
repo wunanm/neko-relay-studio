@@ -1,12 +1,12 @@
-import type { Invocation, Repair, PlanNode } from './verification-evidence.mjs'
-import { evidence as readEvidence } from './verification-evidence.mjs'
+import type { Invocation, Repair, PlanNode } from './verification-evidence.mts'
+import { evidence as readEvidence } from './verification-evidence.mts'
 // Real model calls, synthetic failures, never writes a member draft.
-import { tcpPort } from '../src/tcpPort.mjs'
-import { verificationRoot } from './verification-temp.mjs'
-import { createOrchestrationApi } from '../src/orchestration/api.mjs'
-import { bailianResources } from '../src/orchestration/ledger.mjs'
-import { resumeWhenFree } from '../src/orchestration/codexAgent.mjs'
-import { createMcpManager } from '../src/mcpManager.mjs'
+import { tcpPort } from '../src/tcpPort.mts'
+import { verificationRoot } from './verification-temp.mts'
+import { createOrchestrationApi } from '../src/orchestration/api.mts'
+import { bailianResources } from '../src/orchestration/ledger.mts'
+import { resumeWhenFree } from '../src/orchestration/codexAgent.mts'
+import { createMcpManager } from '../src/mcpManager.mts'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -38,7 +38,7 @@ resources.direct.invoke = async (req) => {
 // No remote request is cancelled or replayed by the harness.
 const memberHub = {
   consume: () => false,
-  bind({ list }: import('../src/orchestration/drivers/runtime.mjs').MemberHooks) {
+  bind({ list }: import('../src/orchestration/drivers/runtime.mts').MemberHooks) {
     const codex = list().find((a) => a.agentId === 'codex')
     assert(codex?.runNative)
     const run = codex.runNative.bind(codex)

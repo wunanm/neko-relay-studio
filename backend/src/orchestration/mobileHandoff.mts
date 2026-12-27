@@ -2,7 +2,7 @@
 // The shared feed can display history. It never grants authority to forward
 // conversations from before the desktop operator allowed this session.
 import type { DatabaseSync } from 'node:sqlite'
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 
 type Projection = {
   id: string

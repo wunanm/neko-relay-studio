@@ -2,9 +2,9 @@ import { createHash, createPublicKey, sign, verify } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import inventory from './scripts/runtime-inventory.cjs'
+import inventory from './scripts/runtime-inventory.cts'
 
-import type { ReleaseConfig, Release } from './updates.mjs'
+import type { ReleaseConfig, Release } from './updates.mts'
 type RuntimeManifest = {
   product: string
   format: number

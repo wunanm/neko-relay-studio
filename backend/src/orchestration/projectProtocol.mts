@@ -1,4 +1,4 @@
-import { scanObject } from './drivers/relayTool.mjs'
+import { scanObject } from './drivers/relayTool.mts'
 
 const names = ['project_list', 'project_search', 'project_read']
 const schema = {

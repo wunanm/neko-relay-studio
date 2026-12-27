@@ -1,23 +1,23 @@
 import type { JobRecord, JobState, SqlStore } from '../../contracts.mjs'
-import { errorInfo } from '../../errorInfo.mjs'
-import { required } from '../../required.mjs'
-import { requireEnvironment } from '../environment.mjs'
-import { selectWinner } from '../graph.mjs'
-import { resolveMerge } from '../merge.mjs'
-import { verifyNativeProject } from '../native.mjs'
-import { projectTree } from '../projectScripts.mjs'
-import { acknowledge, restore } from '../recovery.mjs'
-import { amendTask, prepareReplan, revise } from '../replan.mjs'
-import { resolveScope } from '../scopeReview.mjs'
-import { reconcile } from '../settlement.mjs'
-import { fail, hash } from '../taskDefinition.mjs'
-import { transition } from '../workflow.mjs'
+import { errorInfo } from '../../errorInfo.mts'
+import { required } from '../../required.mts'
+import { requireEnvironment } from '../environment.mts'
+import { selectWinner } from '../graph.mts'
+import { resolveMerge } from '../merge.mts'
+import { verifyNativeProject } from '../native.mts'
+import { projectTree } from '../projectScripts.mts'
+import { acknowledge, restore } from '../recovery.mts'
+import { amendTask, prepareReplan, revise } from '../replan.mts'
+import { resolveScope } from '../scopeReview.mts'
+import { reconcile } from '../settlement.mts'
+import { fail, hash } from '../taskDefinition.mts'
+import { transition } from '../workflow.mts'
 import type { RunContext, TaskCommand } from './services.mjs'
 
 export function taskActions(
   services: import('./services.mjs').RouteServices,
   { id, actor, action, input, scope }: TaskCommand,
-  applyTaskTransition: ReturnType<typeof import('./taskApproval.mjs').taskApproval>['applyTaskTransition']
+  applyTaskTransition: ReturnType<typeof import('./taskApproval.mts').taskApproval>['applyTaskTransition']
 ) {
   const {
     host: { nativeHome, options },

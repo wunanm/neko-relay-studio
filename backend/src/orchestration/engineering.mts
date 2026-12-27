@@ -1,8 +1,8 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { StepSpec, JobState, TurnResult } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mjs'
-import { buildModules } from './moduleBuild.mjs'
-import { countedCalls } from './recovery.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { buildModules } from './moduleBuild.mts'
+import { countedCalls } from './recovery.mts'
 
 const maxTurns = 8
 const methods = ['read', 'search', 'write', 'replace', 'build', 'finish']
@@ -24,7 +24,7 @@ export function toolPermissions(state: JobState, node: StepSpec) {
 
 // A step sees the approved reference files, its own originals, and only the
 // completed steps that precede it in the graph. A sibling cannot see a draft.
-import { integratedFiles } from './merge.mjs'
+import { integratedFiles } from './merge.mts'
 function workspace(state: JobState, node: StepSpec) {
   const files: Record<string, string> = {}
   const seen = new Set<string>()
@@ -157,7 +157,7 @@ export async function toolStep(
   node: StepSpec,
   result: TurnResult,
   signal?: AbortSignal,
-  access?: ReturnType<typeof import('./exploration.mjs').discoveryAccess>
+  access?: ReturnType<typeof import('./exploration.mts').discoveryAccess>
 ): Promise<TurnResult> {
   const raw = result.summary?.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, '$1')
   if (!raw?.startsWith('{')) return result
@@ -307,7 +307,7 @@ export async function toolStep(
     event.matches = matches.length
     reply = { matches }
   } else if (tool === 'test') {
-    const { status, tests, cases, detail, engine } = await (await import('./isolatedJs.mjs')).isolatedTests(
+    const { status, tests, cases, detail, engine } = await (await import('./isolatedJs.mts')).isolatedTests(
       files,
       state.project.suite,
       signal,

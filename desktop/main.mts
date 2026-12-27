@@ -1,14 +1,14 @@
 import { randomBytes } from 'node:crypto'
-import { launchEngine } from './engineHost.mjs'
-import { watchPreviewFailures } from './previewFailure.mjs'
-import { registerPicker } from './elementPicker.mjs'
+import { launchEngine } from './engineHost.mts'
+import { watchPreviewFailures } from './previewFailure.mts'
+import { registerPicker } from './elementPicker.mts'
 import { mkdirSync, existsSync, readFileSync } from 'node:fs'
-import { maintenance } from './maintenance.mjs'
+import { maintenance } from './maintenance.mts'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { terminalPosition } from './terminalPosition.mjs'
-import { terminals } from './terminals.mjs'
+import { terminalPosition } from './terminalPosition.mts'
+import { terminals } from './terminals.mts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ICON_PATH = path.join(__dirname, process.platform === 'win32' ? 'app.ico' : 'app-dock.png')
@@ -331,7 +331,7 @@ if (gotLock)
       await care.ready()
       console.info(`[neko] ready ${appBaseUrl}`)
       if (hiddenCheck && process.env.NEKO_SIMULATION === '1' && process.env.NEKO_VERIFY_BUDGET === '1') {
-        const { measureStartup } = await import('./startupProbe.mjs')
+        const { measureStartup } = await import('./startupProbe.mts')
         await measureStartup(app, activeWindow().webContents, appBaseUrl)
         app.quit()
       }

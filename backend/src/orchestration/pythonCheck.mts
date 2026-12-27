@@ -1,4 +1,4 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 type Candidate = {
   project: {
     files: string[]
@@ -7,15 +7,15 @@ type Candidate = {
   }
   documents: Record<string, string>
 }
-import { errorInfo } from '../errorInfo.mjs'
-import { runSession } from './adapterLifecycle.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { runSession } from './adapterLifecycle.mts'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
-import { normalizeRelativePath } from '../handoffBuilder.mjs'
-import { sha256 } from './workspace/manifest.mjs'
+import { normalizeRelativePath } from '../handoffBuilder.mts'
+import { sha256 } from './workspace/manifest.mts'
 
 // Opt-in host interpreter only. -I/-S isolate imports, not OS privileges.
 // Execute the approved JSON cases in a disposable copy with no inherited credentials.

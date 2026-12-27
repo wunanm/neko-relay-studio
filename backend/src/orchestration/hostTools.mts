@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
-import { contains } from './workspace/policy.mjs'
+import { contains } from './workspace/policy.mts'
 
 const windows = process.platform === 'win32'
 const run = promisify(execFile)

@@ -1,13 +1,13 @@
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { fixture } from './fixture.mjs'
-import { readMinutes } from './roundtable.mjs'
-import { changeLimits, consultationPlanIssue, installBudgets } from './dailyBudget.mjs'
-import { installLedger } from './ledger.mjs'
+import { fixture } from './fixture.mts'
+import { readMinutes } from './roundtable.mts'
+import { changeLimits, consultationPlanIssue, installBudgets } from './dailyBudget.mts'
+import { installLedger } from './ledger.mts'
 
 const index = 'orchestration/channels'
 const usage = { input: 12, output: 5 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { completion } from '../shared/completion.mjs'
-import { textAgent } from '../shared/text.mjs'
+import { completion } from '../shared/completion.mts'
+import { textAgent } from '../shared/text.mts'
 export function localAgent(env: NodeJS.ProcessEnv) {
   const model = env.NEKO_LOCAL_MODEL?.trim()
   const port = Number(env.NEKO_LOCAL_PORT || 11434)

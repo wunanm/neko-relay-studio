@@ -27,21 +27,20 @@
 
 ## 构建与测试
 
-在仓库根目录的 PowerShell 中执行。Node 端修改 `.mts` 或 `.cts` 源文件，运行构建命令生成脚本。直接调用测试文件前请先更新生成物。
+在仓库根目录的 PowerShell 中执行。先按 README 安装根目录及各子项目的依赖。后端开发和单测可以用 Node 22.18 及以上版本直接运行 TypeScript。
 
 ```powershell
-npm run build:node
-node --test frontend/tests/drivers.test.mjs backend/src/orchestration/driverRuntime.test.mjs
+node --test frontend/tests/drivers.test.mts backend/src/orchestration/driverRuntime.test.mts
 ```
 
-上面用驱动测试举例。若改动涉及共享协议，更新 [index.mts](packages/protocol/index.mts) 后运行 `npm run build --workspace=@neko/protocol`，一并提交生成的 `packages/protocol/runtime.mjs`。其余自动生成的工作进程和脚本无需提交。
+桌面和安装脚本从 `.dist-node/` 读取编译产物。运行 `npm run build:node` 生成运行文件和共享协议包。开发版 Electron 和界面测试需要 `node scripts/build-node.mts --desktop` 准备本机依赖和前端资源。生成目录不提交到仓库。
 
 提交前运行以下检查，必要时补充受影响的场景。
 
 ```powershell
 npm run verify
 npm test
-node --test desktop/scripts/*.test.mjs frontend/tests/*.test.mjs scripts/*.test.mjs
+node --experimental-transform-types --test backend/scripts/*.test.mts desktop/scripts/*.test.mts frontend/tests/*.test.mts scripts/*.test.mts
 ```
 
 - `npm run verify` 检查共享协议、Biome、前后端 TypeScript、构建产物和体积。Biome 从 Git 工作区枚举文件，请使用 Git 克隆的副本。

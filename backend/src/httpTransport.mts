@@ -1,4 +1,4 @@
-import { httpError } from './store.mjs'
+import { httpError } from './store.mts'
 export const BACKEND_REVISION = 'team-relay-36'
 
 const MAX_BODY_BYTES = 25 * 1024 * 1024

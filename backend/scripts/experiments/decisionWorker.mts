@@ -1,6 +1,6 @@
-import { required } from '../required.mjs'
+import { required } from '../../src/required.mts'
 import { parentPort, workerData } from 'node:worker_threads'
-import { trainDecision } from './decisionNetwork.mjs'
+import { trainDecision } from './decisionNetwork.mts'
 
 const [items, history] = workerData
 required(parentPort, 'parentPort').postMessage(

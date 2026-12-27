@@ -10,7 +10,7 @@ type PhoneMessage = {
   text: string
   relay?: { kind: string; root: string }
 }
-type Lab = Awaited<ReturnType<typeof import('./phoneChatFixture.mjs').phoneFixture>>
+type Lab = Awaited<ReturnType<typeof import('./phoneChatFixture.mts').phoneFixture>>
 const shell = [
   '/',
   '/phone.css',

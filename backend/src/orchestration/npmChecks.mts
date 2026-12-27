@@ -1,13 +1,13 @@
-import type { EnvironmentContext } from './environment.mjs'
+import type { EnvironmentContext } from './environment.mts'
 type CommandStatus = { code: string; status: string; detail: string; fix?: string }
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { validateWorkspaceFile, normalizeRelativePath } from '../handoffBuilder.mjs'
-import { exclusion } from './workspace/policy.mjs'
-import { runs } from './projectScripts.mjs'
+import { validateWorkspaceFile, normalizeRelativePath } from '../handoffBuilder.mts'
+import { exclusion } from './workspace/policy.mts'
+import { runs } from './projectScripts.mts'
 
 const semver = createRequire(import.meta.url)('semver')
 const windows = process.platform === 'win32'

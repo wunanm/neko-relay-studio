@@ -14,7 +14,7 @@ type CodexPacket = {
   account?: { accountKey?: string | null }
   completion?: { turnId: string; hash: string; usage?: object; totals?: object }
 }
-import { required } from '../required.mjs'
+import { required } from '../required.mts'
 import type { SqlStore } from '../contracts.mjs'
 // A recovery lookup is strictly read-only. No turn/start, thread/resume, or
 // inference from a partially edited file. Only the original account, directory,
@@ -22,7 +22,7 @@ import type { SqlStore } from '../contracts.mjs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { resolveCodexCommand } from '../limits.mjs'
+import { resolveCodexCommand } from '../limits.mts'
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
 export function completedTurn(thread: CodexThread, p: CodexPacket, workspacePath: string) {
