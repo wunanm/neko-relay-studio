@@ -1,8 +1,9 @@
-import { childEnv } from '../backend/src/runtimeSafety.mts'
 import { randomUUID } from 'node:crypto'
-import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
+import type { IPty } from 'node-pty'
+import { childEnv } from '../backend/src/runtimeSafety.mts'
 
 const require = createRequire(import.meta.url)
 
@@ -52,26 +53,58 @@ type TerminalSession = {
   sessionId: string
   callId: string
   preview: boolean
+  login: boolean
   seq: number
   tail: string
   shell: string
   cwd: string
   exitCode?: number
 }
+type LiveTerminal = Omit<TerminalSession, 'tail' | 'id' | 'slot'> & {
+  tail: TerminalTail
+  pty: IPty
+  live: boolean
+  dispose?: () => Promise<void>
+}
+export function shellArguments(shell: string, windows: boolean, login: boolean) {
+  if (login) return windows ? ['-NoLogo'] : ['-l']
+  if (windows) return ['-NoLogo', '-NoProfile']
+  if (shell === '/bin/bash') return ['--noprofile', '--norc']
+  if (shell === '/bin/zsh') return ['-f']
+  return []
+}
+function releaseDirectory(dispose?: () => Promise<void>) {
+  if (dispose)
+    void Promise.resolve()
+      .then(dispose)
+      .catch(() => console.warn('终端临时目录稍后清理。'))
+}
+function disposeConsole(pty: IPty & { _agent?: { _conoutSocketWorker?: { dispose(): void } } }) {
+  try {
+    pty._agent?._conoutSocketWorker?.dispose()
+  } catch {
+    /* The PTY may already have disposed it. */
+  }
+}
 export function terminals(
   directory: (id: string, callId: string) => Promise<TerminalDirectory> | TerminalDirectory,
   notify: (event: unknown) => void
 ) {
-  const sessions = new Map(),
-    opening = new Map()
+  const sessions = new Map<string, LiveTerminal>(),
+    opening = new Map<string, Promise<TerminalDirectory>>()
   const size = (n: number | undefined, fallback: number) =>
     n !== undefined && Number.isInteger(n) ? Math.min(500, Math.max(2, n)) : fallback
   function stop(key: string) {
     opening.delete(key)
     const item = sessions.get(key)
     sessions.delete(key)
-    if (item?.live) item.pty.kill()
-    void item?.dispose?.()
+    try {
+      if (item?.live) item.pty.kill()
+    } catch {
+      console.warn('终端进程已离开。')
+    } finally {
+      releaseDirectory(item?.dispose)
+    }
   }
 
   async function invoke({
@@ -83,6 +116,7 @@ export function terminals(
     data,
     callId = '',
     sessionId,
+    login = false,
   }: {
     op: string
     id: string
@@ -92,6 +126,7 @@ export function terminals(
     data?: string
     callId?: string
     sessionId?: string
+    login?: boolean
   }): Promise<TerminalSession | null | undefined> {
     if (typeof id !== 'string' || !id) throw Error('请选择任务')
     if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > 5)
@@ -129,19 +164,19 @@ export function terminals(
       }
       const { cwd, dispose, preview = false } = resolveCwdDisposePreview()
       if (opening.get(key) !== request) {
-        void dispose?.()
+        releaseDirectory(dispose)
         return null
       }
       opening.delete(key)
       try {
         if (!cwd || !path.isAbsolute(cwd) || !existsSync(cwd)) throw Error('工作区目录不存在')
-        function applySSessionsSize() {
+        function evictInactiveSession() {
           const stale = [...sessions].find(([, item]) => !item.live)
           if (!stale) throw Error('已有 24 个活动终端，请先关闭不再使用的终端。')
           stop(stale[0])
         }
         if (!s && sessions.size >= 24) {
-          applySSessionsSize()
+          evictInactiveSession()
         }
         const windows = process.platform === 'win32'
         function resolveShell() {
@@ -158,16 +193,7 @@ export function terminals(
         const shell = resolveShell()
         if (!shell) throw Error('未找到本机可用的 Shell')
         const env = childEnv('SHELL', 'TERM_PROGRAM')
-        function resolvePty() {
-          return windows
-            ? ['-NoLogo', '-NoProfile']
-            : shell === '/bin/bash'
-              ? ['--noprofile', '--norc']
-              : shell === '/bin/zsh'
-                ? ['-f']
-                : []
-        }
-        const pty = require('node-pty').spawn(shell, resolvePty(), {
+        const pty: IPty = require('node-pty').spawn(shell, shellArguments(shell, windows, login), {
           name: 'xterm-256color',
           cols: size(cols, 90),
           rows: size(rows, 25),
@@ -178,8 +204,9 @@ export function terminals(
         // Resolve and spawn before replacing a working pane. Old output, input
         // and resize events cannot be delivered to the new shell.
         stop(key)
-        s = {
+        const created: LiveTerminal = {
           pty,
+          login,
           live: true,
           seq: 0,
           tail: new TerminalTail(),
@@ -190,22 +217,23 @@ export function terminals(
           sessionId: randomUUID(),
           shell: path.basename(shell),
         }
-        sessions.set(key, s)
+        s = created
+        sessions.set(key, created)
         pty.onData((chunk: string) => {
-          if (sessions.get(key) !== s) return
-          s.tail.append(chunk)
-          notify({ id, slot, sessionId: s.sessionId, seq: ++s.seq, chunk })
+          if (sessions.get(key) !== created) return
+          created.tail.append(chunk)
+          notify({ id, slot, sessionId: created.sessionId, seq: ++created.seq, chunk })
         })
         pty.onExit(({ exitCode }: { exitCode: number }) => {
           // Dispose even when the pane has already switched to a new shell.
-          pty._agent?._conoutSocketWorker?.dispose()
-          if (sessions.get(key) !== s) return
-          s.live = false
-          s.exitCode = exitCode
-          notify({ id, slot, sessionId: s.sessionId, seq: ++s.seq, exitCode })
+          disposeConsole(pty)
+          if (sessions.get(key) !== created) return
+          created.live = false
+          created.exitCode = exitCode
+          notify({ id, slot, sessionId: created.sessionId, seq: ++created.seq, exitCode })
         })
       } catch (e) {
-        void dispose?.()
+        releaseDirectory(dispose)
         throw e
       }
     }
@@ -221,18 +249,19 @@ export function terminals(
         sessionId: s.sessionId,
         callId: s.callId,
         preview: s.preview,
+        login: s.login,
         seq: s.seq,
         tail: s.tail.snapshot(),
         shell: s.shell,
         cwd: s.cwd,
         exitCode: s.exitCode,
       }
-    function handleWrite() {
+    function handleWrite(pty: IPty) {
       if (typeof data !== 'string' || data.length > 1024 * 1024) throw Error('请分段粘贴终端输入。')
-      s.pty.write(data)
+      pty.write(data)
     }
     if (s.live && op === 'write') {
-      handleWrite()
+      handleWrite(s.pty)
     }
     if (s.live && op === 'resize') s.pty.resize(size(cols, 90), size(rows, 25))
   }

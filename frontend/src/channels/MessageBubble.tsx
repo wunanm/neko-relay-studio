@@ -1,16 +1,16 @@
-import { Bubble, TransferAction } from '../shared/ConversationView'
-import { TableMinutes } from './Roundtable'
-import { ReadingLog } from './Exploration'
-import { tableStage } from './collaboration'
-import { channels } from './api'
-import { MessageActions, DeliveryCard } from './MessageActions'
-import { SpeakerAvatar } from '../components/NekoIcons'
+import { memo } from 'react'
 import { CardMessage } from '../components/ChatCards'
 import { ChatText } from '../components/ChatText'
+import { SpeakerAvatar } from '../components/NekoIcons'
+import { Bubble, TransferAction } from '../shared/ConversationView'
+import { avatar, channels, type Message } from './api'
+import { tableStage } from './collaboration'
+import { ReadingLog } from './Exploration'
+import { DeliveryCard, MessageActions } from './MessageActions'
 import { RoundResult } from './RoundResult'
-import { avatar, type Message } from './api'
-import type { Chat } from './useChat'
-export function MessageBubble({
+import { TableMinutes } from './Roundtable'
+import type { StreamModel } from './useStreamModel'
+export const MessageBubble = memo(function MessageBubble({
   chat,
   message,
   paired,
@@ -18,7 +18,7 @@ export function MessageBubble({
   phase,
   showAudit,
 }: {
-  chat: Chat
+  chat: StreamModel
   message: Message
   paired?: Message[]
   replyCount?: number
@@ -170,14 +170,9 @@ export function MessageBubble({
       )}
     </Bubble>
   )
-}
-
-const timestamp = new Intl.DateTimeFormat('zh-CN', {
-  month: 'numeric',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
 })
+
+let timestamp: Intl.DateTimeFormat | undefined
 function MessageMeta({
   message,
   paired,
@@ -185,8 +180,14 @@ function MessageMeta({
 }: {
   message: Message
   paired?: Message[]
-  name: Chat['name']
+  name: StreamModel['name']
 }) {
+  timestamp ??= new Intl.DateTimeFormat('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
   return (
     <>
       {name(message.sender)}{' '}
@@ -222,8 +223,8 @@ function MessageProfile({ message }: { message: Message }) {
   )
 }
 
-function BubbleBody({ message, chat }: { message: Message; chat: Chat }) {
-  const { name, active, cards, change, draft, byId, locate, prepare, ended, endRound, bill } = chat
+function BubbleBody({ message, chat }: { message: Message; chat: StreamModel }) {
+  const { name, active, cards, addAnswer, byId, locate, prepare, ended, endRound, bill } = chat
   const round = message.relay
   if (round?.mode === 'roundtable') return <TableMinutes round={round} chat={chat} />
   return (
@@ -242,12 +243,7 @@ function BubbleBody({ message, chat }: { message: Message; chat: Chat }) {
           busy={!!active}
           text={message.text}
           enabled={!!message.cards && cards}
-          onDraft={(text) => {
-            if (`\n${draft.text}\n`.includes(`\n${text}\n`)) throw Error('答案已在草稿中。')
-            const next = [draft.text, text].filter(Boolean).join('\n')
-            if (next.length > 32000) throw Error('草稿超过 32000 字，请先缩短内容。')
-            change({ ...draft, text: next })
-          }}
+          onDraft={addAnswer}
         />
       ) : (
         <ChatText
@@ -256,6 +252,7 @@ function BubbleBody({ message, chat }: { message: Message; chat: Chat }) {
       )}
       {round && (
         <RoundResult
+          cards={cards}
           round={round}
           find={(id) => byId.get(id)}
           name={name}

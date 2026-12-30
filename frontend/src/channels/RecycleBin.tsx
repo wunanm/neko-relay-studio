@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import { Trash2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../services/api'
+import { DialogShell } from '../shared/DialogShell'
 
 type Item = { id: string; kind: 'task' | 'channel'; label: string; batch: string; at: string }
 type Change = { action: 'task' | 'channel' | 'project'; ids: string[]; path?: string }
@@ -80,11 +81,7 @@ export function Remove({ title, run }: { title: string; run: () => void }) {
   )
 }
 export function RecycleDialog({ bin: other }: { bin: Bin }) {
-  const ref = useRef<HTMLDialogElement>(null),
-    person = other.pending
-  useEffect(() => {
-    if (person !== undefined) ref.current?.showModal()
-  }, [person])
+  const person = other.pending
   if (person === undefined) return null
   const batches = new Map<string, Item[]>()
   for (const item of other.items) {
@@ -92,15 +89,7 @@ export function RecycleDialog({ bin: other }: { bin: Bin }) {
     batches.get(item.batch)?.push(item)
   }
   return (
-    <dialog
-      className="neko-bin"
-      ref={ref}
-      aria-labelledby="bin-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        other.close()
-      }}
-    >
+    <DialogShell className="neko-bin" aria-labelledby="bin-title" onDismiss={other.close}>
       <header>
         <h2 id="bin-title">{person ? '移入回收站？' : '回收站'}</h2>
         <button type="button" aria-label="关闭" disabled={other.busy} onClick={other.close}>
@@ -157,6 +146,6 @@ export function RecycleDialog({ bin: other }: { bin: Bin }) {
           </section>
         ))
       )}
-    </dialog>
+    </DialogShell>
   )
 }

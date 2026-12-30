@@ -10,8 +10,13 @@ AppPublisher=Gemineko Studio
 DefaultDirName={userpf}\Neko Relay Studio
 DefaultGroupName=Neko Relay Studio
 PrivilegesRequired=lowest
+#ifdef NativeArm64
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 WizardStyle=modern
 DisableProgramGroupPage=yes
 DisableDirPage=no

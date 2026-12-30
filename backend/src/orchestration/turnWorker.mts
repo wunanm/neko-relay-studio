@@ -1,35 +1,19 @@
-import { required } from '../required.mts'
-import { readStoredTask, unpackTask } from './taskStorage.mts'
-// A single pre-authorized turn. No scheduler, no retry loop, no next call.
-import { recoverReply } from './codexReceipt.mts'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { binding, digest } from './flights.mts'
-import { installTerminalJournal } from './terminalJournal.mts'
-import { runNativeStep } from './native.mts'
-import { startNativePreparation } from './nativePreparation.mts'
-import { codexAgent } from './codexAgent.mts'
-import { createCatTeam } from './catAgents.mts'
-import { textAgents } from './textAgents.mts'
-import { bailianResources } from './ledger.mts'
-import { receiptId } from './settlement.mts'
-import { claimReceiver, readPacket, consume, seal, exchange } from './inbox.mts'
-import { nativeConsole } from './nativeConsole.mts'
-import { fishTurn } from './fishTools.mts'
 import { fileURLToPath } from 'node:url'
-
-async function member(c: { agentId: string; modelId: string }, effort?: string) {
-  if (c.agentId === 'codex') return codexAgent({ model: c.modelId, effort })
-  if (c.agentId === 'dsh') {
-    const r = await bailianResources(process.env)
-    const a = textAgents({}, r?.accounts, r?.direct).find((a) => a.agentId === 'dsh')
-    if (a && required(r, 'r').direct?.builtin) return { ...a, invoke: required(r, 'r').direct.invoke }
-    return
-  }
-  return createCatTeam().members.find((a) => a.agentId === c.agentId)
-}
-
+import { required } from '../required.mts'
+// A single pre-authorized turn. No scheduler, no retry loop, no next call.
+import { createWorkerAgent, registration } from './drivers/catalog.mts'
 import type { AccountBinding, NativeRequest } from './drivers/runtime.mts'
+import { binding, digest } from './flights.mts'
+import { claimReceiver, consume, exchange, readPacket, seal } from './inbox.mts'
+import { runNativeStep } from './native.mts'
+import { nativeConsole } from './nativeConsole.mts'
+import { startNativePreparation } from './nativePreparation.mts'
+import { receiptId } from './settlement.mts'
+import { readStoredTask, unpackTask } from './taskStorage.mts'
+import { installTerminalJournal } from './terminalJournal.mts'
+import { toolTurn } from './toolExchange.mts'
 export type TurnRequest = {
   prompt: string
   images: string[] | undefined
@@ -51,6 +35,7 @@ export type TurnAgent = {
   invoke?: (request: { signal: AbortSignal; onRequestId: (id: string) => void }) => Promise<object>
 }
 
+const worker = createWorkerAgent.bind(null, toolTurn)
 export async function executeTurn(
   {
     file,
@@ -78,7 +63,7 @@ export async function executeTurn(
   resolve: (
     call: { agentId: string; modelId: string },
     effort?: string
-  ) => Promise<TurnAgent | undefined> = member
+  ) => Promise<TurnAgent | undefined> = worker
 ) {
   const receiver = role === 'receiver',
     local = role === 'local'
@@ -113,11 +98,11 @@ export async function executeTurn(
     const output = installTerminalJournal(db)
     async function recoverLocalReceipt() {
       const signal = AbortSignal.timeout(Math.max(1, Math.min(16000, deadline - Date.now())))
-      return recoverReply(db, id, stamp, readPacket(db, id, stamp), signal)
+      return registration(c.agentId)?.recoverReply?.(db, id, stamp, readPacket(db, id, stamp), signal)
     }
     if (
       local &&
-      c.agentId === 'codex' &&
+      registration(c.agentId)?.receiptLookup &&
       !db.prepare('SELECT sealed FROM core_inbox WHERE id=?').get(id)?.sealed
     ) {
       if (!(await recoverLocalReceipt())) return
@@ -229,7 +214,7 @@ export async function executeTurn(
     }
     const native = c.effectivePermissions.exec === 'native'
     const node = state.plan?.nodes.find((n: { id: string }) => n.id === c.nodeId)
-    if (receiver || resolve !== member) {
+    if (receiver || resolve !== worker) {
       const agent = await resolve(c, effort)
       const config = c.connection
       const valid =
@@ -339,7 +324,7 @@ export async function executeTurn(
           data,
           stamp,
           ctl.signal,
-          native && c.agentId === 'codex'
+          native && !!registration(c.agentId)?.receiptLookup
         )
         Object.assign(p, reply.progress)
         return reply.result
@@ -356,9 +341,9 @@ export async function executeTurn(
         request.providerSession = () => p.session
         const agent = {
           agentId: c.agentId,
-          functionCalling: c.agentId === 'dsh',
+          functionCalling: registration(c.agentId)?.promptDialect === 'tools',
           async runNative(r: NativeRequest) {
-            if (c.agentId !== 'dsh') {
+            if (registration(c.agentId)?.promptDialect !== 'tools') {
               const { output, ...native } = r.native
               return receive({
                 prompt: r.prompt,
@@ -375,7 +360,7 @@ export async function executeTurn(
               maxOutputTokens: required(r.quote, 'quote').outputLimit,
             })
             if (!answer.response) return answer
-            return fishTurn(async () => answer.response, { ...r, native: { ...r.native, onThread() {} } })
+            return toolTurn(async () => answer.response, { ...r, native: { ...r.native, onThread() {} } })
           },
         }
         p.result = await runNativeStep({

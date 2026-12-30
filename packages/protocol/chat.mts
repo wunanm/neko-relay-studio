@@ -34,7 +34,9 @@ export type Option = {
   standby?: boolean
   canRelay?: boolean
   canExplore?: boolean
+  acpBinding?: string
   canExecute?: boolean
+  executionPrice?: { input: number; output: number }
   nativeExecution?: boolean
   requiresSpendCap?: boolean
   image?: boolean

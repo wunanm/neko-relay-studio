@@ -1,13 +1,14 @@
-import { commandPaths } from '../../../packages/protocol/index.mts'
 import { constants, type Stats } from 'node:fs'
 import { lstat, open, opendir } from 'node:fs/promises'
 import path from 'node:path'
+import { commandPaths, excludedPath } from '../../../packages/protocol/index.mts'
 import type { DraftInput, ReconSnapshot } from '../contracts.mjs'
 import { normalizeRelativePath, validateWorkspaceFile } from '../handoffBuilder.mts'
 import { localWorkspace, protectedFile } from '../runtimeSafety.mts'
+import { hasWatchedIndex, locateCode } from './codeIndex.mts'
 import { exclusion, localDirectory } from './workspace/policy.mts'
 
-type Options = { protectedPaths?: string[] }
+type Options = { protectedPaths?: string[]; conversationHint?: string }
 type Runner = ReconSnapshot['detectedRunners'][number]
 // Leave time for copying the snapshot and returning through the task handler.
 const budget = 45
@@ -19,6 +20,7 @@ function checkTime(deadline: Deadline) {
   if (expired(deadline)) throw Error('PROBE_TIMEOUT')
 }
 const cache = new Map<string, { until: number; files: string[] }>()
+const indexKey = (root: string, head: string | null = null, stamp = '') => JSON.stringify([root, head, stamp])
 const runners: [RegExp, Runner][] = [
   [/\.(?:test|spec)\.[cm]?[jt]sx?$/i, 'node_test'],
   [/(?:^|\/)vitest\.(?:config|workspace)\./i, 'vitest'],
@@ -62,6 +64,7 @@ function requested(input: Partial<DraftInput>) {
     if (files.size >= 32) break
     add(name)
   }
+  if (input.planning?.conversationExecution) return files
   for (const raw of commandPaths(input.command ?? '')) {
     if (files.size >= 32) break
     add(raw)
@@ -79,15 +82,15 @@ async function boundedFile(file: string, stat: Stats, limit: number, deadline: D
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
   )
   try {
-    const current = await handle.stat()
-    if (
-      current.dev !== stat.dev ||
-      current.ino !== stat.ino ||
-      current.nlink !== 1 ||
-      current.size !== stat.size ||
-      !current.isFile()
-    )
-      return
+    const matches = (s: Stats) =>
+      s.isFile() &&
+      s.dev === stat.dev &&
+      s.ino === stat.ino &&
+      s.nlink === 1 &&
+      s.size === stat.size &&
+      s.mtimeMs === stat.mtimeMs &&
+      s.ctimeMs === stat.ctimeMs
+    if (!matches(await handle.stat())) return
     const buffer = Buffer.allocUnsafe(stat.size + 1)
     let count = 0
     while (count < buffer.length) {
@@ -96,7 +99,11 @@ async function boundedFile(file: string, stat: Stats, limit: number, deadline: D
       if (!bytesRead) break
       count += bytesRead
     }
-    return count === stat.size ? buffer.subarray(0, count) : undefined
+    checkTime(deadline)
+    if (count !== stat.size) return
+    const [after, atPath] = await Promise.all([handle.stat(), lstat(file)])
+    checkTime(deadline)
+    return matches(after) && matches(atPath) ? buffer.subarray(0, count) : undefined
   } finally {
     await handle.close()
   }
@@ -268,6 +275,39 @@ async function gitMetadata(
   return true
 }
 
+export async function contextCandidates(root: string, options: Options) {
+  const names = new Set<string>()
+  const deadline = { signal: AbortSignal.timeout(4500), end: performance.now() + 4500 }
+  const snapshot: ReconSnapshot = {
+    isGitRepo: false,
+    headCommit: null,
+    dirtyPaths: [],
+    explicitPaths: [],
+    candidatePaths: [],
+    totalTrackedFiles: 0,
+    detectedRunners: [],
+    elapsedMs: 0,
+  }
+  const protectedSet = new Set(options.protectedPaths?.map((p) => path.resolve(p).toLowerCase()))
+  const allowed = (n: string) => safeReconPath(n) && !protectedSet.has(path.resolve(root, n).toLowerCase())
+  const report = (n: string) => {
+    if (names.size < 6000 && allowed(n)) names.add(n)
+  }
+  await validateWorkspaceFile(root, 'neko-probe', options)
+  const indexed = await gitMetadata(root, deadline, snapshot, report, allowed, options).catch(() => false)
+  if (!indexed) {
+    if (
+      snapshot.isGitRepo ||
+      (await lstat(path.join(root, '.git')).then(
+        () => true,
+        (e) => e.code !== 'ENOENT'
+      ))
+    )
+      throw Error('无法安全读取 Git 文件清单')
+    await listFiles(root, deadline, report)
+  }
+  return [...names]
+}
 function createIndex(command: string, snapshot: ReconSnapshot) {
   const terms = [...new Set(command.toLowerCase().match(/[a-z0-9_$-]{3,}|[\p{Script=Han}]{2,}/gu))]
     .filter((s) => !/^(?:fix|add|the|and|for|now|src|mjs|mts|tsx|jsx|css|json|html)$/.test(s))
@@ -293,6 +333,21 @@ function createIndex(command: string, snapshot: ReconSnapshot) {
   return { report, candidates: () => ranked.map((item) => item.name) }
 }
 
+// Approved conversation text can affect ranking only. Keep exact user-mentioned
+// paths through query truncation, without moving them into requested() or files.
+function locationQuery(command: string, hint: string | undefined, names: string[], excluded: string[]) {
+  if (!hint) return command
+  const known = new Set(names)
+  const mentions = (value: string) =>
+    [...commandPaths(value)]
+      .map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''))
+      .filter((file) => known.has(file) && !excludedPath(file, excluded))
+  if (mentions(command).length) return command
+  const history = hint.slice(0, 4000)
+  const paths = [...new Set(mentions(history))].slice(0, 3)
+  return [command, paths.length ? paths.join(' ') : history].join(' ')
+}
+
 export async function recon(input: Partial<DraftInput>, options: Options = {}): Promise<ReconSnapshot> {
   const start = performance.now()
   const snapshot: ReconSnapshot = {
@@ -308,8 +363,9 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
   const workspace = input.workspacePath
   if (!workspace || input.planning?.textOnly || input.mode === 'single' || !localWorkspace(workspace))
     return snapshot
-  const signal = AbortSignal.timeout(budget)
-  const deadline = { signal, end: start + budget }
+  const timedBudget = input.planning?.conversationExecution && input.planning.autoScopeLimit ? 150 : budget
+  const signal = AbortSignal.timeout(timedBudget)
+  const deadline = { signal, end: start + timedBudget }
   const index = createIndex(input.command?.slice(0, 65536) ?? '', snapshot)
   const files = requested(input)
   const p = input.planning
@@ -333,22 +389,63 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
       snapshot.explicitPaths.push(name)
       if (entry.lines !== undefined) lines[name] = entry.lines
     }
+    const names: string[] = []
+    function report(file: string) {
+      index.report(file)
+      if (p?.conversationExecution && p.autoScopeLimit && names.length < 6000) names.push(file)
+    }
+    let stamp = ''
     async function collect() {
-      const indexed = await gitMetadata(root, deadline, snapshot, index.report, permitted, options).catch(
+      const indexed = await gitMetadata(root, deadline, snapshot, report, permitted, options).catch(
         () => false
       )
+      const origin = indexed ? path.join(root, '.git', 'index') : root
+      stamp = await lstat(origin, { bigint: true })
+        .then((s) => String(s.mtimeNs))
+        .catch(() => '')
+      checkTime(deadline)
       if (indexed) return
       checkTime(deadline)
       snapshot.totalTrackedFiles = 0
+      // A rename expires the symbol index. Do not rebuild it from an older
+      // listing. Without a live watcher (including an unreadable Git index)
+      // rescan the bounded directory set for automatic scope selection.
+      if (
+        p?.conversationExecution &&
+        p.autoScopeLimit &&
+        (snapshot.isGitRepo || !hasWatchedIndex(indexKey(root, snapshot.headCommit, stamp)))
+      )
+        cache.delete(root)
       await listFiles(root, deadline, (file) => {
         if (!permitted(file)) return
-        index.report(file)
+        report(file)
         snapshot.totalTrackedFiles++
       })
     }
     await Promise.allSettled([...files].slice(0, 32).map(inspect))
     checkTime(deadline)
     await collect()
+    if (p?.conversationExecution && p.autoScopeLimit && names.length) {
+      const excluded = [...(p.forbiddenPaths ?? []), ...(p.references ?? []), ...(p.test ? [p.test] : [])]
+      snapshot.candidateHints = await locateCode(
+        indexKey(root, snapshot.headCommit, stamp),
+        names,
+        locationQuery(input.command ?? '', options.conversationHint, names, excluded),
+        excluded,
+        async (file, signal, end) => {
+          const warm = { signal, end }
+          checkTime(warm)
+          const { absolute } = await validateWorkspaceFile(root, file, options)
+          checkTime(warm)
+          const stat = await lstat(absolute)
+          const bytes = await boundedFile(absolute, stat, 256 * 1024, warm)
+          return bytes && !bytes.includes(0) ? bytes.subarray(0, 48000).toString('utf8') : undefined
+        },
+        deadline.end,
+        root,
+        signal
+      )
+    }
   }
   await Promise.race([
     probe(workspace).catch(() => {
@@ -362,7 +459,8 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
   return {
     ...snapshot,
     explicitPaths: [...files].filter((name) => snapshot.explicitPaths.includes(name)),
-    candidatePaths: index.candidates(),
+    candidatePaths:
+      snapshot.candidateHints?.map((h) => h.path) ?? (p?.conversationExecution ? [] : index.candidates()),
     dirtyPaths: [...snapshot.dirtyPaths],
     detectedRunners: [...snapshot.detectedRunners],
     lineCounts: { ...lines },

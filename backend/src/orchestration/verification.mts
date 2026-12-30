@@ -5,6 +5,13 @@ import { acceptanceResults } from './acceptance.mts'
 import { repair as repairApproved, testOwners } from './repair.mts'
 import { transition } from './workflow.mts'
 
+function missingReviewer(state: JobRecord['orchestration']) {
+  const requested = state.planning?.requestedReviewer
+  return (
+    state.planning?.independentReview &&
+    (state.workflow !== 'independent_review' || (requested && state.reviews?.at(-1)?.agentId !== requested))
+  )
+}
 export function verifyDelivery(
   task: JobRecord,
   now: string,
@@ -47,6 +54,7 @@ export function verifyDelivery(
       agentId: state.assignments[adopted.nodeId],
     })
   const review = state.reviews?.at(-1)
+  if (missingReviewer(state)) return transition(state, { type: 'fail', reason: 'REVIEW_REQUIRED' })
   if (
     state.workflow === 'independent_review' &&
     (!review?.passed ||
@@ -145,6 +153,26 @@ export function verifyDelivery(
       .flatMap((a) => a.checks ?? [])
     reports[0].kind = 'static_check'
     reports[0].checks = checks
+    const targeted = state.attempts
+      .filter(
+        (a) =>
+          state.nodeStates[a.nodeId]?.currentAttemptId === a.id &&
+          state.nodeStates[a.nodeId].status === 'succeeded'
+      )
+      .flatMap((a) => a.targetChecks ?? [])
+    if (targeted.length)
+      reports.push({
+        ...reports[0],
+        id: randomUUID(),
+        kind: 'static_check',
+        gateId: 'targeted',
+        checks: targeted,
+        status: targeted.some(
+          (c) => c.status === 'failed' || c.status === 'unavailable' || (!c.status && !c.passed)
+        )
+          ? 'failed'
+          : 'passed',
+      })
     if (state.integration) reports[0].integration = state.integration
     if (state.projectRun) {
       const run = state.projectRun

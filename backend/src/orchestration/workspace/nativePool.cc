@@ -31,10 +31,14 @@
 #else
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#else
 #include <linux/openat2.h>
 #include <sys/syscall.h>
-#include <unistd.h>
 #include <openssl/evp.h>
+#endif
 #endif
 
 // MSVC derives the identity of anonymous exception types from the absolute
@@ -212,6 +216,53 @@ struct FD {
     require(close(old) == 0, "close");
   }
 };
+#ifdef __APPLE__
+// Walk from a trusted descriptor. O_NOFOLLOW on the leaf alone does not
+// constrain intermediate symlinks. Reject mount changes below the root.
+int walkAt(int root, string_view rel, int flags, mode_t mode, bool sameDevice) {
+  struct stat base{};
+  if (root < 0 || fstat(root, &base)) return -1;
+  FD cursor(dup(root));
+  if (cursor.fd < 0) return -1;
+  while (!rel.empty()) {
+    const auto slash = rel.find('/');
+    const bool last = slash == string_view::npos;
+    const string part(rel.substr(0, slash));
+    if (part.empty() || part == ".." || part.find('\0') != string::npos) {
+      errno = EINVAL;
+      return -1;
+    }
+    const int options = (last ? flags : O_DIRECTORY | O_RDONLY) | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC;
+    FD next(openat(cursor.fd, part.c_str(), options, last ? mode : 0));
+    if (next.fd < 0) return -1;
+    struct stat st{};
+    if (fstat(next.fd, &st)) return -1;
+    if (sameDevice && st.st_dev != base.st_dev) {
+      errno = EXDEV;
+      return -1;
+    }
+    std::swap(next.fd, cursor.fd);
+    if (last) {
+      int result = cursor.fd;
+      cursor.fd = -1;
+      return result;
+    }
+    rel.remove_prefix(slash + 1);
+  }
+  errno = EINVAL;
+  return -1;
+}
+int openRoot(const char* path) {
+  require(path[0] == '/' && path[1] && path[1] != '/', "bad root");
+  FD base(open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+  const int fd = walkAt(base, path + 1, O_RDONLY | O_DIRECTORY, 0, false);
+  require(fd >= 0, "root");
+  return fd;
+}
+int at(Root root, const string& name, int flags, mode_t mode = 0) {
+  return walkAt(root, name, flags, mode, true);
+}
+#else
 int openRoot(const char* path) {
   require(path[0] == '/' && path[1] && path[1] != '/', "bad root");
   open_how how{};
@@ -229,6 +280,7 @@ int at(Root root, const string& name, int flags, mode_t mode = 0) {
   how.mode = mode;
   return static_cast<int>(syscall(SYS_openat2, root, name.c_str(), &how, sizeof(how)));
 }
+#endif
 void createFile(Root root, const string& name, string_view data, mode_t mode = 0600) {
   FD f(at(root, name, O_WRONLY | O_CREAT | O_EXCL, mode));
   require(f >= 0, "exclusive file");
@@ -240,6 +292,18 @@ void createFile(Root root, const string& name, string_view data, mode_t mode = 0
   }
   f.done();
 }
+#ifdef __APPLE__
+constexpr bool gitAlgorithm = true, trustAlgorithm = false;
+string digest(string_view data, bool git) {
+  require(data.size() <= UINT32_MAX, "digest input");
+  string bytes(git ? CC_SHA1_DIGEST_LENGTH : CC_SHA256_DIGEST_LENGTH, '\0');
+  const auto size = static_cast<CC_LONG>(data.size());
+  auto* output = reinterpret_cast<unsigned char*>(bytes.data());
+  require((git ? CC_SHA1(data.data(), size, output) : CC_SHA256(data.data(), size, output)) != nullptr,
+          "digest");
+  return bytes;
+}
+#else
 string digest(string_view data, const EVP_MD* md) {
   require(md != nullptr && EVP_MD_size(md) > 0, "digest provider");
   string bytes(EVP_MD_size(md), '\0');
@@ -261,6 +325,7 @@ const auto* trustAlgorithm = trustProvider.get();
 #else
 const auto* gitAlgorithm = EVP_sha1();
 const auto* trustAlgorithm = EVP_sha256();
+#endif
 #endif
 Root hubDir(Root parent) {
   require(mkdirat(parent, "git-hub", 0700) == 0, "hub");
@@ -406,8 +471,13 @@ void inspect(Root root, File& file, bool first, std::atomic<size_t>& total) {
   }
   struct stat after{};
   if (fstat(f, &after) || after.st_size != st.st_size || after.st_mode != st.st_mode ||
-      after.st_nlink != 1 || after.st_ctim.tv_sec != st.st_ctim.tv_sec ||
-      after.st_ctim.tv_nsec != st.st_ctim.tv_nsec)
+      after.st_nlink != 1 ||
+#ifdef __APPLE__
+      after.st_ctimespec.tv_sec != st.st_ctimespec.tv_sec ||
+      after.st_ctimespec.tv_nsec != st.st_ctimespec.tv_nsec)
+#else
+      after.st_ctim.tv_sec != st.st_ctim.tv_sec || after.st_ctim.tv_nsec != st.st_ctim.tv_nsec)
+#endif
     throw Changed{};
   f.done();
   if (first) {

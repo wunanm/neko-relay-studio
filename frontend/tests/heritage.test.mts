@@ -1,7 +1,7 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import test from 'node:test'
 import { packagedSprites } from '../../desktop/scripts/runtimeFiles.mts'
 
 const sha = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
@@ -15,5 +15,5 @@ test('artwork / validate distributed portraits and desktop packaging allowlist',
     names.map((name) => `sprites/${name}`)
   )
   const inventory = names.map((name) => `${name}:${sha(readFileSync(new URL(name, root)))}\n`)
-  assert.equal(sha(inventory.join('')), '7a1276b38d42ac6c4653ebc88cfc71d9411fa2c06e5dde0b244d9782e4f87195')
+  assert.equal(sha(inventory.join('')), '3152115195597d6861167600a65edfec575b001f736b35bccdc9cb256c8d5d67')
 })

@@ -1,8 +1,7 @@
-import type { Sample } from './experience.mts'
-import type { StepSpec, JobState, JobRecord } from '../contracts.mjs'
-import type { SqlStore } from '../contracts.mjs'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
+import type { JobRecord, JobState, SqlStore, StepSpec } from '../contracts.mjs'
+import type { Sample } from './experience.mts'
 
 // Only these authored checks can cross task boundaries. Never copy review
 // prose, test output, filenames or previous user instructions into a prompt.
@@ -20,6 +19,23 @@ const checks: Record<string, string> = {
   syntax: '提交前检查语法、导入导出和括号配对，避免解析失败。',
   format: '核对本次要求的交付格式、文件数量和完整性，避免缺段或多余内容。',
 }
+// Corrections are chosen from a reviewed vocabulary. Never interpolate an
+// arbitrary database field or a previous user's text into another assignment.
+const precise: Record<string, string> = {
+  timing: '按先后顺序核查每一步的负责人、触发条件和截止时间，特别检查相对时间。',
+  coverage: '把需求拆成可验收的条件，逐项对应交付证据，标明尚未验证的例外。',
+  review: '从使用者视角复读交付，逐条找出缺少依据或存在多种解释的结论。',
+  bounds: '分别推演边界前、边界处和边界后的结果，核对缺失值与异常分支。',
+  keyboard: '仅用键盘走完主要操作，检查 Tab 顺序、提交、取消和焦点返回。',
+  layout: '以最窄可用宽度和长文本核对布局，检查按钮、换行、溢出与滚动。',
+  browser: '按操作顺序核对页面前置条件、交互反馈和失败后的恢复路径。',
+  json: '对照字段约定核对必填键、嵌套类型、空值和特殊字符，检查解析结果。',
+  tests: '对每条用例核对准备条件、触发动作、断言和副作用，确认失败分支可达。',
+  scope: '将实际读写清单与授权逐项对照，检查是否触及只读、禁止或未列明路径。',
+  syntax: '逐个核对新增符号的声明与导入、括号配对和导出方式，确认无遗留引用。',
+  format: '按要求复核文件清单、结构层次和输出格式，检查截断或多余内容。',
+}
+export const lessonActions = new Set(['mute', 'unmute', 'refine', 'restoreLesson'])
 const digest = (value: unknown[]) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const windowSize = 8
 const projectKey = (root: string) =>
@@ -263,7 +279,8 @@ export function installLessons(db: SqlStore) {
     task_id TEXT NOT NULL REFERENCES core_tasks(id) ON DELETE CASCADE, cohort TEXT NOT NULL,
     at TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(task_id,cohort));
     CREATE INDEX IF NOT EXISTS lessons_recent ON core_lessons(cohort,at DESC,task_id DESC);
-    CREATE TABLE IF NOT EXISTS core_muted_lessons (id TEXT PRIMARY KEY);`)
+    CREATE TABLE IF NOT EXISTS core_muted_lessons (id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS core_refined_lessons (id TEXT PRIMARY KEY);`)
   const remove = db.prepare('DELETE FROM core_lessons WHERE task_id=?')
   const put = db.prepare('INSERT INTO core_lessons VALUES (?,?,?,?)')
   const latest = db.prepare(
@@ -276,15 +293,34 @@ export function installLessons(db: SqlStore) {
         .all()
         .map((r) => r.id)
     )
+  const refined = db.prepare('SELECT 1 FROM core_refined_lessons WHERE id=?')
+  function wording(id: string, code: string, revised = !!refined.get(id)) {
+    return {
+      revised,
+      text: revised ? precise[code] : checks[code],
+      alternative: revised ? checks[code] : precise[code],
+    }
+  }
   const parse = (r: Record<string, unknown>): Lesson => ({ ...JSON.parse(String(r.body)), taskId: r.task_id })
   function report() {
+    const selected = new Set(
+      db
+        .prepare('SELECT id FROM core_refined_lessons')
+        .all()
+        .map((row) => row.id)
+    )
     const groups = new Map(),
       hidden = muted()
     for (const row of db.prepare('SELECT * FROM core_lessons ORDER BY at DESC,task_id DESC').iterate()) {
       if (!groups.has(row.cohort)) groups.set(row.cohort, [])
       groups.get(row.cohort).push(parse(row))
     }
-    return [...groups].flatMap(([key, rows]) => summarize(key, rows, hidden))
+    return [...groups].flatMap(([key, rows]) =>
+      summarize(key, rows, hidden).map((tip) => ({
+        ...tip,
+        ...wording(tip.id, tip.code, selected.has(tip.id)),
+      }))
+    )
   }
   return {
     fresh: fresh || recall.fresh,
@@ -292,7 +328,7 @@ export function installLessons(db: SqlStore) {
     recall: recall.lookup,
     clear(reset = false) {
       db.exec('DELETE FROM core_lessons; DELETE FROM core_recall')
-      if (reset) db.exec('DELETE FROM core_muted_lessons')
+      if (reset) db.exec('DELETE FROM core_muted_lessons; DELETE FROM core_refined_lessons')
     },
     index(task: JobRecord, samples: Sample[], generation: number) {
       recall.index(task, samples, generation)
@@ -300,11 +336,19 @@ export function installLessons(db: SqlStore) {
       for (const [key, item] of records(task, samples))
         put.run(task.id, key, task.updatedAt, JSON.stringify(item))
     },
-    change(id: string, mute: boolean) {
+    change(id: string, action: string) {
       if (!report().some((t) => t.id === id))
         throw Object.assign(Error('找不到这条检查提醒。'), { status: 404, code: 'LESSON_NOT_FOUND' })
+      if (action === 'refine' || action === 'restoreLesson') {
+        db.prepare(
+          action === 'refine'
+            ? 'INSERT OR IGNORE INTO core_refined_lessons VALUES (?)'
+            : 'DELETE FROM core_refined_lessons WHERE id=?'
+        ).run(id)
+        return
+      }
       db.prepare(
-        mute
+        action === 'mute'
           ? 'INSERT OR IGNORE INTO core_muted_lessons VALUES (?)'
           : 'DELETE FROM core_muted_lessons WHERE id=?'
       ).run(id)
@@ -315,13 +359,20 @@ export function installLessons(db: SqlStore) {
       const rows = latest.all(scope.key, task.id, windowSize).map(parse)
       if (rows.length < 2) return
       const tip = summarize(scope.key, rows, muted()).find((t) => t.status === 'active')
-      if (tip) return { id: tip.id, code: tip.code, text: tip.text, failures: tip.failures, tasks: tip.tasks }
+      if (tip)
+        return {
+          id: tip.id,
+          code: tip.code,
+          text: wording(tip.id, tip.code).text,
+          failures: tip.failures,
+          tasks: tip.tasks,
+        }
     },
   }
 }
 
-export function lessonPrompt(tip?: { code: string }) {
+export function lessonPrompt(tip?: { code: string; text?: string }) {
   return tip && Object.hasOwn(checks, tip.code)
-    ? `同项目易错项（仅供自查，以本次需求、权限和验收条件为准）：${checks[tip.code]}\n`
+    ? `同项目易错项（仅供自查，以本次需求、权限和验收条件为准）：${tip.text === precise[tip.code] ? precise[tip.code] : checks[tip.code]}\n`
     : ''
 }

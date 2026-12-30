@@ -1,4 +1,6 @@
-import type { RoomFrame, Payload } from './types.ts'
+import { phoneApprovalWaitMs, phoneFrame } from '../../../packages/protocol/phone.mts'
+import type { Payload, RoomFrame } from './types.ts'
+
 type Fetcher = (url: string, request: RequestInit) => Promise<Response>
 type Listeners = {
   onFrame: (frame: RoomFrame) => void
@@ -9,7 +11,7 @@ type Listeners = {
 }
 // A fetch reader is required because EventSource cannot send the tab-bound proof.
 // Advance the cursor only after the relevant channel has applied the complete frame.
-export function eventParser(emit: (event: string, id: string, data: RoomFrame) => void) {
+export function eventParser(emit: (event: string, id: string, data: unknown) => void) {
   let pending = ''
   return (fragment: string) => {
     pending += fragment
@@ -46,7 +48,7 @@ export function phoneRequests(fetcher: Fetcher = fetch) {
   async function send<T extends object>(url: string, body: Payload, proof: string | null) {
     const controller = new AbortController()
     pending.add(controller)
-    const timer = setTimeout(() => controller.abort(), 15000)
+    const timer = setTimeout(() => controller.abort(), url === '/approve' ? phoneApprovalWaitMs : 15000)
     try {
       const response = await fetcher(url, {
         cache: 'no-store',
@@ -130,7 +132,7 @@ export function phoneEvents(
         if (current !== controller) return
         if (event === 'sync') onSync()
         else if (event === 'message' && channelId) {
-          onFrame(data)
+          onFrame(phoneFrame.parse(data))
           if (id) cursor = id
         }
         ready()

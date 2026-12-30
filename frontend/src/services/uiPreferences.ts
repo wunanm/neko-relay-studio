@@ -1,10 +1,15 @@
 import { ProtocolClient, type Transport } from '../../../packages/protocol/index.mts'
+import type { DesktopBridgeAPI } from '../types/relay'
+
+export const terminalKey = 'neko:last-terminal'
+export const historyKey = (id: string) => `neko:history:${id}` as const
+
 // Boot from the current workspace before mounting. Old browser values are
 // imported once, never sent as a generic dump of the origin's storage.
 const keys = [
   'neko:last-channel',
   'neko:last-task',
-  'neko:last-terminal',
+  terminalKey,
   'neko:lastProject',
   'neko:split',
   'neko:archived',
@@ -89,7 +94,14 @@ export function createPreferences(storage: () => Storage) {
       } catch {}
   }
   return {
-    async preload(send: Transport) {
+    async preload(send: Transport, readBookmark?: DesktopBridgeAPI['terminalPosition']) {
+      // Read IPC and SQLite in parallel. A fast IPC reply must not be
+      // overwritten by the workspace snapshot or legacy storage import.
+      const bookmark =
+        readBookmark &&
+        Promise.resolve()
+          .then(() => readBookmark())
+          .catch(() => undefined)
       const api = new ProtocolClient(send)
       try {
         const { values } = await api.call('preferences', { timeout: 1600 })
@@ -112,6 +124,11 @@ export function createPreferences(storage: () => Storage) {
       } catch {
         /* A standalone preview can use its own local settings. */
       }
+      const saved = await bookmark
+      // Undefined means the desktop is unavailable. Null explicitly clears the position.
+      if (saved === undefined) return
+      setItem(terminalKey, saved?.task ?? null)
+      if (saved) setItem(historyKey(saved.task), saved.call || null)
     },
     historyMigrated: () => historyMigrated,
     getItem,
@@ -121,3 +138,11 @@ export function createPreferences(storage: () => Storage) {
   }
 }
 export const uiPreferences = createPreferences(() => localStorage)
+
+// The previous split setting described the left column, the workbench is on the right.
+export function readPaneWidth(prefs: Pick<typeof uiPreferences, 'getItem'> = uiPreferences) {
+  const current = Number(prefs.getItem('neko:pane-percent'))
+  if (Number.isFinite(current) && current > 0 && current < 100) return Math.max(35, Math.min(65, current))
+  const left = Number(prefs.getItem('neko:split'))
+  return Number.isFinite(left) && left > 0 && left < 100 ? Math.max(35, Math.min(65, 100 - left)) : 50
+}

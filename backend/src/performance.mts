@@ -1,6 +1,6 @@
 import type { TokenCount } from './contracts.mjs'
 import { historyScore } from './historyScore.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 export function difficultyOf(command = '', files: string[] = [], requested = 'auto') {
   if (!['easy', 'normal', 'hard', 'auto'].includes(requested)) throw httpError(400, '无效难度')

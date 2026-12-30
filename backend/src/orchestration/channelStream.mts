@@ -24,6 +24,7 @@ export function channelStream() {
     }
     if (feed.listeners.size >= 8) throw Object.assign(Error('本群实时连接已达上限'), { status: 429 })
     clearTimeout(feed.timer)
+    feed.timer = undefined
     const cursor = `${feed.epoch}.${feed.index}`
     const offset = feed.frames.findIndex((frame: { cursor: string }) => frame.cursor === last)
     if (last === cursor) send(cursor, { resumed: true })
@@ -37,7 +38,7 @@ export function channelStream() {
     feed.listeners.add(send)
     return () => {
       feed.listeners.delete(send)
-      if (!feed.listeners.size) feed.timer = setTimeout(() => feeds.delete(id), 30000).unref()
+      if (!feed.listeners.size && !feed.timer) feed.timer = setTimeout(() => feeds.delete(id), 30000).unref()
     }
   }
   function publish(id: string, data: Delta, invalidate = false) {
@@ -49,12 +50,25 @@ export function channelStream() {
       feed.bytes = 0
     }
     const cursor = `${feed.epoch}.${++feed.index}`
-    const encoded = JSON.stringify(data)
+    let encoded = JSON.stringify(data)
+    if (Buffer.byteLength(encoded) > 1024 * 1024) {
+      feed.frames = []
+      feed.bytes = 0
+      data = { invalidate: true }
+      encoded = JSON.stringify(data)
+    }
     const bytes = Buffer.byteLength(encoded)
     feed.frames.push({ cursor, data, bytes, encoded })
     feed.bytes += bytes
     while (feed.frames.length > 128 || feed.bytes > 1024 * 1024) feed.bytes -= feed.frames.shift()?.bytes ?? 0
-    for (const send of feed.listeners) send(cursor, data, encoded)
+    for (const send of [...feed.listeners]) {
+      try {
+        send(cursor, data, encoded)
+      } catch {
+        feed.listeners.delete(send)
+      }
+    }
+    if (!feed.listeners.size && !feed.timer) feed.timer = setTimeout(() => feeds.delete(id), 30000).unref()
   }
   return {
     connect,
@@ -72,40 +86,61 @@ export function subscribeChannel(
   source: (last: string | undefined, send: Send) => () => void,
   last: string | string[] | undefined
 ) {
+  let closed = false
+  let pulse: NodeJS.Timeout | undefined
+  let detach: (() => void) | undefined
+  function cleanup() {
+    if (closed) return
+    closed = true
+    clearInterval(pulse)
+    detach?.()
+  }
+  function stop() {
+    cleanup()
+    if (!response.destroyed) response.destroy()
+  }
+  function safeWrite(text: string) {
+    if (closed) return
+    if (response.destroyed || response.writableEnded || response.writableLength > 512 * 1024) {
+      stop()
+      return
+    }
+    try {
+      response.write(text)
+    } catch {
+      stop()
+    }
+  }
   const write = (cursor: string, data: Delta, encoded = JSON.stringify(data)) => {
-    if (response.destroyed || response.writableEnded) return
+    if (closed) return
     if (!checkedFrames.has(data)) {
       if (!validChannelFrame(data)) {
-        response.destroy()
+        stop()
         return
       }
       checkedFrames.add(data)
     }
-    if (response.writableLength > 512 * 1024) {
-      response.destroy()
-      return
-    }
-    response.write(`id: ${cursor}\ndata: ${encoded}\n\n`)
+    safeWrite(`id: ${cursor}\ndata: ${encoded}\n\n`)
   }
   const initial: (Omit<Frame, 'bytes' | 'encoded'> & { encoded?: string })[] = []
   let ready = false
-  const detach = source(typeof last === 'string' ? last : undefined, (cursor, data, encoded) => {
+  detach = source(typeof last === 'string' ? last : undefined, (cursor, data, encoded) => {
     if (ready) write(cursor, data, encoded)
     else initial.push({ cursor, data, encoded })
   })
-  response.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-store, no-transform',
-    'X-Accel-Buffering': 'no',
-  })
-  response.write(': connected\n\n')
-  ready = true
-  for (const frame of initial) write(frame.cursor, frame.data, frame.encoded)
-  const pulse = setInterval(() => {
-    if (!response.destroyed) response.write(': keepalive\n\n')
-  }, 15000).unref()
-  response.once('close', () => {
-    clearInterval(pulse)
-    detach()
-  })
+  response.once('error', stop)
+  response.once('close', cleanup)
+  try {
+    response.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    })
+    safeWrite(': connected\n\n')
+    ready = true
+    for (const frame of initial) write(frame.cursor, frame.data, frame.encoded)
+    if (!closed) pulse = setInterval(() => safeWrite(': keepalive\n\n'), 15000).unref()
+  } catch {
+    stop()
+  }
 }

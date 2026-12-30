@@ -1,6 +1,7 @@
-import type { Exploration, Round, Seat, Option, Message, Receipt } from './api'
+import type { Exploration, Message, Option, Receipt, Round, Seat } from './api'
 
 export type TableOrder = {
+  background?: import('../../../packages/protocol/tableBackground.mts').TableBackground
   mode: 'roundtable'
   members: Pick<Seat, 'id' | 'key'>[]
   rounds: 1 | 2

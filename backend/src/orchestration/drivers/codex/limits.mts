@@ -4,6 +4,7 @@ import { open, readdir, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { buildVersion } from '../../../productVersion.mts'
 import { required } from '../../../required.mts'
 import { childEnv } from '../../../runtimeSafety.mts'
 
@@ -177,7 +178,7 @@ export async function codexLimits(port = 0, timeoutMs = 8000) {
     send({
       id: 1,
       method: 'initialize',
-      params: { clientInfo: { name: 'neko', title: 'Neko', version: '1.0.0' } },
+      params: { clientInfo: { name: 'neko', title: 'Neko', version: buildVersion } },
     })
   })
 }

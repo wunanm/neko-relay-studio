@@ -1,5 +1,5 @@
-import type { DrawerTab, PaneTarget } from './api'
 import { createStore } from '../shared/store'
+import type { DrawerTab, PaneTarget } from './api'
 
 type Selection = { currentJob?: string; previewJob?: string; drawer?: DrawerTab; target?: PaneTarget }
 export const clampWidth = (percent: number) =>
@@ -8,6 +8,8 @@ export function workbenchPaneStore(task?: string, initialWidth = 50) {
   const store = createStore<Selection>({ currentJob: task })
   // Resizing has its own subscribers so dragging never invalidates the conversation.
   const width = createStore({ percent: clampWidth(initialWidth) })
+  const focus = createStore<{ panel: 'chat' | 'desk' }>({ panel: 'desk' })
+  const switchPanel = focus.setter('panel')
   const resize = width.setter('percent')
   function pin(currentJob?: string) {
     store.update((previous) =>
@@ -17,6 +19,7 @@ export function workbenchPaneStore(task?: string, initialWidth = 50) {
     )
   }
   function openDrawer(drawer?: DrawerTab, path?: string, attemptId?: string, previewJob?: string) {
+    switchPanel('desk')
     store.update((previous) => {
       // Each file click is a navigation event, even when the user has since
       // selected another file inside the same diff.
@@ -30,6 +33,9 @@ export function workbenchPaneStore(task?: string, initialWidth = 50) {
     })
   }
   return {
+    readPanel: () => focus.read().panel,
+    subscribePanel: focus.subscribe,
+    switchPanel,
     read: store.read,
     subscribe: store.subscribe,
     pin,

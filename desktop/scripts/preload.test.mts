@@ -6,6 +6,8 @@ import { runInNewContext } from 'node:vm'
 
 type Preload = {
   isDesktop: boolean
+  onPhoneChanged: (callback: (message: unknown) => void) => () => void
+  onMaintenanceChanged: (callback: (message: unknown) => void) => () => void
   onTerminal: (callback: (message: unknown) => void) => () => void
 }
 
@@ -38,4 +40,16 @@ test('compiled sandbox preload works with Electron require alone and hides the I
   unsubscribe()
   ipcRenderer.emit('desktop:terminalOutput', {}, { text: 'after unsubscribe' })
   assert.deepEqual(received, [[frame]])
+  for (const [topic, subscribe] of [
+    ['phoneChanged', api.onPhoneChanged],
+    ['maintenanceChanged', api.onMaintenanceChanged],
+  ] as const) {
+    const events: unknown[][] = []
+    const off = subscribe((...args) => events.push(args))
+    ipcRenderer.emit(`desktop:${topic}`, { sender: 'private' }, frame)
+    off()
+    ipcRenderer.emit(`desktop:${topic}`, {}, frame)
+    assert.deepEqual(events, [[frame]])
+    assert.equal(ipcRenderer.listenerCount(`desktop:${topic}`), 0)
+  }
 })

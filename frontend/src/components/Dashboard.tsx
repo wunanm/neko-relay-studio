@@ -1,7 +1,8 @@
-import { keyedRows } from '../viewValues'
+import '../styles/dialogs.css'
+import { Activity, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { RefreshCw, Activity } from 'lucide-react'
 import type { relayApi } from '../services/api'
+import { keyedRows } from '../viewValues'
 
 export type Report = Awaited<ReturnType<typeof relayApi.limits>>
 

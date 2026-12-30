@@ -1,17 +1,20 @@
-import { checkBudgets } from '../../scripts/check-budgets.mts'
 import { execFileSync } from 'node:child_process'
-import { copyFile, stat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
-import { createReadStream, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { createReadStream, existsSync } from 'node:fs'
+import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { checkBudgets } from '../../scripts/check-budgets.mts'
+import { brand, version } from './branding.mts'
 import cleanup from './installer-cleanup.cts'
 import { stageApplication } from './package-files.mts'
 import { releaseSigner } from './releaseSigning.mts'
 import { createStage, retireStage, sweepStages } from './staging-cleanup.mts'
-import { brand, version } from './branding.mts'
+import { checkWindowsSeries } from './verify-stability.mts'
+import { verifyTerminal } from './verifyCrashpad.mts'
 
-if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('请使用 Windows x64 构建')
+if (process.platform !== 'win32' || !['x64', 'arm64'].includes(process.arch))
+  throw Error('请使用 Windows x64 或 ARM64 原生构建')
 const desktop = fileURLToPath(new URL('../', import.meta.url))
 const root = path.dirname(path.resolve(desktop))
 const dist = path.join(desktop, 'node_modules/electron/dist')
@@ -37,7 +40,7 @@ const output = path.join(desktop, preview ? 'build' : 'dist')
 await mkdir(output, { recursive: true })
 const target = preview ? await mkdtemp(path.join(output, 'preview-win-')) : output
 if (preview) console.log('Local preview:', target)
-const setupName = `Neko-Relay-Studio-${version}-win-x64`
+const setupName = `Neko-Relay-Studio-${version}-win-${process.arch}`
 const build = path.join(desktop, 'build')
 await mkdir(target, { recursive: true })
 await mkdir(build, { recursive: true })
@@ -80,12 +83,9 @@ try {
       windowsHide: true,
     })
     const exe = path.join(stage, 'neko.exe')
-    execFileSync(exe, [path.join(desktop, '../.dist-node/desktop/scripts/verify-terminal.mjs')], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-      timeout: 120000,
-      windowsHide: true,
-      stdio: 'inherit',
-    })
+    const foreignPipe = !!process.env.CHROME_CRASHPAD_PIPE_NAME
+    console.error(`[verify-terminal] Starting isolated PTY check (external Crashpad pipe: ${foreignPipe})`)
+    await verifyTerminal(exe, path.join(desktop, '../.dist-node/desktop/scripts/verify-terminal.mjs'))
     execFileSync(process.execPath, [path.join(desktop, 'scripts/verify-win.mts'), exe], {
       stdio: 'inherit',
       windowsHide: true,
@@ -97,6 +97,7 @@ try {
     [
       '/Q',
       ...signer.flags,
+      ...(process.arch === 'arm64' ? ['/DNativeArm64'] : []),
       `/DPayload=${stage}`,
       `/DAppVersion=${version}`,
       `/O${target}`,
@@ -107,7 +108,9 @@ try {
   )
   await rm(path.join(stage, 'neko-next.json'))
   const setup = path.join(target, `${setupName}.exe`)
-  await checkBudgets({ exe: path.join(stage, 'neko.exe'), artifact: setup })
+  const candidate = { exe: path.join(stage, 'neko.exe'), artifact: setup }
+  if (preview && process.env.NEKO_VERIFY_STABILITY === '1') await checkWindowsSeries(candidate)
+  else await checkBudgets(candidate)
   signer.verify?.(setup)
   const digest = createHash('sha256')
   for await (const chunk of createReadStream(setup)) digest.update(chunk)

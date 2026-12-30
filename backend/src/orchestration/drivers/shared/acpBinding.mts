@@ -9,7 +9,8 @@ export function acpBinding(agent: RuntimeMember) {
     !agent.acpFiles ||
     !connection?.accountKey ||
     !connection.connectionId ||
-    !connection.configVersion ||
+    connection.configVersion == null ||
+    connection.configVersion === '' ||
     !modelId ||
     !providerId
   )

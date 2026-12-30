@@ -162,8 +162,40 @@
     display: flex;
   }
 }
+.n-panel-switch {
+  display: none;
+}
 @media (max-width: 900px) {
-  .n-conversation-zone:has(.n-workbench) > .n-chat {
+  .n-conversation-zone:has(> .n-panel-switch) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .n-panel-switch {
+    justify-self: center;
+    display: flex;
+    gap: 3px;
+    margin-block: 6px;
+    padding: 3px;
+    border-radius: 14px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-1);
+  }
+  .ns5 .n-panel-switch button {
+    min-height: 40px;
+    min-width: 6em;
+    border-radius: 11px;
+    color: var(--fg-1);
+  }
+  .ns5 .n-panel-switch button[aria-pressed="true"] {
+    background: var(--bg-2);
+    color: var(--fg-0);
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .n-panel-switch[data-panel="desk"] ~ .n-chat,
+  .n-panel-switch[data-panel="chat"] ~ .n-workbench {
     display: none;
   }
   .n-workbench {
@@ -293,5 +325,49 @@
   }
   .n-observation .core-pulse .cp-cost span:first-child {
     display: inline;
+  }
+}
+
+.ns5 button.n-usage-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  min-height: 34px;
+  padding: 8px;
+  color: var(--fg-1);
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+  border-radius: 10px;
+  max-width: 100%;
+}
+.ns5 .n-usage-summary span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ns5 button.n-usage-compact {
+  font-size: 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 8px;
+}
+.ns5 .n-usage-summary small {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-align: left;
+  color: var(--fg-1);
+}
+.ns5 .n-usage-summary:hover {
+  border-color: var(--lav);
+  color: var(--fg-0);
+}
+@container conversation (max-width: 540px) {
+  .ns5 button.n-usage-compact {
+    display: none;
   }
 }

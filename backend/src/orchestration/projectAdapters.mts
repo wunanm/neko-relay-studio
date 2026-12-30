@@ -1,15 +1,15 @@
 import type { JobState } from '../contracts.mjs'
-import { acceptanceView } from './reviewedChanges.mts'
-import { createPytestSession } from './pytest.mts'
-import { createProjectSession } from './projectTests.mts'
-import { projectAdapter } from './adapterCatalog.mts'
 import { required } from '../required.mts'
+import { projectAdapter } from './adapterCatalog.mts'
 import { runSession } from './adapterLifecycle.mts'
-import { discoveryAccess } from './exploration.mts'
+import { discoveryAccess, nativeBuildAccess } from './exploration.mts'
 import { buildModules, integrationBuild } from './moduleBuild.mts'
 import { testCandidate } from './project.mts'
-import { createLiveSession, type LiveBrowser } from './runProject.mts'
+import { createProjectSession } from './projectTests.mts'
+import { createPytestSession } from './pytest.mts'
 import { createPythonSession } from './pythonCheck.mts'
+import { acceptanceView } from './reviewedChanges.mts'
+import { createLiveSession, type LiveBrowser } from './runProject.mts'
 
 function snapshot({
   state,
@@ -41,7 +41,9 @@ function snapshot({
     }
   }
   return {
-    ...(state.project.engineering && { build: () => integrationBuild(state, signal) }),
+    ...(state.project.engineering && {
+      build: () => integrationBuild(state, signal, nativeBuildAccess(nativeHome, state, signal)),
+    }),
     ...(state.project.test && { test: () => testCandidate(state, signal, browser) }),
   }
 }

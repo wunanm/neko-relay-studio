@@ -11,7 +11,7 @@ export const nativeFiles = [
 ] as const
 export const nativeFolder = 'backend/src/orchestration/workspace'
 export const nativeSupported =
-  process.platform === 'linux' || (process.platform === 'win32' && process.arch === 'x64')
+  ['darwin', 'linux', 'win32'].includes(process.platform) && ['x64', 'arm64'].includes(process.arch)
 export const fingerprint = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 function checked(file: string, limit: number) {

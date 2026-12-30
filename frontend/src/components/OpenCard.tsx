@@ -1,9 +1,11 @@
-import { ensureValue } from '../viewValues'
-import { loadRecord, saveRecord } from '../services/localHistory'
-import { createContext, useContext, useId, useState, useEffect, useMemo, useRef } from 'react'
-import { Renderer, createLibrary, defineComponent } from '@openuidev/react-lang'
-import { z } from 'zod'
+import { createLibrary, defineComponent, Renderer } from '@openuidev/react-lang'
 import { ClipboardCheck, ListChecks, PenLine } from 'lucide-react'
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { z } from 'zod'
+import { type SummaryCard, summaryNames, summarySchema } from '../../../packages/protocol/readOnlyCards.mts'
+import { loadRecord, saveRecord } from '../services/localHistory'
+import { TaskSummaryCard } from '../shared/TaskCards'
+import { ensureValue } from '../viewValues'
 import type { Card, Interaction } from './ChatCards'
 
 const Actions = createContext<Interaction | null>(null)
@@ -166,24 +168,75 @@ function Controls({ type, title, items }: Card) {
   )
 }
 
-// Compile only validated literals. No tools, model-supplied programs, URLs or actions.
+// Only a host-selected component name and a constant slot enter the language parser.
+// Even quoted labels, line breaks and strings that look like source stay React text.
 const names = { single: 'SingleChoice', multi: 'MultiChoice', form: 'ShortForm', review: 'ReviewLink' }
+const SummaryData = createContext<SummaryCard | null>(null)
+// OpenUI indexes components by schema identity. Each host widget needs its own schema.
+const slot = () => z.object({ slot: z.literal(0) })
+const summaries = { RoundResult: '方案对比', Diagnostics: '诊断建议', TaskSummary: '任务摘要' }
+function ControlSlot({ type }: { type: Card['type'] }) {
+  const value = useContext(Actions)
+  return value?.card.type === type ? <Controls {...value.card} /> : null
+}
+function SummarySlot({ name }: { name: SummaryCard['kind'] }) {
+  const value = useContext(SummaryData)
+  return value?.kind === name ? <TaskSummaryCard card={value} /> : null
+}
 const library = createLibrary({
-  components: (Object.keys(names) as Card['type'][]).map((type) =>
-    defineComponent({
-      name: names[type],
-      description: captions[type],
-      props: z.object({ title: z.string(), items: z.array(z.string()) }),
-      component: ({ props }) => <Controls type={type} {...props} />,
-    })
-  ),
+  components: [
+    ...(Object.keys(names) as Card['type'][]).map((type) =>
+      defineComponent({
+        name: names[type],
+        description: captions[type],
+        props: slot(),
+        component: () => <ControlSlot type={type} />,
+      })
+    ),
+    ...summaryNames.map((name) =>
+      defineComponent({
+        name,
+        description: summaries[name],
+        props: slot(),
+        component: () => <SummarySlot name={name} />,
+      })
+    ),
+  ],
 })
+export function OpenSummary({ card, fallback }: { card: unknown; fallback: React.ReactNode }) {
+  const checked = summarySchema.safeParse(card)
+  const [failed, fail] = useState(false)
+  if (failed || !checked.success) return <>{fallback}</>
+  return (
+    <SummaryData.Provider value={checked.data}>
+      <Renderer
+        library={library}
+        response={`root = ${checked.data.kind}(0)`}
+        isStreaming={false}
+        onError={(errors) => {
+          if (errors.length) fail(true)
+        }}
+      />
+    </SummaryData.Provider>
+  )
+}
 export default function OpenCard(input: Interaction) {
-  const { type, title, items } = input.card
-  const response = `root = ${names[type]}(${JSON.stringify(title)}, ${JSON.stringify(items)})`
+  const [failed, fail] = useState(false)
+  const response = `root = ${names[input.card.type]}(0)`
   return (
     <Actions.Provider value={input}>
-      <Renderer library={library} response={response} isStreaming={false} />
+      {failed ? (
+        <Controls {...input.card} />
+      ) : (
+        <Renderer
+          library={library}
+          response={response}
+          isStreaming={false}
+          onError={(errors) => {
+            if (errors.length) fail(true)
+          }}
+        />
+      )}
     </Actions.Provider>
   )
 }

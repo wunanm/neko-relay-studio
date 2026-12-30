@@ -1,19 +1,19 @@
-import { taskFixture, stateFixture } from './sparseFixture.mts'
-import { required } from '../required.mts'
-import type { JobRecord } from '../contracts.mjs'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile, rename, unlink, rm } from 'node:fs/promises'
-import path from 'node:path'
+import { mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import type { JobRecord } from '../contracts.mjs'
+import { required } from '../required.mts'
+import { checkOperations, checkOpsBase, requestedOps } from './fileOps.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
-import { requestedOps, checkOpsBase, checkOperations } from './fileOps.mts'
-import { snapshot, applyProject } from './project.mts'
-import { integrate, integratedFiles, resolveMerge } from './merge.mts'
-import { fishTurn, fishTools } from './fishTools.mts'
-import { quote } from './ledger.mts'
 import { generateSuite } from './generatedTests.mts'
+import { quote } from './ledger.mts'
+import { integrate, integratedFiles, resolveMerge } from './merge.mts'
 import { integrationBuild } from './moduleBuild.mts'
+import { applyProject, snapshot } from './project.mts'
+import { stateFixture, taskFixture } from './sparseFixture.mts'
+import { fishTools, toolTurn } from './toolExchange.mts'
 
 const a = 'a.mjs',
   b = 'b.mjs',
@@ -308,7 +308,7 @@ test('file operations / Fish tool grants bind both paths, reject overwrite and d
   }
   const send = async (name: string, args: object) => {
     const call = { id: 'tool', type: 'function', function: { name, arguments: JSON.stringify(args) } }
-    const r = await fishTurn(async () => ({ toolCalls: [call] }), req)
+    const r = await toolTurn(async () => ({ toolCalls: [call] }), req)
     return JSON.parse(
       required(
         required(r.history, 'r.history').find((m) => m.role === 'tool'),

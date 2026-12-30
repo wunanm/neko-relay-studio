@@ -1,4 +1,6 @@
-import type { Task, Rights, Snapshot } from './types'
+import { structuredPatch } from 'diff'
+import type { Rights, Snapshot, Task } from './types'
+
 const labels: Record<string, string> = {
   planning: '规划中',
   queued: '排队中',
@@ -29,21 +31,15 @@ export const label = (s: string) => labels[s] || s
 export const member = (task: Task, id?: string | null) =>
   id ? (task.labels && Object.hasOwn(task.labels, id) ? task.labels[id] : id) : '等待分配'
 
-export function diffLines(before: string, content: string) {
-  const prior = before ? before.split('\n') : [],
-    candidate = content ? content.split('\n') : []
-  let start = 0,
-    end = 0
-  while (start < prior.length && start < candidate.length && prior[start] === candidate[start]) start++
-  while (
-    end < prior.length - start &&
-    end < candidate.length - start &&
-    prior.at(-end - 1) === candidate.at(-end - 1)
-  )
-    end++
-  const old = prior.slice(start, prior.length - end),
-    next = candidate.slice(start, candidate.length - end)
-  return { start, end, old, next }
+// Limit edit distance on a phone. Never collapse an aborted diff to "no changes".
+export function fileDiff(before: string, content: string) {
+  if (before === content) return []
+  const patch = structuredPatch('before', 'after', before, content, undefined, undefined, {
+    context: 3,
+    maxEditLength: 1200,
+    timeout: 75,
+  })
+  return patch?.hunks.length ? patch.hunks : undefined
 }
 
 export const pending = (item: { status: string }) =>

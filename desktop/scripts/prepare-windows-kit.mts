@@ -2,10 +2,10 @@
 // public artifacts. Never copy the checkout, a profile or a signing key.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { copyFile, lstat, mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { artifactName, parseManifest, checkSetup } from '../updates.mts'
+import { artifactName, checkSetup, parseManifest } from '../updates.mts'
 
 const [current, previous, nodeDir, out] = process.argv.slice(2)
 assert.ok(
@@ -75,6 +75,7 @@ for (const name of [
     'installed-maintenance',
     'verify-terminal',
     'verify-flight-package',
+    'verifyCrashpad',
     'verify-win',
   ].map((f) => `desktop/scripts/${f}.mjs`),
 ])

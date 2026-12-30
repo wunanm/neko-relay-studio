@@ -1,18 +1,15 @@
+import { copyFile, lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { nodeTypeFiles } from '../../backend/src/orchestration/hostTypes.mts'
 import {
   nativeFiles,
   nativeFolder,
   nativeSupported,
 } from '../../backend/src/orchestration/workspace/nativeBinding.mts'
-import { copyFile, lstat, mkdir, readdir, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import { runtimePath, runtimeFiles, frontendFiles, engineEntry, runtimeContent } from './runtimeFiles.mts'
+import { frontendFiles, isProcessEntry, runtimeContent, runtimeFiles, runtimePath } from './runtimeFiles.mts'
 
 export function platformTarget(platform: string = process.platform, arch: string = process.arch) {
-  if (
-    !['x64', 'arm64'].includes(arch) ||
-    !['linux', 'darwin', 'win32'].includes(platform) ||
-    (platform === 'win32' && arch !== 'x64')
-  )
+  if (!['x64', 'arm64'].includes(arch) || !['linux', 'darwin', 'win32'].includes(platform))
     throw Error('当前平台或架构尚无安装包规则。')
   const windows = platform === 'win32'
   return {
@@ -35,7 +32,7 @@ export async function stageApplication(root: string, app: string, version: strin
       dest = path.join(app, rel)
     if (!(await lstat(src)).isFile()) throw Error(`运行时文件缺失或为链接 ${rel}`)
     await mkdir(path.dirname(dest), { recursive: true })
-    if (rel === engineEntry) await writeFile(dest, await runtimeContent(root, rel), { flag: 'wx' })
+    if (isProcessEntry(rel)) await writeFile(dest, await runtimeContent(root, rel), { flag: 'wx' })
     else await copyFile(src, dest)
     copied.push(rel)
   }
@@ -43,6 +40,20 @@ export async function stageApplication(root: string, app: string, version: strin
   if (nativeSupported && nativeFiles.some((name) => !runtime.includes([nativeFolder, name].join('/'))))
     throw Error('请先运行 npm run build:workspace 构建并校验原生工作区助手。')
   for (const file of [...runtime, ...(await frontendFiles(root))]) await copy(file)
+  for (const file of await nodeTypeFiles(root)) await copy(file)
+  const compilerDir = 'node_modules/typescript/'
+  await copy(`${compilerDir}LICENSE.txt`)
+  await copy(`${compilerDir}lib/_tsc.js`)
+  for (const name of await readdir(path.join(root, compilerDir, 'lib')))
+    if (/^lib[.\w-]*\.d\.ts$/.test(name)) await copy(`${compilerDir}lib/${name}`)
+  for (const file of [
+    'backend/node_modules/@vue/compiler-sfc/LICENSE',
+    'backend/node_modules/@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js',
+    'desktop/node_modules/playwright-core/LICENSE',
+    'desktop/node_modules/playwright-core/ThirdPartyNotices.txt',
+    'desktop/node_modules/playwright-core/lib/utilsBundleImpl/index.js',
+  ])
+    await copy(file)
   const backendDeps = 'backend/node_modules/'
   for (const name of ['onnxruntime-web', 'onnxruntime-common', '@huggingface/tokenizers'])
     await copy(`${backendDeps + name}/package.json`)
@@ -101,6 +112,7 @@ export async function stageApplication(root: string, app: string, version: strin
     'esbuild/package.json',
     'esbuild/LICENSE.md',
     'esbuild/lib/main.js',
+    'esbuild/lib/main.d.ts',
     `${target.esbuild}/package.json`,
     `${target.esbuild}/${target.compiler}`,
   ])

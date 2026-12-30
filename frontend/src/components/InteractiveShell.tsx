@@ -1,11 +1,11 @@
-import { useCallback } from 'react'
+import { FitAddon } from '@xterm/addon-fit'
+import { SearchAddon } from '@xterm/addon-search'
+import { Terminal } from '@xterm/xterm'
+import { CircleStop, FolderOpen, Play, Square } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLayoutOnChange } from '../useOnChange'
 import { ensureValue } from '../viewValues'
-import { useEffect, useRef, useState } from 'react'
-import { Terminal } from '@xterm/xterm'
-import { SearchAddon } from '@xterm/addon-search'
-import { FitAddon } from '@xterm/addon-fit'
-import { Play, Square, CircleStop, FolderOpen } from 'lucide-react'
+import { ask } from './interaction'
 import '@xterm/xterm/css/xterm.css'
 
 export function InteractiveShell({
@@ -24,6 +24,7 @@ export function InteractiveShell({
   const host = useRef<HTMLDivElement>(null)
   const current = useRef<string>()
   const [selected, select] = useState('')
+  const [login, setLogin] = useState(false)
   const [target, setTarget] = useState({ cwd, callId: '', preview: false })
   const [busy, setBusy] = useState(true)
   const [error, report] = useState('')
@@ -33,7 +34,14 @@ export function InteractiveShell({
   const applySnapshot =
     useRef<
       (
-        snapshot: ShellEvent & { shell: string; tail: string; cwd: string; callId: string; preview: boolean }
+        snapshot: ShellEvent & {
+          shell: string
+          tail: string
+          cwd: string
+          callId: string
+          preview: boolean
+          login: boolean
+        }
       ) => void
     >()
   const [finding, showFind] = useState(false)
@@ -141,7 +149,12 @@ export function InteractiveShell({
         requestAnimationFrame(() => input.current?.select())
         return false
       }
-      if (e.type === 'keydown' && e.ctrlKey && e.key.toLowerCase() === 'c' && term.hasSelection()) {
+      if (
+        e.type === 'keydown' &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'c' &&
+        term.hasSelection()
+      ) {
         void navigator.clipboard.writeText(term.getSelection())
         return false
       }
@@ -161,6 +174,7 @@ export function InteractiveShell({
       setTarget({ callId: snapshot.callId, cwd: snapshot.cwd, preview: snapshot.preview })
       select(snapshot.callId)
       setShell(snapshot.shell)
+      setLogin(snapshot.login)
       setRunning(snapshot.exitCode == null)
       finished(snapshot.exitCode)
       ready = true
@@ -195,11 +209,18 @@ export function InteractiveShell({
     report('')
     if (again) await switchWorkspace(selected)
   }
-  async function switchWorkspace(callId: string) {
+  async function switchWorkspace(callId: string, useProfile = login) {
     setBusy(true)
     report('')
     try {
-      const snapshot = await api?.terminal?.({ id, slot, op: 'switch', callId, sessionId: current.current })
+      const snapshot = await api?.terminal?.({
+        id,
+        slot,
+        op: 'switch',
+        callId,
+        sessionId: current.current,
+        login: useProfile,
+      })
       if (!snapshot) throw Error('会话已变化，请重开终端')
       const latest = await api?.terminal?.({ op: 'attach', id, slot, sessionId: snapshot.sessionId })
       if (!latest) throw Error('会话已变化，请重开终端')
@@ -314,6 +335,26 @@ export function InteractiveShell({
       )}
       {!!target.preview && running && <div className="ct-temp">独立检查点副本 · 切换或结束会话时清除</div>}
       <div className="ct-toolbar">
+        <select
+          aria-label="终端启动环境"
+          className="btn-orca"
+          value={login ? 'profile' : 'clean'}
+          disabled={busy}
+          onChange={async (event) => {
+            const enable = event.target.value === 'profile'
+            if (
+              !(await ask(
+                (enable ? '重启终端并加载用户配置？' : '重启终端并使用纯净环境？') +
+                  '将结束当前终端中的程序。登录 Shell 会运行本机的个人启动脚本。'
+              ))
+            )
+              return
+            await switchWorkspace(target.callId, enable)
+          }}
+        >
+          <option value="clean">纯净环境</option>
+          <option value="profile">登录 Shell</option>
+        </select>
         <small title={target.cwd}>
           终端 {slot + 1} · {shell} · {target.cwd}
         </small>

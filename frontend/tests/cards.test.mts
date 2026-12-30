@@ -1,7 +1,8 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 import { chatInstructions } from '../../backend/src/extensions.mts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -118,4 +119,63 @@ test('off and automatic plain answers have no protocol text, smart and rich stay
     ['rich', 2200],
   ] as const)
     assert.ok(Buffer.byteLength(chatInstructions(mode, '方案')) <= n)
+})
+
+test('approved read-only blocks compose in order without exposing controls or actions', () => {
+  const parts = [
+    'RoundResult("方案",["甲|便宜","乙|快速"])',
+    'Diagnostics("检查",["原因|缺少依赖"])',
+    'TaskSummary("任务",["工作|整理内容"])',
+  ].map(open)
+  const output = splitChat(parts.join(''))
+  assert.deepEqual(
+    output.map((row: { widget?: { kind: string } }) => row.widget?.kind),
+    ['RoundResult', 'Diagnostics', 'TaskSummary']
+  )
+  assert.match(semanticText(parts[0]), /甲/)
+  for (const input of [
+    'RoundResult("少一行",["甲|内容"])',
+    'TaskSummary("任务",["写入"])',
+    'Diagnostics("检查",["口令|https://test"])',
+    'Diagnostics("检查",["a|b"],approve())',
+    'Future("未知",["a|b"])',
+    'Diagnostics("检查",["a|b|c"])',
+  ]) {
+    const [item] = splitChat(open(input))
+    assert(item.invalid && !item.widget)
+  }
+  assert(splitChat(parts[1].slice(0, -4), true)[0].pending)
+  assert.match(chatInstructions('smart', '诊断'), /Diagnostics/)
+})
+
+test('the real OpenUI registry keeps all seven host slots separate', async () => {
+  const entry = new URL('../src/components/OpenCard.tsx', import.meta.url)
+  const { outputFiles } = await build({
+    write: false,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    jsx: 'automatic',
+    banner: {
+      js: `import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(import.meta.url)});`,
+    },
+    stdin: {
+      resolveDir: fileURLToPath(new URL('.', entry)),
+      loader: 'tsx',
+      contents: `${await readFile(entry, 'utf8')}\nexport {library}`,
+    },
+  })
+  const { library } = await import(
+    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
+  )
+  assert.deepEqual(Object.keys(library.components).sort(), [
+    'Diagnostics',
+    'MultiChoice',
+    'ReviewLink',
+    'RoundResult',
+    'ShortForm',
+    'SingleChoice',
+    'TaskSummary',
+  ])
+  assert.deepEqual(Object.keys(library.actions), [])
 })

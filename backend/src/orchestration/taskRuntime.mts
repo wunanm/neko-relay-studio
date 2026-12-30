@@ -1,12 +1,12 @@
+import path from 'node:path'
+import type { JobRecord, RuntimeMember, StepSpec, StoreHandle } from '../contracts.mjs'
 import { required } from '../required.mts'
-import type { StoreHandle, StepSpec, JobRecord, RuntimeMember } from '../contracts.mjs'
-import { nativeExecution, skillTarget } from './drivers/catalog.mts'
 import { catSeat } from './drivers/antigravity/models.mts'
+import { nativeExecution, skillTarget } from './drivers/catalog.mts'
+import { bindMember, channelDirectory } from './drivers/channelMembers.mts'
+import { createEngine } from './engine.mts'
 import { appendTerminal } from './nativeConsole.mts'
 import { contextImages } from './projectContext.mts'
-import path from 'node:path'
-import { createEngine } from './engine.mts'
-import { channelDirectory, bindMember } from './drivers/channelMembers.mts'
 import { hash } from './taskDefinition.mts'
 
 export function createTaskRuntime({
@@ -56,7 +56,7 @@ export function createTaskRuntime({
   store: StoreHandle
   runtime: ReturnType<typeof import('./driverPools.mts').driverRuntime>
   get: (id: string) => JobRecord
-  options: { protectedPaths: string[]; includeOutputs?: string[] }
+  options: import('./engine/services.mjs').EngineServices['fileOptions']
   models: RuntimeMember[]
   skills?: {
     resolve: (

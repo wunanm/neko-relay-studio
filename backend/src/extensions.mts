@@ -1,6 +1,7 @@
+import { summaryInstruction } from '../../packages/protocol/index.mts'
 import { errorInfo } from './errorInfo.mts'
 import { hostSettings } from './settings.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 type StageCounts = () => Record<string, number> | Promise<Record<string, number>>
 type State = { enabled: boolean; grants: string[] }
@@ -56,13 +57,16 @@ export const cardInstruction = [
 export function chatInstructions(mode: string, message: string) {
   if (mode === undefined) return cardInstruction
   if (mode === 'auto')
-    mode = /对比|比较|选择|需求|表单|费用|预算|状态|图表|进度|方案|compare|table|chart/i.test(message)
+    mode = /对比|比较|选择|需求|表单|费用|预算|状态|图表|进度|方案|诊断|任务摘要|compare|table|chart/i.test(
+      message
+    )
       ? 'smart'
       : 'off'
   if (!['smart', 'rich'].includes(mode)) return ''
   return [
     cardInstruction,
-    '也可穿插 <neko-openui>root = Compare("方案", ["甲|低成本","乙|更快"])</neko-openui>。每块只用一个组件，参数固定为标题和字符串数组，表格按 | 分列。可用 Stack、Text、Metric、Table、Compare、Actions（只填草稿）、Task（只读引用，只填 状态、计划、审批、步骤|1、成员|1、文件|相对路径、差异|相对路径、修订|建议，序号指当前计划的步骤）。禁止链接、脚本或工具。最多 16 块，每块最多 32 行。',
+    '也可穿插 <neko-openui>root = Compare("方案", ["甲|低成本","乙|更快"])</neko-openui>。每块一个组件，标题和字符串数组，按 | 分列。可用 Stack、Text、Metric、Table、Compare、Actions（只填草稿）、Task（只读引用，只填 状态、计划、审批、步骤|1、成员|1、文件|相对路径、差异|相对路径、修订|建议，序号指当前计划的步骤）。禁止链接、脚本或工具。最多 16 块，每块最多 32 行。',
+    summaryInstruction(),
     mode === 'rich' ? '还可用 Tabs（标签|内容）、Bars、Line、Progress（名称|非负数字，进度不超过100）。' : '',
   ].join('\n')
 }

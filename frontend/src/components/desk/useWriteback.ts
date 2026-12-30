@@ -60,7 +60,7 @@ export function useWriteback(task?: Task) {
       body: { expectedUpdatedAt, subjectHash, choices: selection?.choices, diskHash: selection?.diskHash },
     })
       .then((data) => {
-        if (live) setReply({ scope, request, data: data as Preview })
+        if (live) setReply({ scope, request, data })
       })
       .catch((e) => {
         if (live) setReply({ scope, request, error: e instanceof Error ? e.message : '无法核对写入文件。' })

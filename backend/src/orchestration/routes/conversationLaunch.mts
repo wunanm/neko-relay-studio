@@ -1,20 +1,28 @@
-import type { CommandBody, RouteServices } from './services.mjs'
 import {
-  explicitTarget,
-  executionLimits,
+  commandPaths,
+  effectiveHistory,
+  excludedPath,
   executionExcerpt,
+  executionIntent,
+  executionLimits,
+  executionPaths,
+  executionScope,
+  executionTier,
+  historyLimits,
+  relatedHistory,
   shareableHistory,
   validAttachmentName,
 } from '../../../../packages/protocol/index.mts'
 import { channelFileAllowed } from '../../workspaceFilePolicy.mts'
 import { safeReconPath } from '../recon.mts'
 import { fail } from '../taskDefinition.mts'
+import type { CommandBody, RouteServices } from './services.mjs'
 
 type Store = RouteServices['session']['store']
 
 // Resolve IDs against *this* room, never trust a client-provided transcript. These
 // are references, kept out of command, recon paths, write scope and approval grants.
-export function conversationContext(actor: string, input: CommandBody, store: Store) {
+export function conversationContext(actor: string, input: CommandBody, store: Store, recipients: string[]) {
   const execution = input.conversation
   if (!execution) return
   const { channelId, channelRevision, planning, selection, context } = input
@@ -36,16 +44,52 @@ export function conversationContext(actor: string, input: CommandBody, store: St
     (context && Object.keys(context).some((key) => key !== 'images'))
   )
     fail(403, 'INVALID_EXECUTION', '请从桌面会话重新发起工程任务。')
-  const path = explicitTarget(input.command ?? '')
+  const scope = executionScope(input.command ?? '')
+  const paths = executionPaths(input.command ?? '')
+  if (executionIntent(input.command ?? '').mode !== 'edit' || paths.conflict)
+    fail(403, 'READ_ONLY_INTENT', '本轮仅讨论、等待确认或修改范围冲突，未发起工程调用。请核对需求。')
+  const validPath = (file: string) =>
+    executionTier(file) !== 3 &&
+    (file.startsWith('.github/')
+      ? channelFileAllowed(file.slice(8)) && safeReconPath(file.slice(8))
+      : channelFileAllowed(file) && safeReconPath(file))
   if (
-    (path && (!channelFileAllowed(path) || !safeReconPath(path))) ||
-    JSON.stringify(planning.files) !== JSON.stringify(path ? [path] : []) ||
-    planning.references?.length ||
+    paths.blocked ||
+    ![
+      ...paths.modify,
+      ...paths.references,
+      ...paths.forbiddenPaths.map((f) => (f.endsWith('/') ? `${f}example.ts` : f)),
+    ].every(validPath)
+  )
+    fail(403, 'PROTECTED_FILE', '路径无效或涉及受保护的文件，不能读取或发送。')
+  if (
+    JSON.stringify(planning.files) !== JSON.stringify(scope.files) ||
+    JSON.stringify(planning.references) !== JSON.stringify(scope.references) ||
+    JSON.stringify(planning.forbiddenPaths) !== JSON.stringify(scope.forbiddenPaths) ||
+    planning.autoScopeLimit !== scope.autoScopeLimit ||
+    planning.proposeFiles !== scope.proposeFiles ||
+    Object.keys(planning).some(
+      (k) =>
+        ![
+          'tiered',
+          'native',
+          'engineering',
+          'files',
+          'references',
+          'test',
+          'proposeFiles',
+          'generateTests',
+          'autoScopeLimit',
+          'forbiddenPaths',
+        ].includes(k)
+    ) ||
     planning.test ||
     input.automation ||
     planning.generateTests ||
     planning.mcp ||
-    input.budgets?.maxCost ||
+    (input.budgets?.maxCost &&
+      (input.budgets.maxCost.currency !== 'CNY' ||
+        !(input.budgets.maxCost.amount > 0 && input.budgets.maxCost.amount <= 20))) ||
     !input.budgets?.maxCalls ||
     input.budgets.maxCalls > executionLimits.maxCalls ||
     !input.budgets.maxWallMs ||
@@ -53,7 +97,7 @@ export function conversationContext(actor: string, input: CommandBody, store: St
   )
     fail(403, 'INVALID_EXECUTION_SCOPE', '请核对本次执行范围与预算，或使用高级编排。')
   const room = store.channel(channelId)
-  const { binding, thread, history, attachments } = execution
+  const { binding, attachments } = execution
   if (
     room.revision !== channelRevision ||
     room.preferences?.project?.id !== binding ||
@@ -69,7 +113,28 @@ export function conversationContext(actor: string, input: CommandBody, store: St
     attachments.reduce((length, file) => length + file.text.length, 0) > 64000
   )
     fail(400, 'INVALID_EXECUTION_FILES', '本轮最多 6 个附件，文本合计不超过 64000 字。')
-  const historyEnabled = room.kind === 'direct' || (room.preferences.history ?? !room.preferences.prior)
+  const { material, localQuestion } = resolveHistory(
+    store,
+    channelId,
+    execution,
+    room.kind === 'direct' || (room.preferences.history ?? !room.preferences.prior),
+    room.members.map((member) => member.id),
+    recipients
+  )
+  const denied = [...scope.references, ...scope.forbiddenPaths]
+  const conversationHint = scope.files.length ? '' : searchHint(material, localQuestion, denied)
+  return { material, conversationHint }
+}
+function resolveHistory(
+  store: Store,
+  channelId: string,
+  execution: NonNullable<CommandBody['conversation']>,
+  enabled: boolean,
+  members: string[],
+  recipients: string[]
+) {
+  const { binding, thread, history, attachments } = execution
+  const historyEnabled = enabled
   if (history.length && (!historyEnabled || new Set(history).size !== history.length))
     fail(403, 'INVALID_HISTORY', '请核对本次任务的会话上下文。')
   const records = history.length ? store.channelMessages(channelId, history) : []
@@ -80,22 +145,88 @@ export function conversationContext(actor: string, input: CommandBody, store: St
       fail(409, 'THREAD_CHANGED', '话题已变化，请返回主会话后重试。')
     byId.set(root.id, root)
   }
-  const missing = [...byId.values()].flatMap((row) =>
-    row.kind === 'reply' && row.quote && !byId.has(row.quote) ? [row.quote] : []
-  )
-  if (missing.length) {
-    for (const source of store.channelMessages(channelId, missing)) byId.set(source.id, source)
+  const quoteId = execution.quotedMessageId
+  if (quoteId) {
+    const [quoted] = store.channelMessages(channelId, [quoteId])
+    if (quoted?.kind !== 'reply' || history.includes(quoteId))
+      fail(409, 'HISTORY_CHANGED', '引用回复已失效，请重新选择。')
+    byId.set(quoteId, quoted)
   }
-  if (
-    records.length !== history.length ||
-    records.some((row, i) => row.id !== history[i] || !shareableHistory(row, thread ?? '', byId))
-  )
+  let pending = [...byId.values()]
+  for (let i = 0; pending.length && i < 32; i++) {
+    const missing = [
+      ...new Set(pending.flatMap((row) => (row.quote && !byId.has(row.quote) ? [row.quote] : []))),
+    ]
+    if (!missing.length) break
+    pending = store.channelMessages(channelId, missing)
+    for (const source of pending) byId.set(source.id, source)
+  }
+  const quote = quoteId ? byId.get(quoteId) : undefined
+  const sameRecipient = recipients.length === 1 && recipients[0] === quote?.sender
+  if (execution.omitQuotedQuestion && !quote) fail(403, 'INVALID_HISTORY', '请先选择引用的回复。')
+  if (quote?.quote && history.includes(quote.quote) && (execution.omitQuotedQuestion || !sameRecipient))
+    fail(403, 'INVALID_HISTORY', '原提问的共享设置或接收成员已变化，请重新确认。')
+  const shareable = (row: (typeof records)[number]) =>
+    shareableHistory(row, thread ?? '', byId, binding, members)
+  if (quote && !shareable(quote)) fail(409, 'HISTORY_CHANGED', '引用跨话题或包含不可分享的资料。')
+  if (records.length !== history.length || records.some((row, i) => row.id !== history[i] || !shareable(row)))
     fail(409, 'HISTORY_CHANGED', '消息已撤回或隐藏，请重新核对本轮上下文。')
-  return {
-    history: records.map((row) => ({
+  const included = effectiveHistory(relatedHistory(records, quote))
+  const material = {
+    ...(quote && {
+      quotedReply: { sender: quote.sender, text: executionExcerpt(quote.text, historyLimits.reply) },
+    }),
+    history: included.map(({ row, excerpt }) => ({
       sender: row.sender,
-      text: executionExcerpt(row.text),
+      text: excerpt,
+      ...(row.id === quote?.quote && { forQuotedReply: true }),
     })),
     attachments,
   }
+  // A legacy client may explicitly quote just the answer. Do not expand
+  // disclosure. Only an exact, ordinary path may help local lookup, and
+  // only if the same worker is the sole recipient and sharing is enabled.
+  const localQuestion =
+    enabled &&
+    quote?.quote &&
+    sameRecipient &&
+    !execution.omitQuotedQuestion &&
+    !history.includes(quote.quote)
+      ? byId.get(quote.quote)?.text
+      : undefined
+  return { material, localQuestion }
+}
+
+function searchHint(
+  material: ReturnType<typeof resolveHistory>['material'],
+  localQuestion: string | undefined,
+  denied: string[]
+) {
+  const questions = material.history
+    .filter((m) => m.sender === 'user')
+    .slice(-3)
+    .reverse()
+  const texts = questions.map((m) => m.text)
+  if (localQuestion) texts.unshift(executionExcerpt(localQuestion))
+  for (const text of texts) {
+    const paths = [...commandPaths(text)].map((file) => file.replace(/^\.\//, ''))
+    if (!paths.length) continue
+    const forbidden = [...denied, ...executionPaths(text).forbiddenPaths]
+    return paths
+      .filter(
+        (file) =>
+          executionTier(file) === 1 &&
+          safeReconPath(file) &&
+          channelFileAllowed(file) &&
+          !excludedPath(file, forbidden)
+      )
+      .slice(0, 3)
+      .join(' ')
+  }
+  // Answers are reference data. Never give a path named only by a model
+  // the same ranking treatment as the user's original question.
+  const reply = material.quotedReply?.text
+  const hints = questions.map((m) => m.text)
+  if (reply) hints.push(reply.replace(/\S*[./\\]\S*/g, ' '))
+  return executionExcerpt(hints.join(' '), 4000)
 }

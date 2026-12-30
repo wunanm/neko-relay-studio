@@ -1,5 +1,6 @@
 import { FileCode2, Folder, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useViewport } from '../shared/useViewport'
 import { type Channel, channels } from './api'
 import { type Attachment, projectQuote } from './composer.ts'
 
@@ -63,7 +64,25 @@ function colorLine(line: string) {
   }
   return [...pieces, line.slice(start)]
 }
-function SourceCode({ text, highlight }: { text: string; highlight: (part: string) => void }) {
+function CodePage({ rows, start, last }: { rows: string[]; start: number; last: boolean }) {
+  const node = useRef<HTMLSpanElement>(null)
+  const mounted = useViewport(node, '.n-code')
+  // A plain text page keeps native Find, text selection, horizontal range and
+  // line heights stable while only nearby pages own syntax token elements.
+  return (
+    <span ref={node}>
+      {mounted
+        ? rows.map((line, index) => (
+            <span className="n-line" key={String(start + index)} data-line={start + index + 1}>
+              {colorLine(line)}
+              {!last || index < rows.length - 1 ? '\n' : ''}
+            </span>
+          ))
+        : rows.join('\n') + (last ? '' : '\n')}
+    </span>
+  )
+}
+export function SourceCode({ text, highlight }: { text: string; highlight: (part: string) => void }) {
   const node = useRef<HTMLElement>(null)
   useEffect(() => {
     const onSelection = () => {
@@ -80,7 +99,20 @@ function SourceCode({ text, highlight }: { text: string; highlight: (part: strin
   }, [highlight])
   const lines = useMemo(() => {
     const rows = text.split(/\r?\n/)
-    if (text.length > 180000 || rows.length > 5000) return text
+    if (rows.length > 240) {
+      const pages = []
+      for (let start = 0; start < rows.length; start += 80) {
+        pages.push(
+          <CodePage
+            key={start}
+            start={start}
+            rows={rows.slice(start, start + 80)}
+            last={start + 80 >= rows.length}
+          />
+        )
+      }
+      return pages
+    }
     return rows.map((line, index) => (
       <span className="n-line" key={String(index + 1)} data-line={index + 1}>
         {colorLine(line)}
@@ -95,13 +127,23 @@ function SourceCode({ text, highlight }: { text: string; highlight: (part: strin
   )
 }
 type SourceProps = {
+  maxChars?: number
+  addLabel?: string
   initialPath?: string
   channel: Channel
   taskId?: string
   go: () => void
   attach: (file: Attachment) => void
 }
-export default function ProjectSource({ channel, taskId, go, attach, initialPath }: SourceProps) {
+export default function ProjectSource({
+  channel,
+  taskId,
+  go,
+  attach,
+  initialPath,
+  maxChars = 32000,
+  addLabel,
+}: SourceProps) {
   const binding = taskId ? undefined : channel.preferences?.project?.id
   const channelId = channel.id
   const [query, filter] = useState('')
@@ -192,14 +234,14 @@ export default function ProjectSource({ channel, taskId, go, attach, initialPath
           {failure && <small role="alert">{failure}</small>}
           <div className="n-row">
             <small className="n-fill">
-              {excerpt.length > 32000
-                ? '请选择 32000 字以内的片段'
+              {excerpt.length > maxChars
+                ? `请选择 ${maxChars} 字以内的片段`
                 : `只读 · ${excerpt.length} 字 · 发送后才分享`}
             </small>
             <button
               type="button"
               className="n-btn"
-              disabled={!excerpt || excerpt.length > 32000}
+              disabled={!excerpt || excerpt.length > maxChars}
               onClick={() => {
                 try {
                   attach({ name: path.split('/').pop() ?? path, text: excerpt, [projectQuote]: true })
@@ -210,7 +252,7 @@ export default function ProjectSource({ channel, taskId, go, attach, initialPath
                 go()
               }}
             >
-              {selection ? '引用选中片段' : '引用到会话'}
+              {addLabel ?? (selection ? '引用选中片段' : '引用到会话')}
             </button>
           </div>
         </>

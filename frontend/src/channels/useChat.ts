@@ -1,20 +1,20 @@
-import type { TaskCandidate, TaskRelated } from './taskReferences'
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { composerDraftStore } from './composerDraftStore'
-import { taskActions } from './taskActions'
-import type { WorkbenchPaneStore } from './workbenchPaneStore'
-import type { Channel, Person, Message, Running, Hit, DrawerTab, Panel, OpenPane } from './api'
-import { selectRoute } from './selectRoute'
-import { groupHistoryAllowed } from './composer'
-import { usePreferences } from './usePreferences'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useChatCards } from '../components/ChatCards'
-import { useDraft } from './drafts'
-import { useRoom, type Consultations } from './useRoom'
-import { useAttachment } from './useAttachment'
-import { useScroll } from './useScroll'
 import type { Task } from '../services/core'
-import { useExecution } from './useExecution'
+import type { Channel, DrawerTab, Hit, Message, OpenPane, Panel, Person, Running } from './api'
+import { groupHistoryAllowed } from './composer'
+import { composerChange, composerDraftStore, leavesExecutionScope } from './composerDraftStore'
+import { useDraft } from './drafts'
+import { selectRoute } from './selectRoute'
+import { taskActions } from './taskActions'
+import type { TaskCandidate, TaskRelated } from './taskReferences'
+import { useAttachment } from './useAttachment'
 import { useDelivery } from './useDelivery'
+import { useExecution } from './useExecution'
+import { usePreferences } from './usePreferences'
+import { type Consultations, useRoom } from './useRoom'
+import { useScroll } from './useScroll'
+import type { WorkbenchPaneStore } from './workbenchPaneStore'
 export type Materials = {
   id: string
   ids: string[]
@@ -56,21 +56,22 @@ export type Props = {
 }
 function useChatState(props: Props) {
   const { channel: roomChannel, online, people, update, report, initialJob, hit } = props
-  const sync = useRoom(roomChannel, online, update, report)
+  const [bills, bill] = useState<boolean | string>(false)
+  const openBills = useCallback(() => bill(true), [])
+  const sync = useRoom(roomChannel, online, update, report, openBills)
   const { room, warn, running, postMessage, byId, ended } = sync
   const [thread, topic] = useState('')
   const [composer] = useState(composerDraftStore)
   const controls = useSyncExternalStore(composer.subscribe, composer.read)
   const { grant, quick, picker, approval, fresh, executing } = controls
   const { pick, mark, approve, reduce, authorizeRead, setExecuting } = composer.commands
-  const modeScope = JSON.stringify([thread, roomChannel.revision])
-  const previousMode = useRef(modeScope)
-  useLayoutEffect(() => {
-    if (modeScope === previousMode.current) return
-    previousMode.current = modeScope
-    setExecuting(false)
-  }, [modeScope, setExecuting])
-  const [bills, bill] = useState<boolean | string>(false)
+  const modeScope = JSON.stringify([roomChannel.id, thread])
+  const projectId = roomChannel.preferences?.project?.id
+  const lastSeats = useRef(roomChannel.members)
+  const lastRevision = useRef(roomChannel.revision)
+  const [removed, clearUploads] = useState(0)
+  const [modelChanged, setModelChanged] = useState(false)
+  const previousMode = useRef({ modeScope, projectId })
   const jobId = initialJob ?? ''
   const input = useRef<HTMLTextAreaElement>(null)
   const [boundary, explain] = useState(false)
@@ -83,7 +84,7 @@ function useChatState(props: Props) {
   )
   const { draft, change } = draftState
   const attachments = useAttachment(
-    JSON.stringify([roomChannel.id, thread, roomChannel.revision, jobId]),
+    JSON.stringify([modeScope, projectId, removed, jobId]),
     warn,
     composer.uploads,
     controls
@@ -122,6 +123,33 @@ function useChatState(props: Props) {
     canRelay,
     routes,
   } = route
+  const previousTargets = useRef<string[]>([])
+  useLayoutEffect(() => {
+    // Initial directory selection completes the pending execution form.
+    // A replacement or unlink still exits it. Uploads and grants always use the full binding.
+    const next = { modeScope, projectId }
+    const reset = leavesExecutionScope(previousMode.current, next)
+    const action = composerChange(lastSeats.current, roomChannel.members, previousTargets.current)
+    const changed = lastRevision.current !== roomChannel.revision
+    previousMode.current = next
+    lastSeats.current = roomChannel.members
+    lastRevision.current = roomChannel.revision
+    previousTargets.current = first ? typed.recipients.map((s) => s.id) : draft.target ? [draft.target] : []
+    if (reset || (changed && action === 'removed')) {
+      if (!reset) clearUploads((v) => v + 1)
+      setExecuting(false)
+      setModelChanged(false)
+    } else if (changed && action === 'model') setModelChanged(true)
+  }, [
+    modeScope,
+    projectId,
+    roomChannel.members,
+    roomChannel.revision,
+    first,
+    typed.recipients,
+    draft.target,
+    setExecuting,
+  ])
   const preferences = usePreferences(
     roomChannel,
     target,
@@ -311,6 +339,8 @@ function useChatState(props: Props) {
   const historyAvailable = groupHistoryAllowed(draft, direct, thread, !!materials)
   const state = {
     ...props,
+    modelChanged,
+    confirmModel: () => setModelChanged(false),
     ...sync,
     ...scroll,
     ...attachments,

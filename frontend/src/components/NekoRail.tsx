@@ -1,59 +1,15 @@
+import { FolderOpen, TerminalSquare } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
-import { FolderOpen, TerminalSquare } from 'lucide-react'
-import type { RelayTask, TaskStage } from '../types/relay'
 import { relayApi } from '../services/api'
-import { useSharedQuota } from '../services/watchQuota'
+import { coreLabel, nameOf, type Task } from '../services/core'
 import { DEFAULT_GPT_MODEL, friendlyModelName, levels } from '../services/models'
-import { ChibiAvatar, SpeakerAvatar, resolveSpeakerVisual } from './NekoIcons'
+import { useSharedQuota } from '../services/watchQuota'
+import type { RelayTask } from '../types/relay'
 import { agentNames } from './CoreWorkbench'
-import { nameOf, coreLabel, type Task } from '../services/core'
+import { ChibiAvatar, resolveSpeakerVisual, SpeakerAvatar } from './NekoIcons'
 import { TaskMemory } from './ProjectMemory'
-
-export function taskMembers(task: RelayTask): string[] {
-  const team = task.team
-  const gpt = task.gptModel || DEFAULT_GPT_MODEL
-  if (!team)
-    return task.topology === 'fanout' && task.lanes?.length
-      ? [...new Set(task.lanes.map((lane) => lane.model))]
-      : ['neko', gpt]
-  if (team.solo) return [team.worker]
-  return [
-    ...new Set(
-      team.members?.length ? team.members : [team.planner || gpt, team.worker, team.reviewer || gpt]
-    ),
-  ]
-}
-
-export function stageChipMeta(task: RelayTask): { cls: string; text: string; pulse?: boolean } {
-  if (task.team?.paused) return { cls: 'c-gold', text: '已暂停' }
-  const running = task.codexRunning || Boolean(task.lanes?.some((l) => l.status === 'RUNNING'))
-  const stage: TaskStage = task.stage
-  if (stage === 'NEKO_WORKING' || stage === 'CREATED') {
-    return { cls: 'c-neko', text: '猫猫研发', pulse: true }
-  }
-  if (stage === 'WAITING_HANDOFF_APPROVAL') {
-    return { cls: 'c-gold', text: '待你放行', pulse: true }
-  }
-  if (stage === 'GPT_WORKING') {
-    return {
-      cls: 'c-gpt',
-      text: task.team ? '团队执行中' : running ? 'GPT 研发中' : '待派发 GPT',
-      pulse: running || Boolean(task.team),
-    }
-  }
-  if (stage === 'SELECT_LANE') {
-    return { cls: 'c-gold', text: '待选优胜赛道', pulse: true }
-  }
-  if (stage === 'IN_REVIEW') {
-    return { cls: 'c-lav', text: '👑 待终审' }
-  }
-  if (stage === 'REJECTED') return { cls: 'c-lav', text: '已结束，未采纳' }
-  if (stage === 'APPROVED') {
-    return { cls: 'c-ok', text: '已通过' }
-  }
-  return { cls: 'c-bad', text: task.team?.paused ? '已暂停' : '执行失败' }
-}
+import { taskMembers } from './taskRows'
 
 function fmtPct(v: number): string {
   const rounded = Math.max(0, Math.min(100, Math.round(v * 10) / 10))

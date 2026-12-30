@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 
-const { build } = createRequire(new URL('../../frontend/package.json', import.meta.url))('esbuild')
 const folder = new URL('../../.dist-node/packages/protocol/', import.meta.url)
 for (const part of ['../../', '../', './']) {
   const dir = new URL(part, folder)

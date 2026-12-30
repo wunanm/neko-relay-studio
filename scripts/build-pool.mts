@@ -7,8 +7,8 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -42,6 +42,8 @@ function run(program: string, args: string[], cwd: string, env: NodeJS.ProcessEn
   execFileSync(program, args, { cwd, env, windowsHide: true, stdio: 'inherit', timeout: 180000 })
 }
 function compileWindows(cwd: string, output: string) {
+  const arch = process.arch
+  if (arch !== 'x64' && arch !== 'arm64') throw Error('需要 Windows x64 或 ARM64 编译环境。')
   const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
   const programFiles = process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)'
   const locator = path.join(programFiles, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
@@ -52,7 +54,9 @@ function compileWindows(cwd: string, output: string) {
       '-products',
       '*',
       '-requires',
-      'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+      arch === 'arm64'
+        ? 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+        : 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
       '-property',
       'installationPath',
     ],
@@ -65,15 +69,20 @@ function compileWindows(cwd: string, output: string) {
   ).trim()
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('无法解析 MSVC 版本。')
   const vc = path.join(vs, 'VC/Tools/MSVC', version)
-  const bin = path.join(vc, 'bin/Hostx64/x64')
+  const bin = path.join(
+    vc,
+    'bin',
+    arch === 'arm64' && existsSync(path.join(vc, 'bin/Hostarm64/arm64/cl.exe')) ? 'Hostarm64' : 'Hostx64',
+    arch
+  )
   const cl = path.join(bin, 'cl.exe')
   const sdk = path.join(programFiles, 'Windows Kits/10')
   const build = readdirSync(path.join(sdk, 'Include'))
     .filter(
       (n) =>
         /^10\.0\.\d+\.0$/.test(n) &&
-        existsSync(path.join(sdk, 'Lib', n, 'um/x64/bcrypt.lib')) &&
-        existsSync(path.join(sdk, 'Lib', n, 'ucrt/x64/libucrt.lib')) &&
+        existsSync(path.join(sdk, 'Lib', n, 'um', arch, 'bcrypt.lib')) &&
+        existsSync(path.join(sdk, 'Lib', n, 'ucrt', arch, 'libucrt.lib')) &&
         existsSync(path.join(sdk, 'Include', n, 'um/Windows.h'))
     )
     .sort((a, b) => Number(b.split('.')[2]) - Number(a.split('.')[2]))[0]
@@ -89,9 +98,9 @@ function compileWindows(cwd: string, output: string) {
       ...['um', 'shared', 'ucrt', 'winrt'].map((n) => path.join(sdk, 'Include', build, n)),
     ].join(';'),
     LIB: [
-      path.join(vc, 'lib/x64'),
-      path.join(sdk, 'Lib', build, 'um/x64'),
-      path.join(sdk, 'Lib', build, 'ucrt/x64'),
+      path.join(vc, 'lib', arch),
+      path.join(sdk, 'Lib', build, 'um', arch),
+      path.join(sdk, 'Lib', build, 'ucrt', arch),
     ].join(';'),
   }
   const archive = path.join(root, '.dist-node', 'zlib-1.4.tar.gz')
@@ -192,7 +201,7 @@ function build() {
     if (process.platform === 'win32') compileWindows(tmp, output)
     else
       run(
-        'g++',
+        process.platform === 'darwin' ? '/usr/bin/clang++' : 'g++',
         [
           '-Wall',
           '-Wextra',
@@ -203,7 +212,7 @@ function build() {
           source,
           '-pthread',
           '-lz',
-          '-lcrypto',
+          ...(process.platform === 'darwin' ? [] : ['-lcrypto']),
           '-o',
           output,
         ],

@@ -1,0 +1,119 @@
+// Interpret the whole command before looking at individual operands.
+// No quoted history or model answer can enable a write or pick a reviewer.
+export type ExecutionIntent = {
+  mode: 'explain' | 'plan' | 'edit' | 'clarify'
+  forbiddenDirectories: string[]
+  requireIndependentReview: boolean
+  reviewerName?: string
+  readRestricted?: boolean
+}
+const generalBan =
+  /(?:不(?:要|能|可|用|许|得|准|需要)?|别|禁止|勿|无需|避免|严禁)(?:再|去|直接|实际|真正|随便)?(?:修改|改动?|更改|动|碰|编辑|写入?|更新|删除|触碰|调整|修复?|写回)\s*(?:(?:任何|所有|项目|实际|原|源|我的|这些|一切|其它|其他)*(?:文件|代码|源码|项目|内容|它们|它|东西))?(?=$|[了呀哦吧，。；、,;!！?？\n])/iu
+const explain =
+  /(?:只(?:要|需要|用|想|做|读)?|仅(?:需|需要|做)?|先)(?:给我|帮我)?(?:解释|分析|排查|定位|看看|讨论|了解|告诉我|知道|阅读|看一下)|(?:想知道|请问|解释一下|告诉我|如何|怎么|怎样)\s*(?:才能|可以|应该|去|来|修改|改动?|修复?|调整|实现)|(?:能不能|是否需要|需不需要|要不要).{0,12}(?:改|动|修)|\b(?:how (?:can|do|would|should) (?:i|we)|explain|read[ -]only|no (?:edits?|changes?)|do not (?:change|edit|modify) (?:anything|(?:any )?files?|code))\b/iu
+function diagnosisOnly(text: string) {
+  // "分析并修复" is an edit. A question that only mentions a file is not.
+  return (
+    /^(?:请|帮我|请帮我)?(?:分析|排查|定位|解释|看看|诊断)(?:一下)?/u.test(text) &&
+    !/(?:修复|改动|修改|解决|优化|实现|更新|添加|改成|补齐)/u.test(text)
+  )
+}
+const plan =
+  /(?:先|只)(?:给我|出|给|提供|列|做|写|看|讨论|制定|生成|看下|看一下|要|需要|进行){0,3}(?:个|一份|一下)?(?:方案|计划|建议|思路)|(?:等|待|经)我(?:先)?(?:审核|同意|确认|批准)|确认后再(?:动|改|写|执行)|\bplan only\b/iu
+// A workspace may include context outside the write set. Fail before any
+// recon, attachment collection or provider request for explicit no-read rules.
+const noRead =
+  /(?:不(?:要|能|可|准|得|许|用|需要)?|别|禁止|勿|严禁)\s*(?:去|再|向外|对外)?(?:(?:把|将)[^，。；,;!！?？\n]{1,600}?)?(?:读取?|访问|查看|打开|扫描|检索|外发|发送|上传|分享|外传|发给|发到|传给|传到|提供给|交给|转发|传出)|\b(?:do not|don't|never)\s+(?:read|access|open|share|upload|send)\b/iu
+const scopedBan =
+  /(?:不(?:要|能|可|用|许|得|准|需要)?|别|禁止|勿|无需|避免|严禁)(?:再|去|直接|随便)?(?:修改|改动?|更改|动|碰|编辑|写入?|更新|删除|触碰|调整|修复?)|保持(?:原样|不变)|\b(?:do not|don't|never|avoid)\s+(?:edit|modify|change|touch|write|update|delete)\b/iu
+const review =
+  /独立(?:审查|复查|核对|审核|复核|检查|评审)|交叉(?:复核|复查|审查|评审|审核|检查)|(?:另一个人|第二个人|(?:第二位|另一位|另一名|换个)(?:工友|成员|同事|人)?|别人|其他人).{0,10}(?:看|查|检查|审|核对|复核|验证)|\b(?:independent review|review_loop|second reviewer)\b/i
+const named =
+  /(?:让|交给|请|找|由|叫|安排|(?:完成后|最后|再)给|@|^(?=[\p{L}\d_.-]{1,32}(?:\s|负责)))\s*@?([\p{L}\d_.-]{1,32}?)\s*(?:来|帮忙|帮我|给我|独立|再|进行|负责|做|一次|一下|交叉|最终|最后){0,5}(?:复核|复查|检查|核对|审查|评审|审核|把关|验收|看一遍|看看|review\b)/giu
+const anyPerson =
+  /^(?:独立|自己|另一个人|另一个|(?:另一位|另一名|第二位|换个)(?:工友|成员|同事|人)?|第二个人|其他人|其他工友|别人|人|工友|你|再|交叉|帮我|先|再帮我|再独立|单独|重新|仔细|我|最终|最后|做|进行|请|给我|please)$/iu
+function reviewClause(clause: string, names: Set<string>) {
+  if (/(?:不用|无需|不需要|不要|别|禁止).{0,10}(?:复核|检查|复查|审查|评审)/u.test(clause)) return false
+  let required = review.test(clause)
+  for (const match of clause.trim().matchAll(named)) {
+    const person = match[1]
+    if (anyPerson.test(person)) continue
+    names.add(person)
+    required = true
+  }
+  return required
+}
+function forbiddenDirs(clause: string, directories: Set<string>) {
+  if (
+    !scopedBan.test(clause) &&
+    !/(?:参考|参照|只读|只看|仅读取)\s*[^，。；\s]+[/\\](?=$|\s|目录|下|里)/u.test(clause)
+  )
+    return false
+  const value = clause
+    .replaceAll('\\', '/')
+    .replace(/[\x60"'「」]/gu, ' ')
+    .replace(/(修改|改动?|更改|动|碰|编辑|写入?|更新|删除|触碰|调整|修复?)(?=[a-zA-Z_.@])/gu, '$1 ')
+    .replace(/(\/\*{0,2})\s*(?:、|和|与|及|,|，)/gu, '$1 ')
+  let conflict = false
+  for (const match of value.matchAll(
+    /(?:^|\s)([.\p{L}\d_@/-]+?)(?:\/(?:\*{1,2})?(?=\s|$|下|里|中|目录|文件夹|、|和)|\s*(?=目录|文件夹|(?:下面?|里|中)(?:的|所有|任何|全部)))/gu
+  )) {
+    const dir = match[1].replace(/^\.\//, '').replace(/\/+$/, '')
+    if (!dir || dir.split('/').some((s) => !s || s === '..' || s === '.')) conflict = true
+    else directories.add(`${dir}/`)
+  }
+  return conflict
+}
+export function executionIntent(command: string): ExecutionIntent {
+  const text = command.trim().normalize('NFC')
+  const directories = new Set<string>()
+  let conflict = false
+  const names = new Set<string>()
+  let requireIndependentReview = false
+  const clauses = text
+    .replace(/([/\\]\*{0,2})\s*[,，]\s*(?=[a-zA-Z_.@][\w@./\\-]*[/\\])/gu, '$1、')
+    .split(/[，。；,;!！?？\n]|但是|不过|但|只(?=在|改|修|动|更新)/u)
+  for (const clause of clauses) {
+    if (reviewClause(clause, names)) requireIndependentReview = true
+    if (forbiddenDirs(clause, directories)) conflict = true
+  }
+  // A scoped "only change X, nothing else" restricts X, not the whole task.
+  const global = generalBan.test(
+    text
+      .replace(/(?:其他|其它)(?:文件|代码)(?:都)?(?:不要|别|不)(?:动|改)/gu, '')
+      .replace(/(?:不要|别|不)(?:动|改)(?:其他|其它)(?:文件|代码)/gu, '')
+  )
+  const readRestricted = noRead.test(text)
+  const denialOnly =
+    scopedBan.test(text) &&
+    clauses.every((c) => !c.trim() || scopedBan.test(c) || /^(?:请|仅|先)?(?:参考|只读|参照)/u.test(c.trim()))
+  const inspectionOnly =
+    /^(?:请|帮我|请帮我)?(?:只读|只看|仅读取|仅查看)/u.test(text) &&
+    !/修改|修复|更新|优化|调整|替换|编辑|只改|只修/u.test(text)
+  const mode = readRestricted
+    ? 'clarify'
+    : plan.test(text)
+      ? 'plan'
+      : global || denialOnly || inspectionOnly || explain.test(text) || diagnosisOnly(text)
+        ? 'explain'
+        : conflict || names.size > 1
+          ? 'clarify'
+          : 'edit'
+  return {
+    mode,
+    ...(readRestricted && { readRestricted }),
+    forbiddenDirectories: [...directories],
+    requireIndependentReview,
+    ...(names.size === 1 && { reviewerName: [...names][0] }),
+  }
+}
+export function resolveReviewer(intent: ExecutionIntent, workers: { id: string; name?: string }[]) {
+  if (!intent.requireIndependentReview) return {}
+  const key = intent.reviewerName?.toLowerCase()
+  const matches = key ? workers.filter((w) => [w.id, w.name].some((n) => n?.toLowerCase() === key)) : []
+  if (key && matches.length !== 1)
+    return { problem: `请选中唯一的复核工友「${intent.reviewerName}」，或调整复核要求` }
+  if (new Set(workers.map((w) => w.id)).size < 2)
+    return { problem: '独立复核需要至少两位可用工友，请补选工友或改为自己核对' }
+  return { reviewerId: matches[0]?.id }
+}

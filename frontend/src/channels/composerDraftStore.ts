@@ -1,7 +1,7 @@
 import type { Draft } from '../../../packages/protocol/chat.mts'
+import { createStore } from '../shared/store'
 import type { Attachment } from './composer'
 import type { Grant } from './RelayGrantSheet'
-import { createStore } from '../shared/store'
 
 // Text drafts survive switching channels. Grants, attachments and modes never enter
 // the saved draft payload and are owned by a single mounted conversation.
@@ -81,3 +81,20 @@ export function composerDraftStore() {
   return { subscribe: store.subscribe, read: store.read, commands, uploads, revoke }
 }
 export type ComposerDraftStore = ReturnType<typeof composerDraftStore>
+
+type ComposerScope = { modeScope: string; projectId?: string }
+export function leavesExecutionScope(previous: ComposerScope, current: ComposerScope) {
+  return (
+    previous.modeScope !== current.modeScope ||
+    (previous.projectId != null && previous.projectId !== current.projectId)
+  )
+}
+
+type Seat = { id: string; key: string }
+export function composerChange(before: readonly Seat[], after: readonly Seat[], targets: readonly string[]) {
+  const relevant = targets.length ? before.filter((seat) => targets.includes(seat.id)) : before
+  if (relevant.some((seat) => !after.some((next) => seat.id === next.id))) return 'removed'
+  if (relevant.some((seat) => after.some((next) => seat.id === next.id && seat.key !== next.key)))
+    return 'model'
+  return 'same'
+}

@@ -1,6 +1,7 @@
-import { tableStage, sessionDisplay } from './collaboration'
+import { Square } from 'lucide-react'
 import {
   lazy,
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -8,15 +9,17 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { Square } from 'lucide-react'
-import { SpeakerAvatar, SceneArt } from '../components/NekoIcons'
 import { ChatText } from '../components/ChatText'
-import { avatar, option, type Activity } from './api'
+import { SceneArt, SpeakerAvatar } from '../components/NekoIcons'
+import { type Activity, avatar, option } from './api'
 import { stage } from './ChannelHeader'
+import { sessionDisplay, tableStage } from './collaboration'
 import { pairedQuestions } from './composer'
-import { MessageBubble } from './MessageBubble'
-import type { Chat } from './useChat'
 import { timeline } from './executionGraph'
+import { HistoryRow } from './HistoryRow'
+import { MessageBubble } from './MessageBubble'
+import type { StreamModel } from './useStreamModel'
+
 const ExecutionCard = lazy(() => import('./ExecutionCard'))
 // Tick only the waiting row, even when the provider has not sent a single byte.
 function ReplyStatus({ job, label }: { job: Activity; label: string }) {
@@ -37,7 +40,7 @@ function ReplyStatus({ job, label }: { job: Activity; label: string }) {
     </output>
   )
 }
-function StreamingMessageBubble({ chat, job }: { chat: Chat; job: Activity }) {
+function StreamingMessageBubble({ chat, job }: { chat: StreamModel; job: Activity }) {
   const { replies, follow, log, thread, topic, stop, name } = chat
   const visible = (job.thread ?? '') === thread
   const subscribe = useCallback(
@@ -71,7 +74,7 @@ function StreamingMessageBubble({ chat, job }: { chat: Chat; job: Activity }) {
     </article>
   )
 }
-export function MessageStream({ chat }: { chat: Chat }) {
+export const MessageStream = memo(function MessageStream({ chat }: { chat: StreamModel }) {
   const {
     messages,
     thread,
@@ -153,15 +156,16 @@ export function MessageStream({ chat }: { chat: Chat }) {
         </div>
       )}
 
-      {rows.map((row) => {
+      {rows.map((row, index) => {
         if ('task' in row)
           return (
             <Suspense key={`task:${row.task.id}`} fallback={<p role="status">正在同步任务…</p>}>
-              <ExecutionCard job={row.task} chat={chat} />
+              <ExecutionCard job={row.task} chat={chat} delivery={row.delivery} />
             </Suspense>
           )
         const { message } = row
-        return hidden.has(message.id) || skip.has(message.id) ? null : (
+        if (hidden.has(message.id) || skip.has(message.id)) return null
+        const bubble = (
           <MessageBubble
             key={message.id}
             chat={chat}
@@ -171,6 +175,21 @@ export function MessageStream({ chat }: { chat: Chat }) {
             paired={sibling.get(message.id)}
             replyCount={refs.get(message.id)}
           />
+        )
+        if (
+          rows.length <= 120 ||
+          index >= rows.length - 40 ||
+          message.cards ||
+          message.delivery ||
+          message.relay ||
+          sibling.has(message.id) ||
+          chat.hit?.id === message.id
+        )
+          return bubble
+        return (
+          <HistoryRow key={message.id} id={message.id}>
+            {bubble}
+          </HistoryRow>
         )
       })}
       {pending
@@ -205,4 +224,4 @@ export function MessageStream({ chat }: { chat: Chat }) {
       ))}
     </div>
   )
-}
+})

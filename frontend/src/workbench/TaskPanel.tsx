@@ -1,12 +1,12 @@
-import { keyedRows } from '../viewValues'
-import { ErrorBoundary } from '../components/ErrorBoundary'
-import { sceneFor } from '../components/SceneGallery'
+import '../styles/dialogs.css'
 import { Columns2, PanelLeft, Plus } from 'lucide-react'
-import { NekoEmpty, SceneContext } from '../components/NekoIcons'
-
 import React from 'react'
-import type { Workspace } from './useWorkspace'
+import { ErrorBoundary } from '../components/ErrorBoundary'
+import { NekoEmpty, SceneContext } from '../components/NekoIcons'
+import { sceneFor } from '../components/SceneGallery'
+import { keyedRows } from '../viewValues'
 import { AdvancedTaskButton, CoreDesk } from './TaskViews'
+import type { Workspace } from './useWorkspace'
 import { WorkspaceLayout } from './WorkspaceLayout'
 export function TaskPanel({ workspace }: { workspace: Workspace }) {
   const {

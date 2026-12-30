@@ -1,3 +1,4 @@
+@import "../styles/layers.css";
 /* Channel shell uses the same palette and portraits as the engineering desk. */
 .ns5 {
   font-size: 14px;
@@ -17,56 +18,59 @@
 .ns5.n-app button.n-mobile {
   display: none;
 }
-.ns5 :is(h2, h3, p):not(:where(.n-native-pane *, .n-project-index *)) {
-  margin: 0;
-}
-.ns5 h2:not(:where(.n-native-pane *, .n-project-index *)) {
-  font-size: 18px;
-  font-weight: 650;
-}
-.ns5 h3:not(:where(.n-native-pane *, .n-project-index *)) {
-  font-size: 14px;
-  font-weight: 650;
-}
-.n-hint,
-.n-sub {
-  margin: 12px 0;
-}
-.ns5 small:not(:where(.n-native-pane *, .n-project-index *)),
-.ns5 .n-hint,
-.ns5 .n-sub {
-  color: var(--fg-1);
-  font-size: 12px;
-}
-.ns5
-  :is(button, input, select, textarea):not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)) {
-  font: inherit;
-  color: inherit;
-  min-width: 0;
-}
-.ns5 button:not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)) {
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 9px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  background: transparent;
-  font-size: 13px;
-  line-height: 1.45;
-}
-.ns5 button:not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)):hover {
-  background: var(--bg-hover);
-}
-.ns5 button:disabled {
-  opacity: 0.48;
-  cursor: default;
-}
-.ns5 :focus-visible {
-  outline: 2px solid var(--lav);
-  outline-offset: 1px;
+@layer channels {
+  @scope (.ns5) to (.n-native-pane, .n-project-index, .orca-modal) {
+    :scope :is(h2, h3, p) {
+      margin: 0;
+    }
+    :scope h2 {
+      font-size: 18px;
+      font-weight: 650;
+    }
+    :scope h3 {
+      font-size: 14px;
+      font-weight: 650;
+    }
+    .n-hint,
+    .n-sub {
+      margin: 12px 0;
+    }
+    :scope small,
+    :scope .n-hint,
+    :scope .n-sub {
+      color: var(--fg-1);
+      font-size: 12px;
+    }
+    :scope :is(button, input, select, textarea) {
+      font: inherit;
+      color: inherit;
+      min-width: 0;
+    }
+    :scope button {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 9px;
+      padding: 6px 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    :scope button:hover {
+      background: var(--bg-hover);
+    }
+    :scope button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    :scope :focus-visible {
+      outline: 2px solid var(--lav);
+      outline-offset: 1px;
+    }
+  }
 }
 .n-live-time {
   font-variant-numeric: tabular-nums;
@@ -1279,7 +1283,7 @@
   max-width: 100%;
   flex-wrap: wrap;
 }
-.ns5 .n-modes button:not(.orca-modal *):not(:where(.n-native-pane *, .n-project-index *)),
+.ns5 .n-modes button,
 .n-modes label {
   font-size: 12px;
   display: inline-flex;

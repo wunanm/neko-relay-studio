@@ -225,8 +225,8 @@ async function exercise() {
           await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name, value }] })
           await wait(`matchMedia("(${name}: ${value})").matches`)
           assert(
-            await js(`['.orca-modal-backdrop','.orca-modal-head','.orca-modal-foot'].every(s=>{
-              const style=getComputedStyle(document.querySelector(s))
+            await js(`['dialog.ns-command-drawer','.orca-modal-head','.orca-modal-foot'].every(s=>{
+              const style=getComputedStyle(document.querySelector(s),s.startsWith('dialog')?'::backdrop':null)
               return style.backdropFilter==='none' && style.backgroundColor.startsWith('rgb(')
             })`),
             name
@@ -385,7 +385,7 @@ async function exercise() {
       await pause(450)
       assert(
         await js(`(()=>{
-        const el=document.querySelector('.ns-command-drawer[role=dialog]')
+        const el=document.querySelector('dialog.ns-command-drawer[open]')
         const form=el.querySelector('form')
         const box=el.getBoundingClientRect()
         return Math.abs(box.right-innerWidth)<1 && box.top===0 && Math.abs(box.bottom-innerHeight)<1 &&

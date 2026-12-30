@@ -1,30 +1,30 @@
-import { uiPreferences } from '../services/uiPreferences'
-import { useCallback } from 'react'
-import { useOnChange } from '../useOnChange'
-import { usage, callUsage } from './usageStatus'
-import { ask } from './interaction'
-import { rememberHistory } from '../services/terminalPosition'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, FileDiff, TerminalSquare, ArrowDown, Timer } from 'lucide-react'
-import type { RelayTask } from '../types/relay'
-import type { CoreView } from './CoreDesk'
+import { ArrowDown, ChevronRight, FileDiff, TerminalSquare, Timer } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { relayApi } from '../services/api'
+import { appEvents } from '../services/appEvents'
 import {
   coreLabel,
-  revisionTitle,
-  revisionCause,
-  nameOf,
-  workQueue,
-  toolTitle,
-  stepTitle,
-  reasons,
-  type Task,
   type Entry,
+  nameOf,
+  reasons,
+  revisionCause,
+  revisionTitle,
+  stepTitle,
+  type Task,
+  toolTitle,
+  workQueue,
 } from '../services/core'
-import { TerminalHistory } from './TerminalHistory'
-import { Watch } from './Watch'
 import { operation } from '../services/observe'
-import { relayApi } from '../services/api'
+import { rememberHistory } from '../services/terminalPosition'
+import { uiPreferences } from '../services/uiPreferences'
+import type { RelayTask } from '../types/relay'
+import { useOnChange } from '../useOnChange'
+import type { CoreView } from './CoreDesk'
+import { ask } from './interaction'
 import { SpeakerAvatar } from './NekoIcons'
+import { TerminalHistory } from './TerminalHistory'
+import { callUsage, usage } from './usageStatus'
+import { Watch } from './Watch'
 import './CoreWorkbench.css'
 
 const Shell = lazy(() => import('./InteractiveShell').then((m) => ({ default: m.InteractiveShell })))
@@ -496,12 +496,9 @@ export function CoreTerminal({
   const [paused, pause] = useState(view.position.log != null)
   const [previews, setPreviews] = useState<Record<string, string>>({})
   useEffect(() => {
-    function receive(event: Event) {
-      const { taskId, invocationId, summary } = (event as CustomEvent).detail
+    return appEvents.summary.subscribe(({ taskId, invocationId, summary }) => {
       if (taskId === task.id) setPreviews((prev) => ({ ...prev, [invocationId]: summary }))
-    }
-    window.addEventListener('neko:call-summary', receive)
-    return () => window.removeEventListener('neko:call-summary', receive)
+    })
   }, [task.id])
   const log = useRef<HTMLDivElement>(null)
   const [step, setStep] = useState(view.position.step ?? '')

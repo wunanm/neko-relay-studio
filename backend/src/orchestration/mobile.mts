@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
-import type { PhoneRights } from '../../../frontend/src/types/phone.js'
+import { phoneSnapshot } from '../../../packages/protocol/index.mts'
+import type { PhoneRights } from '../../../packages/protocol/phone.mts'
 import type { JobRecord, JobState, RuntimeMember, StoreHandle } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mts'
+import { phoneAmendments } from './amendScope.mts'
 import { registration } from './drivers/catalog.mts'
 import type { ChannelDirectory } from './drivers/channelMembers.mts'
 import { mobileChannels } from './mobileChannels.mts'
@@ -32,12 +34,30 @@ function preview(s: {
   return { files, partial }
 }
 
+function validateAmendment(task: JobRecord, input: PhoneInput) {
+  if (task.updatedAt !== input.updatedAt) deny(409, '任务有更新，请重新核对')
+  const s = task.orchestration
+  const delivery = s.status === 'awaiting_merge_approval'
+  if ((delivery || input.version !== undefined) && input.version !== s.planVersion)
+    deny(409, '任务版本已更新，请重新核对')
+  if (delivery && (!s.subjectHash || input.digest !== s.subjectHash)) deny(409, '交付已更新，请重新核对')
+  if (input.scope !== undefined && input.scope !== 'all' && input.scope !== 'final') deny(400, '修改范围无效')
+  const local = input.scope === 'final'
+  const options = phoneAmendments(s, true)
+  if (!(local ? options.amendFinal : options.amend)) deny(409, '该修改超出当前阶段或预算，请在电脑上核对')
+  if (typeof input.note !== 'string' || !input.note.trim() || input.note.length > 2000)
+    deny(400, '请输入 1 到 2000 字的补充要求')
+  return { delivery, local, s }
+}
+
 function gateFor(s: JobState, rights: PhoneRights) {
   const gate =
     s.status === 'awaiting_approval' ? 'plan' : s.status === 'awaiting_merge_approval' ? 'merge' : null
   if (!gate) return null
   let reason = ''
   if (s.planning?.batchReview) reason = '分批审阅请在桌面端核对'
+  else if (gate === 'plan' && (s.planning?.runCompanion || s.planning?.projectTypes))
+    reason = '本机检查授权请在桌面确认'
   else if (gate === 'plan' && (s.planning?.subtasks || s.planning?.native || s.project?.native))
     reason = '子任务与原生工作区授权请在桌面确认'
   else if (s.project?.reviewedExtras) reason = '补充文件需要在桌面端逐项确认'
@@ -105,17 +125,7 @@ function snapshot(
     labels: Object.fromEntries(
       [rights.member, ...nodes.map((node) => node.member)].filter(Boolean).map((id) => [id, display(id)])
     ),
-    amend:
-      rights.amend &&
-      !!s.plan &&
-      [
-        'awaiting_approval',
-        'awaiting_test',
-        'needs_revision',
-        'awaiting_merge_approval',
-        'awaiting_selection',
-      ].includes(s.status) &&
-      s.invocations.length + s.plan.nodes.length <= s.policy.budgets.maxCalls,
+    ...phoneAmendments(s, !!rights.amend && !rights.planOnly),
     gate: gateFor(s, rights),
     targets: s.project?.files,
     references: s.project?.references,
@@ -218,7 +228,9 @@ export function mobile({
       const tasks = d.ids.map((id) => get(id))
       const selected = tasks.find((t) => t.id === input.id) ?? tasks[0]
       const revision = createHash('sha256')
-        .update(JSON.stringify([tasks.map((t) => [t.id, t.updatedAt]), selected?.id, channels]))
+        .update(
+          JSON.stringify([tasks.map((t) => [t.id, t.updatedAt]), selected?.id, channels, rights, d.until])
+        )
         .digest('base64url')
       if (input.revision === revision) return { unchanged: true }
       return {
@@ -227,21 +239,21 @@ export function mobile({
         until: d.until,
         task: selected ? snapshot(selected, rights, channels) : null,
         channels,
-        tasks: tasks.map(
-          ({
+        tasks: tasks.map(({ id, title, orchestration: s }) => {
+          const steps = s.plan?.nodes ?? []
+          const done = steps.filter((n) => s.nodeStates?.[n.id]?.status === 'succeeded').length
+          return {
             id,
             title,
-            orchestration: s,
-          }: {
-            id: string
-            title: string
-            orchestration: { status: string }
-          }) => ({ id, title, status: s.status })
-        ),
+            status: s.status,
+            ...(steps.length && { progress: { done, total: steps.length } }),
+          }
+        }),
       }
     }
     if (url === '/sync') {
-      return serveSync()
+      const reply = serveSync()
+      return reply.unchanged ? reply : phoneSnapshot.parse(reply)
     }
     if (typeof input.nonce !== 'string' || !/^[a-zA-Z0-9-]{12,64}$/.test(input.nonce))
       deny(400, '缺少操作编号')
@@ -280,11 +292,9 @@ export function mobile({
       return await serveRequest()
     }
     async function serveAmend() {
-      if (!d.ids.includes(input.id) || !rights.amend) deny(403, '未授权补充需求')
+      if (!d.ids.includes(input.id) || !rights.amend || rights.planOnly) deny(403, '未授权补充需求')
       const task = get(input.id)
-      if (task.updatedAt !== input.updatedAt) deny(409, '任务有更新，请重新核对')
-      if (typeof input.note !== 'string' || !input.note.trim() || input.note.length > 2000)
-        deny(400, '请输入 1 到 2000 字的补充要求')
+      const { delivery, local, s } = validateAmendment(task, input)
       const id = await submit(
         d,
         task.id,
@@ -292,6 +302,8 @@ export function mobile({
           idempotencyKey: input.nonce,
           expectedUpdatedAt: task.updatedAt,
           note: input.note,
+          ...(delivery && { subjectHash: s.subjectHash }),
+          scope: local ? 'final' : 'all',
           maxCalls: task.orchestration.policy.budgets.maxCalls,
         },
         check,

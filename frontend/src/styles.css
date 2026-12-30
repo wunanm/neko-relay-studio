@@ -1,7 +1,5 @@
+@import "./styles/tokens.css";
 @import "./styles/frame.css";
-@import "./styles/relay.css";
-@import "./styles/inspection.css";
-@import "./styles/dialogs.css";
 @import "./styles/controls.css";
 @import "./styles/theme.css";
 @import "./styles/context.css";

@@ -1,8 +1,10 @@
 // One authorization can launch one executor. Reopening is read-only with
 // respect to providers: it may attach to the original flight, never start one.
+
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { JobRecord, RecordedCall, SqlStore } from '../contracts.mjs'
+import { awaitStopReceipt } from './drivers/cliContract.mts'
 import { alive, digest, installInbox, recoverLocal, spawnTurn } from './inbox.mts'
 
 export { digest }
@@ -197,11 +199,7 @@ export function installFlights(db: SqlStore, file: string, owner?: import('./roo
       return
     }
     async function stopPendingFlight(h: { stop: unknown }) {
-      if (
-        (signal.aborted || h.stop) &&
-        c.providerId === 'antigravity' &&
-        c.connection.connectionId === 'agy'
-      ) {
+      if ((signal.aborted || h.stop) && awaitStopReceipt(c)) {
         const r = stopping.get(c.id, task.id, process.pid, stamp) as
           | Parameters<typeof awaitStoppedReceipt>[0]
           | undefined

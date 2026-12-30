@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { mkdtemp, rm, readFile, writeFile, realpath, mkdir, link, symlink } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
-import { parseResponse } from '../../packages/protocol/index.mts'
-import { memberCenter } from '../../desktop/memberCenter.mts'
-import { build } from 'esbuild'
+import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
+import { memberCenter } from '../../desktop/memberCenter.mts'
+import { parseResponse } from '../../packages/protocol/index.mts'
 
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(new URL('../src/components/smokeDriver.ts', import.meta.url))],
@@ -19,6 +19,41 @@ const { outputFiles } = await build({
 const { smokeDriver } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
 )
+test('connection check verifies the saved model and only enables a disabled member, without sending a chat', async () => {
+  const check = await build({
+    entryPoints: [fileURLToPath(new URL('../src/components/driverCheck.ts', import.meta.url))],
+    write: false,
+    bundle: true,
+    format: 'esm',
+  })
+  const { checkDriver, driverCapability } = await import(
+    `data:text/javascript;base64,${Buffer.from(check.outputFiles[0].contents).toString('base64')}`
+  )
+  const member = { id: 'kimi-code', model: 'saved', enabled: false, status: 'unknown' }
+  const enabled = { ...member, enabled: true, status: 'available' }
+  const calls: unknown[] = []
+  const invoke = async (body: unknown) => {
+    calls.push(body)
+    return { members: [enabled] }
+  }
+  assert.equal(driverCapability(member.id), '仅对话与接力')
+  assert.equal(await checkDriver(member, invoke), enabled)
+  assert.deepEqual(calls, [
+    { action: 'toggle', id: member.id, enabled: true },
+    { action: 'test', id: member.id },
+  ])
+  calls.length = 0
+  await checkDriver(enabled, invoke)
+  assert.deepEqual(calls, [{ action: 'test', id: member.id }])
+  calls.length = 0
+  await assert.rejects(checkDriver({ ...member, model: 'changed' }, invoke), /已变化/)
+  assert.equal(calls.length, 1)
+  await assert.rejects(
+    checkDriver(member, async () => ({ members: [] })),
+    /已变化/
+  )
+})
+
 function checkDirectory(value: Record<string, unknown>): asserts value is Record<string, unknown> & {
   people: unknown[]
   channels: { id: string }[]

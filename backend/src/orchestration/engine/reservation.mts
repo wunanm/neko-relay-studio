@@ -3,20 +3,23 @@ import type { JobRecord, JobState, RuntimeMember, SqlStore, StepSpec } from '../
 import { errorInfo } from '../../errorInfo.mts'
 import { required as requireField } from '../../required.mts'
 import { budgetIssue } from '../dailyBudget.mts'
+import { registration } from '../drivers/catalog.mts'
 import { toolPermissions, usesTools } from '../engineering.mts'
-import { fishExchange } from '../fishTools.mts'
 import { integrationMeter } from '../integration.mts'
-import { quote, toolQuote, validRates } from '../ledger.mts'
+import { quote, taskCommitment, toolQuote, validRates } from '../ledger.mts'
 import { lessonPrompt } from '../lessons.mts'
 import { hasMemberConsent, incompatibleAcpWrite } from '../memberConsent.mts'
 import { acpReferences, nativeKey, nativePrompt } from '../native.mts'
 import { isPlanning, planDigest } from '../planner.mts'
 import { candidateIds } from '../planValidator.mts'
 import { reviewText } from '../project.mts'
+import { contextText } from '../projectContext.mts'
 import { countedCalls } from '../recovery.mts'
 import { reviewerLimit } from '../review.mts'
 import { assignedTo } from '../scheduler.mts'
 import { committedMicros } from '../settlement.mts'
+import { triagePrompt } from '../tieredPlan.mts'
+import { toolExchange } from '../toolExchange.mts'
 import { visualId } from '../visualComparison.mts'
 import { transition } from '../workflow.mts'
 import { previousFeedback, promptFor } from './promptBuilder.mts'
@@ -66,12 +69,18 @@ export function createReservation({
     const remainingCalls = maxCalls - countedCalls(state.invocations)
     const elapsed = state.startedAt ? Date.parse(now) - Date.parse(state.startedAt) : 0
     const pending = nodes.filter((n) => state.nodeStates[n.id].status === 'pending')
+    const budgetStop = (budgetReason: string) => ({
+      ...state,
+      status: 'blocked' as const,
+      blockedReason: 'BUDGET_EXCEEDED',
+      budgetReason,
+    })
     function checkTimeAndCallBudget() {
       if (
         remainingCalls < pending.length + Number(!!state.planning?.visual && !planning && !comparing) ||
         elapsed >= maxWallMs
       ) {
-        return { ...state, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED' }
+        return budgetStop(elapsed >= maxWallMs ? 'TIME_LIMIT' : 'CALL_LIMIT')
       }
     }
     const checkTimeAndCallBudgetResult = checkTimeAndCallBudget()
@@ -156,22 +165,23 @@ export function createReservation({
     const checkMeterLimitResult = checkMeterLimit()
     if (checkMeterLimitResult) return checkMeterLimitResult
 
-    const heldMicros = charged.reduce((sum, c) => sum + committedMicros(c), 0)
+    const heldMicros =
+      maxCost?.currency === 'CNY'
+        ? taskCommitment(db, task)
+        : charged.reduce((sum, c) => sum + committedMicros(c), 0)
     const spentTokens = charged.reduce(
       (sum, c) =>
         sum +
         (c.usage ? c.usage.input + c.usage.output : c.quote ? c.quote.inputLimit + c.quote.outputLimit : 0),
       0
     )
-    function matchesMaxCostCurrencyCNY() {
-      return (
-        (maxCost?.currency === 'CNY' && heldMicros > Math.round(maxCost.amount * 1e6)) ||
-        (maxTokens !== undefined && spentTokens > maxTokens)
-      )
+    function overBudget() {
+      if (maxTokens !== undefined && spentTokens > maxTokens) return budgetStop('TOKEN_LIMIT')
+      if (maxCost?.currency === 'CNY' && heldMicros > Math.round(maxCost.amount * 1e6))
+        return budgetStop('COST_LIMIT')
     }
-    if (matchesMaxCostCurrencyCNY()) {
-      return { ...state, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED' }
-    }
+    const spent = overBudget()
+    if (spent) return spent
     function estimateRounds() {
       function resolveExtra() {
         return state.policy.automation
@@ -193,7 +203,12 @@ export function createReservation({
       }
       const ceiling = resolveCeiling()
       const required = Math.max(1, pending.filter((n: StepSpec) => assigned(n) === agentId).length)
-      const roundsLeft = comparing || retryReason === 'OUTPUT_LIMIT' ? required : required + extra
+      const roundsLeft =
+        planning && state.planning?.conversationExecution
+          ? 2
+          : comparing || retryReason === 'OUTPUT_LIMIT'
+            ? required
+            : required + extra
       return { retryReason, writing, ceiling, roundsLeft, required }
     }
     const { retryReason, writing, ceiling, roundsLeft, required } = estimateRounds()
@@ -205,7 +220,8 @@ export function createReservation({
     }
     if (!supportsWrites()) return { ...state, status: 'blocked', blockedReason: 'NATIVE_UNAVAILABLE' }
     function estimateInputs() {
-      const fish = agent.functionCalling && writing && state.planning?.native && state.project.nativeBase
+      const usingTools =
+        agent.functionCalling && writing && state.planning?.native && state.project.nativeBase
       // Snapshot once for the first draft. Pricing and execution must use the same
       // check even if other tasks finish while this invocation is queued.
       const lesson =
@@ -217,12 +233,14 @@ export function createReservation({
           ? suggestLesson?.(task, node, originFor(agent))
           : undefined
       const reminder = lessonPrompt(lesson)
-      const priceInput = fish
+      const priceInput = usingTools
         ? JSON.stringify(
-            fishExchange(
+            toolExchange(
               state,
               node,
-              reminder + nativePrompt(task, node, previousFeedback(state, node.id)),
+              reminder +
+                nativePrompt(task, node, previousFeedback(state, node.id)) +
+                (state.context?.conversation ? contextText(state, node) : ''),
               nativeKey(state, node, { ...agent, modelId: requireField(agent.modelId, 'modelId') })
             )
           )
@@ -231,13 +249,13 @@ export function createReservation({
         maxTokens: maxTokens === undefined ? undefined : maxTokens - spentTokens,
         maxCost: maxCost && { ...maxCost, amount: maxCost.amount - heldMicros / 1e6 },
       }
-      return { fish, lesson, reminder, priceInput, available }
+      return { usingTools, lesson, reminder, priceInput, available }
     }
-    const { fish, lesson, reminder, priceInput, available } = estimateInputs()
+    const { usingTools, lesson, reminder, priceInput, available } = estimateInputs()
 
     function resolvePricing() {
       if (!validRates(agent.billingRates)) return
-      return fish
+      return usingTools
         ? toolQuote(
             requireField(priceInput, 'priceInput'),
             available,
@@ -247,7 +265,9 @@ export function createReservation({
             agent.billingRates
           )
         : quote(
-            auxiliary?.prompt ?? reminder + promptFor(task, node, agent),
+            isTriage(state)
+              ? triagePrompt(task)
+              : (auxiliary?.prompt ?? reminder + promptFor(task, node, agent)),
             {
               ...available,
               maxCost: maxCost && {
@@ -262,12 +282,25 @@ export function createReservation({
                   ? 4
                   : 3
                 : (state.context?.attachments?.length ?? 0),
-            ceiling,
+            isTriage(state) ? 512 : ceiling,
             agent.billingRates
           )
     }
     const pricing = !agent.priced ? null : resolvePricing()
+    function unavailableQuote() {
+      if (!validRates(agent.billingRates)) return budgetStop('NO_QUOTE')
+      if (available.maxTokens !== undefined && available.maxTokens <= 0) return budgetStop('TOKEN_LIMIT')
+      return budgetStop('COST_LIMIT')
+    }
     function checkQuote() {
+      if (
+        pricing &&
+        maxCost &&
+        (!Number.isSafeInteger(pricing.reservedMicros) ||
+          pricing.reservedMicros < 0 ||
+          heldMicros + pricing.reservedMicros > Math.floor(maxCost.amount * 1e6))
+      )
+        return budgetStop('COST_LIMIT')
       if (auxiliary && maxCost && !pricing && !tool?.free)
         return { ...state, status: 'blocked', blockedReason: 'UNKNOWN_RESOURCE_BLOCKED' }
       const issue = budgetIssue(
@@ -278,7 +311,7 @@ export function createReservation({
         tool?.free ? { reservedMicros: 0 } : (pricing ?? undefined)
       )
       if (issue) return { ...state, status: 'blocked', blockedReason: issue }
-      if (agent.priced && !pricing) return { ...state, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED' }
+      if (agent.priced && !pricing) return unavailableQuote()
       if (
         maxTokens !== undefined &&
         !tool?.free &&
@@ -303,7 +336,7 @@ export function createReservation({
       if (!approved) return { ...state, status: 'blocked', blockedReason: 'UNKNOWN_RESOURCE_BLOCKED' }
       const grants = approved
       if (grants.some((g) => charged.filter((c) => c.grantIds.includes(g.id)).length >= g.limits.maxCalls)) {
-        return { ...state, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED' }
+        return budgetStop('GRANT_CALL_LIMIT')
       }
 
       return { grants }
@@ -343,7 +376,7 @@ export function createReservation({
           writeScopes: node.writeScope,
           toolClasses: agent.acpFiles
             ? ['read', 'edit']
-            : fish
+            : usingTools
               ? [
                   'list',
                   'read',
@@ -382,13 +415,10 @@ export function createReservation({
           effort: triage
             ? 'low'
             : (agent.reasoningEffort ??
-              (agentId === 'codex'
-                ? planning || reviewing || comparing
-                  ? 'medium'
-                  : 'low'
-                : agent.providerId === 'antigravity'
-                  ? requireField(agent.modelId, 'modelId').split('-').at(-1)
-                  : undefined)),
+              registration(agentId)?.defaultEffort?.(
+                requireField(agent.modelId, 'modelId'),
+                !!(planning || reviewing || comparing)
+              )),
           effectivePermissions: {
             ...permissions,
             permissionsHash: hash(permissions),

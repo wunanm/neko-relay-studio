@@ -13,7 +13,7 @@ type TextOutcome = Pick<
   completion?: CompletionTrace
 }
 
-type NativeTurn = (
+export type NativeTurn = (
   invoke: CompletionInvoker,
   request: NativeToolRequest
 ) => Promise<import('../../native.mts').NativeStepResult>
@@ -68,6 +68,7 @@ export function textAgent({
     async run({
       prompt,
       kind,
+      outputSchema,
       tools = undefined,
       images = [],
       signal,
@@ -83,6 +84,7 @@ export function textAgent({
         const { rawResponse, usage, receipt, billedMicros, truncated, toolCalls } = await invoke({
           ...(tools && { tools }),
           handoffPrompt: prompt,
+          ...(outputSchema && { outputSchema }),
           ...(trace && { trace }),
           ...(supportsEffort && reasoningEffort && { reasoningEffort }),
           ...(vision && images?.length && { images }),

@@ -1,4 +1,4 @@
-import { readMethods, writeMethods, type AcpFiles } from './acpFiles.mts'
+import { type AcpFiles, readMethods, writeMethods } from './acpFiles.mts'
 import { objectArgument } from './acpJson.mts'
 import { acpMcp, type McpCapabilities } from './acpRelay.mts'
 
@@ -75,6 +75,10 @@ export function toolSession(authority: AcpAuthority) {
         const result = await authority.files.request(method, params)
         return allowed() ? { result } : refuse()
       } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ACP_FILE_TOO_LARGE') {
+          refuse()
+          return { error: { code: -32003, message: 'File exceeds authorized size limit' } }
+        }
         if (error instanceof Error && 'code' in error && error.code === 'ACP_FILE_MISSING')
           return { error: { code: -32002, message: 'File not found' } }
         return refuse()

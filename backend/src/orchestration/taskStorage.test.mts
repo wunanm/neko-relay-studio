@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { test, type TestContext } from 'node:test'
+import { type TestContext, test } from 'node:test'
 import { required, storedText } from '../required.mts'
 import { createApiStore } from './apiStore.mts'
 import { taskFixture } from './sparseFixture.mts'
@@ -64,7 +64,12 @@ function save(db: DatabaseSync, value = oldText, id = 'task', scope?: string) {
       id,
       body
     )
-    if (scope) db.prepare('INSERT INTO core_commands VALUES(?,?,?)').run(scope, scope, body)
+    if (scope)
+      db.prepare('INSERT INTO core_commands(scope,fingerprint,response) VALUES(?,?,?)').run(
+        scope,
+        scope,
+        body
+      )
     db.exec('COMMIT')
     return body
   } catch (e) {
@@ -144,8 +149,8 @@ test('nested and shared files survive updates and GC while any current task or e
   assert.deepEqual(unpackTask(db, first), fixture())
   verifyTaskStorage(db)
   db.exec("DELETE FROM core_commands WHERE scope='keep'")
-  assert.equal(collectTaskObjects(db, new Date('2026-01-01')), 0)
-  assert.ok(collectTaskObjects(db, new Date('2026-01-02')) > 0)
+  assert.ok(collectTaskObjects(db, new Date('2026-01-01')) > 0)
+  assert.equal(collectTaskObjects(db, new Date('2026-01-02')), 0)
   assert.equal(db.prepare('SELECT 1 FROM core_task_objects WHERE digest=?').get(key), undefined)
   assert.deepEqual(
     readStoredTask(db, 'task', (body) => unpackTask(db, body)),
@@ -190,7 +195,7 @@ test('v1 migration verifies old digests, preserves populated offline tables and 
   db.exec('DROP TRIGGER fault')
   migrateTaskStorage(db)
   migrateTaskStorage(db)
-  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 2)
+  assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 3)
   assert.equal(db.prepare('SELECT data FROM core_network_priors').get()?.data, 'keep')
   collectTaskObjects(db)
   verifyTaskStorage(db)
@@ -203,7 +208,7 @@ test('v1 migration verifies old digests, preserves populated offline tables and 
   assert.throws(() => verifyTaskStorage(db), /引用索引校验/)
 })
 
-test('empty training tables are retired, daily GC limits batches and retries failed transactions', (t) => {
+test('empty training tables are retired, idle GC limits batches and retries failed transactions', (t) => {
   const db = setup(t)
   db.exec(
     'CREATE TABLE core_neural_examples(id INTEGER); CREATE TABLE core_networks(owner TEXT); CREATE TABLE core_network_priors(data TEXT)'
@@ -219,9 +224,9 @@ test('empty training tables are retired, daily GC limits batches and retries fai
   assert.throws(() => collectTaskObjects(db, new Date('2026-03-01')), /gc failed/)
   assert.equal(db.prepare('SELECT day FROM core_object_gc').get(), undefined)
   db.exec('DROP TRIGGER failure')
-  assert.equal(collectTaskObjects(db, new Date('2026-03-01')), 500)
-  assert.equal(collectTaskObjects(db, new Date('2026-03-01')), 0)
-  assert.equal(collectTaskObjects(db, new Date('2026-03-02')), 2)
+  assert.equal(collectTaskObjects(db, new Date('2026-03-01'), 0), 500)
+  assert.equal(collectTaskObjects(db, new Date('2026-03-01')), 2)
+  assert.equal(collectTaskObjects(db, new Date('2026-03-02')), 0)
 })
 
 test('a WAL reader keeps the entire old snapshot across concurrent replacement, GC and aborted writes', (t) => {

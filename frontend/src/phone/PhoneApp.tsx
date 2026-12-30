@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { PhoneChat } from './phoneChat'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { DialogShell } from '../shared/DialogShell'
 import { Approval, Diff, Progress } from './PhoneTaskPanels'
+import { PhoneChat } from './phoneChat'
 import { createPhoneSession, type PhoneSession, type PhoneState } from './phoneSession'
 import { orderOptions, pending, time } from './phoneValues'
 import type { Rights, Task } from './types'
@@ -13,6 +14,17 @@ const sections = [
   { page: 'request', icon: 'M3 4h18v13H9l-6 4zM8 9h8M8 13h5', title: '需求' },
   { page: 'diff', icon: 'M9 4 2 12l7 8M15 4l7 8-7 8', title: 'Diff' },
 ] as const
+
+function currentView(state: PhoneState) {
+  if (state.phase === 'ready') return state.view
+  if (
+    (state.phase === 'offline' || state.phase === 'retrying') &&
+    state.retainedUntil &&
+    state.retainedUntil > Date.now() &&
+    state.retainedUntil === state.view?.until
+  )
+    return state.view
+}
 
 function Connection({ state, session }: Props) {
   const { phase, check, busy, reading } = state
@@ -58,9 +70,20 @@ function Connection({ state, session }: Props) {
           取消配对
         </button>
       </section>
-      <section id="offline" hidden={!offline}>
-        <h1>正在重新连接</h1>
-        <p>暂时无法联系电脑，已隐藏会话和任务。请检查网络或确认桌面仍在共享。</p>
+      <section
+        id="offline"
+        role="status"
+        hidden={!offline}
+        className={offline && currentView(state) ? 'retained' : undefined}
+      >
+        {offline && currentView(state) ? (
+          <span>连接中断，以下为上次同步内容。恢复前只可查看。</span>
+        ) : (
+          <>
+            <h1>正在重新连接</h1>
+            <p>请检查网络或确认桌面仍在共享。</p>
+          </>
+        )}
         <button type="button" id="forget" onClick={session.forget}>
           清除此页的配对信息
         </button>
@@ -131,7 +154,8 @@ function Request({ task, rights, state, session }: Props & { task: Task; rights:
 
 function Workspace({ state, session }: Props) {
   const { page, busy, phase } = state
-  const view = phase === 'ready' ? state.view : undefined
+  const view = currentView(state)
+  const readOnly = phase !== 'ready'
   const task = view?.task
   const tasks = view?.tasks ?? []
   const chat = !!view?.channels?.length
@@ -141,7 +165,7 @@ function Workspace({ state, session }: Props) {
         <label htmlFor="tasks">当前任务</label>
         <select
           id="tasks"
-          disabled={busy || !view}
+          disabled={readOnly || busy || !view}
           value={task?.id ?? ''}
           onChange={(event) => session.select(event.target.value)}
         >
@@ -159,11 +183,11 @@ function Workspace({ state, session }: Props) {
       <section id="approval" hidden={page !== 'approval'}>
         {view && task && (
           <Approval
-            key={task.id}
+            key={JSON.stringify([task.id, task.version, task.gate?.digest])}
             task={task}
             rights={view.rights}
             actions={session.actions}
-            disabled={busy}
+            disabled={readOnly || busy}
           />
         )}
       </section>
@@ -176,10 +200,12 @@ function Workspace({ state, session }: Props) {
         {task && <Diff key={task.id} task={task} />}
       </section>
       <section id="chat" hidden={page !== 'chat' || !chat}>
-        {chat && <PhoneChat chat={session.chat} visible={page === 'chat'} />}
+        {chat && (
+          <PhoneChat tasks={tasks} readOnly={readOnly} chat={session.chat} visible={page === 'chat'} />
+        )}
       </section>
       <div id="session">
-        <button type="button" id="leave" disabled={!view || busy} onClick={session.leave}>
+        <button type="button" id="leave" disabled={readOnly || !view || busy} onClick={session.leave}>
           断开本机
         </button>
         <small id="expires">{view && `共享至 ${time(view.until)}`}</small>
@@ -188,24 +214,17 @@ function Workspace({ state, session }: Props) {
   )
 }
 
-function useDialog(open: boolean) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const dialog = ref.current
-    if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
-  return ref
-}
-
 function Dialogs({ state, session }: Props) {
   const { prompt, inbox, notify } = state
-  const inboxRef = useDialog(inbox)
-  const confirmRef = useDialog(!!prompt)
   return (
     <>
-      <dialog id="inbox" aria-labelledby="inbox-title" ref={inboxRef} onCancel={() => session.inbox(false)}>
+      <DialogShell
+        id="inbox"
+        aria-labelledby="inbox-title"
+        shown={inbox}
+        dismissOnBackdrop
+        onDismiss={() => session.inbox(false)}
+      >
         <h2 id="inbox-title">任务通知</h2>
         <div id="notes">
           {inbox &&
@@ -221,13 +240,13 @@ function Dialogs({ state, session }: Props) {
         <button type="button" className="primary" id="back" onClick={() => session.inbox(false)}>
           返回任务
         </button>
-      </dialog>
-      <dialog
+      </DialogShell>
+      <DialogShell
         id="confirm"
         aria-labelledby="decision-title"
         aria-describedby="decision-detail"
-        ref={confirmRef}
-        onCancel={() => session.answer(prompt, false)}
+        shown={!!prompt}
+        onDismiss={() => session.answer(prompt, false)}
       >
         <h2 id="decision-title">{prompt?.title}</h2>
         <p id="decision-detail">{prompt?.description}</p>
@@ -245,7 +264,7 @@ function Dialogs({ state, session }: Props) {
             确认
           </button>
         </div>
-      </dialog>
+      </DialogShell>
     </>
   )
 }
@@ -274,7 +293,7 @@ export function PhoneApp() {
 }
 export function PhoneScreen({ state, session }: Props) {
   const ready = state.phase === 'ready'
-  const view = ready ? state.view : undefined
+  const view = currentView(state)
   const waiting = !!view?.tasks.some(pending)
   return (
     <>
@@ -310,7 +329,7 @@ export function PhoneScreen({ state, session }: Props) {
           {state.message}
         </output>
       </main>
-      <nav hidden={!ready} aria-label="手机协作">
+      <nav hidden={!view} aria-label="手机协作">
         {sections.map(({ page, icon, title }) => (
           <button
             type="button"

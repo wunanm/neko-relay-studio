@@ -1,3 +1,5 @@
+import '../styles/inspection.css'
+import '../styles/relay.css'
 import { GitBranch, MessageSquarePlus, RefreshCw, Trash2 } from 'lucide-react'
 import React, { useCallback, useEffect, useState } from 'react'
 import { relayApi } from '../services/api'
@@ -18,6 +20,7 @@ import { PairDiff } from './PairDiff'
 interface DiffPaneProps {
   coreTask?: Task
   writeback?: WritebackPreview
+  mergeActions?: React.ReactElement
   review?: () => void
   coreMember?: string
   onDiscuss?: (text: string) => void
@@ -39,6 +42,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   coreTask,
   writeback,
   review,
+  mergeActions,
   coreMember = '',
   onDiscuss,
   updatedAt,
@@ -144,6 +148,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
   const marked = coreTask
     ? comments.filter((c) => c.source === source && c.attemptId === (snapshot ? attempt?.id : undefined))
     : comments
+  const [loadedComparison, setLoadedComparison] = useState<typeof comparison>()
   const [report, setReport] = useState<DiffReport | null>(null)
   const [activeFile, setActiveFile] = useState<string>('')
   const [loading, setLoading] = useState(false)
@@ -226,6 +231,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
         }
       }
       if (serial.current !== seq) return
+      setLoadedComparison(comparison)
       setReport(data)
       stamp(diffVersion)
       setActiveFile((prev) => (data.files.some((f) => f.path === prev) ? prev : data.files[0]?.path || ''))
@@ -597,6 +603,22 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
       />
     )
   }
+  const inline =
+    review &&
+    mergeActions &&
+    !loading &&
+    !problem &&
+    report?.files.length &&
+    comparison &&
+    comparison === loadedComparison &&
+    !worktree &&
+    !member &&
+    !attemptId &&
+    !follow &&
+    !writeback?.review &&
+    !writeback?.pending?.length
+      ? mergeActions
+      : undefined
   return (
     <div ref={pane} className="pane-fill diff-pane">
       {/* 极简工具头 */}
@@ -606,7 +628,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
           当前版本没有 {target.path} 的差异。
         </div>
       )}
-      {(review || writeback?.review || writeback?.pending) && (
+      {!inline && (review || writeback?.review || writeback?.pending) && (
         <div className="merge-notice" role="status">
           {writeback?.review || writeback?.pending ? mergeNotice(writeback) : '尚未写入，核对后请前往审批。'}
           {review && (!writeback?.review || finalDiff) && (
@@ -769,6 +791,7 @@ export const DiffPane: React.FC<DiffPaneProps> = ({
           </button>
         </div>
       )}
+      {inline}
     </div>
   )
 }

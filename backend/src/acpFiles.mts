@@ -19,6 +19,9 @@ export type AcpFileGrant = {
 function deny(): never {
   throw Object.assign(Error('ACP 文件请求超出本步骤授权，未交付修改。'), { code: 'ACP_FILE_DENIED' })
 }
+function tooLarge(): never {
+  throw Object.assign(Error('单个文件超出授权大小上限，未交付修改。'), { code: 'ACP_FILE_TOO_LARGE' })
+}
 function checkedName(name: string) {
   if (!channelFileAllowed(name) || normalizeRelativePath(name) !== name) deny()
   return name
@@ -71,7 +74,8 @@ export async function prepareAcpFiles(grant: AcpFileGrant, folder: string, signa
       if (error.code !== 'ENOENT') throw error
     })
     if (!info) return undefined
-    if (!info.isFile() || info.nlink !== 1 || info.size > singleFileLimit) deny()
+    if (!info.isFile() || info.nlink !== 1) deny()
+    if (info.size > singleFileLimit) tooLarge()
     const { content } = await readWorkspaceText(root, name)
     if (checkText(content) !== info.size) deny()
     return content
@@ -143,7 +147,8 @@ export async function prepareAcpFiles(grant: AcpFileGrant, folder: string, signa
     if (!writeMethods.has(method) || !scope.has(file) || typeof params.content !== 'string') deny()
     const size = checkText(params.content)
     edits += size
-    if (size > singleFileLimit || edits > 4 * 1024 * 1024) deny()
+    if (size > singleFileLimit || size > limit) tooLarge()
+    if (edits > 4 * 1024 * 1024) deny()
     if (
       [...staged.entries()].reduce((n, [key, s]) => n + (key === file ? 0 : Buffer.byteLength(s)), size) >
       limit

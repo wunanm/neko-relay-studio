@@ -2,6 +2,7 @@ import type { Entry, Summary, Task } from '../../services/core'
 import type { Jump } from '../../services/observe'
 
 export type CoreView = {
+  mergeActions?: React.ReactElement
   writeback?: import('./useWriteback').WritebackPreview
   refreshLedger?: () => void
   focusNode: (node: string) => void

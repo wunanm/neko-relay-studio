@@ -1,14 +1,14 @@
 {
   "name": "neko-gpt-relay-backend",
-  "version": "1.0.0",
+  "version": "7.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node src/server.mts",
     "headless": "node src/headless.mts",
     "test:workspace": "node --test src/orchestration/workspace.test.mts src/orchestration/checkpoint.test.mts src/orchestration/workspaceAcceptance.test.mts",
-    "test:core": "node --test --test-concurrency=3 --test-timeout=900000 src/localPaths.test.mts src/orchestration/*.test.mts",
-    "test": "npm run test:core && node src/smokeTest.mts && node src/orcaSmokeTest.mts && node src/reliabilityTest.mts && node src/teamTest.mts && node src/protocolTest.mts && node src/streamTest.mts && node src/mediaTest.mts && node src/libraryTest.mts && node src/gitFlowTest.mts && node src/extensionsTest.mts && node src/skillsTest.mts && node src/mcpTest.mts"
+    "test:core": "node --test --test-concurrency=3 --test-timeout=900000 src/localPaths.test.mts src/orchestration/*.test.mts src/orchestration/sandbox/*.test.mts",
+    "test": "npm run test:core && node src/smokeTest.mts && node src/legacy/orcaSmokeTest.mts && node src/reliabilityTest.mts && node src/teamTest.mts && node src/protocolTest.mts && node src/streamTest.mts && node src/mediaTest.mts && node src/libraryTest.mts && node src/gitFlowTest.mts && node src/extensionsTest.mts && node src/skillsTest.mts && node src/mcpTest.mts"
   },
   "engines": {
     "node": ">=22.18.0"
@@ -20,6 +20,7 @@
   "dependencies": {
     "@huggingface/tokenizers": "0.3.0",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@vue/compiler-sfc": "3.4.15",
     "esbuild": "0.25.12",
     "onnxruntime-web": "1.22.0",
     "quickjs-emscripten-core": "0.32.0",

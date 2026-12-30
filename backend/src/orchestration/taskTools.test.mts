@@ -1,20 +1,19 @@
-import { stateFixture, stepFixture } from './sparseFixture.mts'
-
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { createMcpManager } from '../mcpManager.mts'
 import { required } from '../required.mts'
 import { tcpPort } from '../tcpPort.mts'
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import { once } from 'node:events'
-import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises'
-import path from 'node:path'
-import { tmpdir } from 'node:os'
+import { createCatTeam } from './drivers/antigravity/agent.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
-import { createMcpManager } from '../mcpManager.mts'
-import { fishExchange, fishTurn } from './fishTools.mts'
 import { quote } from './ledger.mts'
 import { planningPool } from './scheduler.mts'
-import { createCatTeam } from './catAgents.mts'
+import { stateFixture, stepFixture } from './sparseFixture.mts'
+import { toolExchange, toolTurn } from './toolExchange.mts'
 
 async function setup(t: import('node:test').TestContext, read = false) {
   const root = await mkdtemp(path.join(tmpdir(), 'neko-tools-'))
@@ -106,20 +105,20 @@ test('native / parameter-free MCP and in-memory build use the same restricted fu
   const binding = await manager.bindTask(selection)
   const node = stepFixture({ writeScope: ['index.ts'], id: 'node' }),
     signal = new AbortController().signal
-  const exchange = fishExchange(
+  const exchange = toolExchange(
     stateFixture({ planning: { mcp: binding } }),
     stepFixture(node),
     'build',
     'key'
   )
   assert(
-    !fishExchange(stateFixture({}), stepFixture(node), 'build', 'key').tools.some(
+    !toolExchange(stateFixture({}), stepFixture(node), 'build', 'key').tools.some(
       (t) => t.function.name === 'mcp_call'
     )
   )
   const events: { kind: string; status: string }[] = []
   const turn = (name: string, args = {}) =>
-    fishTurn(
+    toolTurn(
       async () => ({
         toolCalls: [{ id: 'c', type: 'function', function: { name, arguments: JSON.stringify(args) } }],
       }),

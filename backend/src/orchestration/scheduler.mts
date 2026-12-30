@@ -1,9 +1,10 @@
+import type { JobState, RuntimeMember, StepSpec } from '../contracts.mjs'
 import { required } from '../required.mts'
-import type { StepSpec, JobState, RuntimeMember } from '../contracts.mjs'
-import { firstPassPrior, blendHistory } from './bayes.mts'
+import { blendHistory, firstPassPrior } from './bayes.mts'
 import { minTasks, policyVersion } from './experience.mts'
 import { median } from './outcomes.mts'
 import { countedCalls } from './recovery.mts'
+
 // A preset may be overridden by the host. Task input selects only the preset.
 const weights: Record<string, Record<string, number>> = {
   balanced: { capability: 0.4, history: 0.2, quota: 0.15, economy: 0.15, speed: 0.1 },
@@ -19,10 +20,13 @@ export function allowed(agent: RuntimeMember, state: JobState, planning = false)
   if (agent.explicit && !state.authorizedApis?.includes(agent.agentId)) return false
   if (agent.explicit && !agent.priced) return true
   if (!agent.metered && !agent.priced) return true
-  // Paid calls are proposed only for execution. The user grants them at plan approval.
+  // Only a bound conversation with preverified, task-scoped grants may pay for planning.
   const { maxCost } = state.policy.budgets
   return (
-    !planning &&
+    (!planning ||
+      (state.planning?.conversationExecution &&
+        state.launch?.grantDigest &&
+        state.launch.billing?.some((b) => b.agentId === agent.agentId))) &&
     agent.priced &&
     maxCost?.currency === 'CNY' &&
     maxCost.amount > 0 &&
@@ -31,7 +35,13 @@ export function allowed(agent: RuntimeMember, state: JobState, planning = false)
   )
 }
 
-const uncertainHealth = new Set(['CODEX_NOT_READY', 'NEKO_QUOTA_UNKNOWN', 'RESOURCE_CHECK_FAILED'])
+import {
+  driverFailures,
+  lowCostModel,
+  modelFamily,
+  registration,
+  uncertainHealth,
+} from './drivers/catalog.mts'
 export async function planningPool(state: JobState, agents: RuntimeMember[], signal?: AbortSignal) {
   return Promise.all(
     agents
@@ -72,27 +82,15 @@ export async function planningPool(state: JobState, agents: RuntimeMember[], sig
   )
 }
 
-// All Gemini variants draw from the same quota. A missing model affects just that variant.
-const sharedCatReasons = new Set([
-  'NEKO_QUOTA_EXHAUSTED',
-  'NEKO_WEEKLY_LIMIT',
-  'NEKO_HOURLY_LIMIT',
-  'NEKO_QUOTA_UNKNOWN',
-  'NEKO_LOGIN_REQUIRED',
-  'NEKO_MISSING',
-])
 export const unavailable = new Set([
-  ...sharedCatReasons,
-  'NEKO_MODEL_UNAVAILABLE',
+  ...driverFailures,
   'QUOTA_EXHAUSTED',
-  'CHATGPT_LOGIN_REQUIRED',
-  'CODEX_NOT_READY',
   'RESOURCE_CHECK_FAILED',
   'PINNED_MEMBER_UNAVAILABLE',
 ])
 
 function affected(id: string, from: string, reason: string) {
-  return id === from || (sharedCatReasons.has(reason) && id.startsWith('neko:gemini-'))
+  return id === from || registration(id)?.sharedHealth?.includes(reason) === true
 }
 
 export function priorFailure(state: JobState, id: string) {
@@ -358,6 +356,7 @@ function decision(
 
 // A revised plan must respect the same candidate list, shared quotas and independent roles.
 export function replacement(state: JobState, node: StepSpec, reason: string, agents: RuntimeMember[]) {
+  if (node.independenceRequired && state.planning?.requestedReviewer) return
   const from = assignedTo(state, node)
   const excluded = new Set(state.replans?.map((r) => r.from))
   const team = state.planning?.team
@@ -395,19 +394,12 @@ export function chooseTriageModel(state: JobState, pool: RuntimeMember[]): Runti
     if (
       (team && !team.members.includes(agent.agentId)) ||
       !allowed(agent, state, true) ||
-      agent.metered ||
-      agent.priced ||
       agent.health?.status !== 'available' ||
       agent.health.remaining === 0 ||
       (state.context?.attachments?.length && !agent.capabilities?.inputTypes?.includes('image'))
     )
       return false
-    const low =
-      agent.reasoningEffort === 'low' ||
-      agent.effort === 'low' ||
-      (!agent.reasoningEffort && agent.agentId === 'codex') ||
-      /(?:^|[-_.:/])(?:flash|haiku|low|hydrogen)(?:$|[-_.:/])/i.test(agent.modelId ?? '')
-    if (!low) return false
+    if (!lowCostModel(agent) && !state.planning?.conversationExecution) return false
     try {
       return !agent.current || agent.current()
     } catch {
@@ -433,13 +425,6 @@ export function chooseTriageModel(state: JobState, pool: RuntimeMember[]): Runti
   )
 }
 
-function family(agent: RuntimeMember) {
-  const model = agent.modelId?.toLowerCase()
-  if (!model) return
-  if (/(?:^|[/:])(?:gpt|o[1-9]|codex)/.test(model)) return 'gpt'
-  return model.match(/(?:^|[/:])(claude|gemini|deepseek|kimi|qwen|llama|mistral|grok)/)?.[1]
-}
-
 function distinctProviders(agents: RuntimeMember[]) {
   const ids = new Map(agents.map((a) => [a.agentId, a]))
   return (author: string, reviewer: string) => {
@@ -447,8 +432,8 @@ function distinctProviders(agents: RuntimeMember[]) {
       b = ids.get(reviewer)
     if (!a || !b) return false
     if (a.providerId && b.providerId && a.providerId !== b.providerId) return true
-    const first = family(a),
-      second = family(b)
+    const first = modelFamily(a),
+      second = modelFamily(b)
     return !!first && !!second && first !== second
   }
 }
@@ -517,6 +502,10 @@ export function assignPlan(plan: JobState['plan'], state: JobState, agents: Runt
   const choices = plan.nodes.map((node) =>
     rank(node, state, agents, plan).filter(
       (row) =>
+        (!state.planning?.requestedReviewer ||
+          (node.independenceRequired
+            ? row.agentId === state.planning.requestedReviewer
+            : row.agentId !== state.planning.requestedReviewer)) &&
         (!node.selection?.pinned || row.agentId === node.selection.pinned) &&
         (!node.selection?.candidates || node.selection.candidates.includes(row.agentId))
     )
@@ -629,6 +618,7 @@ export function chooseRecoveryReviewer(state: JobState, node: StepSpec, pool: Ru
     if (state.plan.nodes.some((n) => n.id === attempt.nodeId)) authors.add(attempt.agentId)
   const candidates = pool.filter(
     (a) =>
+      (!state.planning.requestedReviewer || state.planning.requestedReviewer === a.agentId) &&
       !authors.has(a.agentId) &&
       !a.explicit &&
       !a.metered &&

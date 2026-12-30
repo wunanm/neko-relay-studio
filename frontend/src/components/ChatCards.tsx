@@ -1,10 +1,11 @@
-import { keyedRows } from '../viewValues'
-import { Component, Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
+import { Component, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { rpc } from '../services/api'
+import { appEvents } from '../services/appEvents'
+import { keyedRows } from '../viewValues'
 import './ChatCards.css'
 import { useSyncExternalStore } from 'react'
-import type { Usage } from '../types/relay'
 import { family } from '../services/models'
+import type { Usage } from '../types/relay'
 
 export function useChatCards(online: boolean) {
   const [enabled, setEnabled] = useState(false)
@@ -24,11 +25,11 @@ export function useChatCards(online: boolean) {
         })
     }
     refresh()
-    window.addEventListener('neko:extensions', refresh)
+    const unsubscribe = appEvents.extensions.subscribe(refresh)
     window.addEventListener('focus', refresh)
     return () => {
       latest++
-      window.removeEventListener('neko:extensions', refresh)
+      unsubscribe()
       window.removeEventListener('focus', refresh)
     }
   }, [online])
@@ -45,8 +46,21 @@ export type Interaction = {
   saved?: string
   scope?: string
 }
-import { ChatText } from './ChatText'
+
+import { summaryNames } from '../../../packages/protocol/readOnlyCards.mts'
 import { splitChat } from '../services/chatBlocks'
+import { ChatText } from './ChatText'
+
+const Summary = lazy(() => import('./OpenCard').then((mod) => ({ default: mod.OpenSummary })))
+export function ReadOnlyCard({ card, fallback }: { card: unknown; fallback: ReactNode }) {
+  return (
+    <Boundary fallback={fallback}>
+      <Suspense fallback={fallback}>
+        <Summary card={card} fallback={fallback} />
+      </Suspense>
+    </Boundary>
+  )
+}
 const OpenCard = lazy(() => import('./OpenCard'))
 const DataCard = lazy(() => import('./DataCard'))
 class Boundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
@@ -215,6 +229,8 @@ export function CardMessage({
         if (!widget) return <ChatText key={rowKey} text={summary} />
         if (!enabled) return fallback
         const { kind, title, items } = widget
+        if (summaryNames.some((name) => name === kind))
+          return stream ? fallback : <ReadOnlyCard key={rowKey} card={widget} fallback={fallback} />
         const form = ['single', 'multi', 'form', 'review'].includes(kind)
         return (
           <Boundary key={rowKey} fallback={fallback}>

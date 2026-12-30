@@ -1,3 +1,8 @@
+import type { CompanionStamp } from './conversation.mts'
+import type { ExperienceStats, Lesson, RunOrigin } from './learning.mts'
+
+export type { Experience, ExperienceAction, Lesson, RunOrigin } from './learning.mts'
+
 import type { TaskStatus } from './index.mts'
 export type Snippet = {
   file: string
@@ -154,7 +159,6 @@ export type PlanChange = {
   to?: string
   feedback?: string
 }
-export type RunOrigin = 'measured' | 'simulation' | 'mixed' | 'legacy'
 export type OutcomeMetric =
   | 'reworks'
   | 'elapsedMs'
@@ -201,98 +205,6 @@ export type ComparisonReport = {
   baseline: PeerStats
   groups: (Routing & PeerStats)[]
 }
-type ExperienceStats = {
-  bayes?: { versions: number }
-  origin?: RunOrigin
-  duty?: string
-  items?: number
-  firstItems?: number
-  tokenTasks?: number
-  costTasks?: number
-  agentId: string
-  tasks: number
-  samples: number
-  first: number
-  reworks: number
-  medianMs: number | null
-  medianTokens: number | null
-}
-export type Lesson = {
-  id: string
-  code: string
-  text: string
-  failures: number
-  tasks: number
-}
-export type Experience = {
-  strategy?: 'bayes' | 'offline'
-  networks?: {
-    agentId: string
-    origin: RunOrigin
-    modelId: string
-    modelVersion?: string
-    configVersion: string | number
-    status: 'collecting' | 'oneClass' | 'active' | 'shadow'
-    minimum: number
-    tasks: number
-    training?: number
-    testing?: number
-    pretrained?: number
-    personal?: number
-    goals?: number
-    hidden: number
-    parameters?: number
-    baseline?: number
-    loss?: number
-    blended?: number
-  }[]
-  lessons?: (Lesson & {
-    status: 'active' | 'watching' | 'resting' | 'muted'
-    origin: RunOrigin
-    taskType: string
-    duty: string
-    kind: string
-    repaired: number
-    used: number
-    first: number
-    baseline: number
-    baseFirst: number
-    title: string
-    recent: { id: string; title: string }[]
-  })[]
-  enabled: boolean
-  revision: number
-  policyVersion: string
-  minTasks: number
-  profiles: (ExperienceStats & {
-    providerId: string
-    modelId: string
-    modelVersion: string | null
-    configVersion: string | number
-    role: string
-    taskType: string
-    difficulty: string
-    assisted: number
-    failed: number
-    infrastructure: number
-    cancelled: number
-    unverified: number
-    medianMicros: number | null
-    recent: {
-      taskId: string
-      title: string
-      planVersion: number
-      nodeId: string
-      attemptId: string
-      at: string
-      outcome: string
-      source: string
-      rework: boolean
-      evidenceId?: string
-    }[]
-  })[]
-}
-export type ExperienceAction = 'enable' | 'disable' | 'rebuild' | 'reset' | 'mute' | 'unmute'
 export type Decision = {
   invocationId?: string
   kind: string
@@ -346,20 +258,8 @@ export type Recall = {
   reused?: number
   matches: { id: string; similarity: number; relevance?: number }[]
 }
-export type TerminalRow = {
-  seq: number
-  at: string
-  channel: 'stream' | 'message' | 'command' | 'stdout' | 'exit' | 'tool' | 'limit'
-  text: string
-}
-export type TerminalPacket = {
-  taskId: string
-  nodeId: string
-  invocationId: string
-  agentId: string
-  workspaceId: string
-  row: TerminalRow
-}
+export type TerminalPacket = import('./sse.mts').GlobalEventData<'orchestration_terminal'>
+export type TerminalRow = TerminalPacket['row']
 type EnvironmentStatus = 'ready' | 'warning' | 'blocked'
 export type EnvironmentReport = {
   adapter: { mode: 'snapshot' | 'live' | 'functions' | 'pytest' | 'go-test' | 'cargo-test' | 'joint' }
@@ -518,6 +418,12 @@ export type Task = {
     }[]
     reviewBatches?: { id: string; files: string[]; bytes: number; changes: number }[]
     planning?: {
+      conversationExecution?: boolean
+      runCompanion?: boolean
+      companionTest?: CompanionStamp
+      projectTypes?: true
+      independentReview?: boolean
+      requestedReviewer?: string
       discovery?: {
         visited: number
         total: number
@@ -692,6 +598,8 @@ export type Task = {
     acceptance?: { id: string; status: string }[]
     evidence: {
       id: string
+      planVersion?: number
+      subject?: { treeHash?: string }
       kind?: string
       adapter?: { version: number; id: string; mode: string }
       visual?: {
@@ -711,7 +619,17 @@ export type Task = {
       tests?: number
       detail?: string
       exitCode?: number
-      checks?: { file: string; passed: boolean }[]
+      checks?: {
+        file: string
+        passed: boolean
+        kind?: string
+        status?: string
+        detail?: string
+        tests?: number
+        passedTests?: number
+        skipped?: number
+        todo?: number
+      }[]
     }[]
   }
 }

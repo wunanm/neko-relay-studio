@@ -1,8 +1,8 @@
-import { keyedRows } from '../viewValues'
-import { useCommittedCallback } from '../services/useCommittedCallback'
-import { useState, useEffect, useRef } from 'react'
 import { Play, RefreshCw, Server } from 'lucide-react'
-import type { ProjectScript, LiveChoice } from '../services/core'
+import { useEffect, useRef, useState } from 'react'
+import type { LiveChoice, ProjectScript } from '../services/core'
+import { useCommittedCallback } from '../services/useCommittedCallback'
+import { keyedRows } from '../viewValues'
 import './ProjectRun.css'
 
 const empty: LiveChoice = {
@@ -52,7 +52,7 @@ export function useLiveProject(active: boolean, workspace: string) {
     setBusy(true)
     try {
       if (!bridge) throw Error('请在 Neko 桌面版使用真实项目验收。')
-      const list = (await bridge({ action: 'catalog', root: workspace.trim() })) as ProjectScript[]
+      const list = await bridge({ action: 'catalog', root: workspace.trim() })
       if (current !== rev.current) return
       if (!list.length) throw Error('没有发现 npm 脚本，请核对项目目录和 package.json。')
       setRows(list)

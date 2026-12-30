@@ -2,11 +2,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { JobRecord } from './contracts.mjs'
 import { errorInfo } from './errorInfo.mts'
-import { family } from './rules.mts'
-import { hostSettings } from './settings.mts'
-import { httpError } from './store.mts'
+import { skillFamily, targets } from './orchestration/drivers/legacyModels.mts'
 
-const targets = ['neko', 'claude', 'gpt', 'dsh', 'kimi', 'acp']
+import { hostSettings } from './settings.mts'
+import { httpError } from './storage.mts'
+
 const maxBytes = 16384
 const normalize = (root: string) =>
   process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root)
@@ -211,14 +211,7 @@ export function createSkills(
     return items
   }
   async function resolve(task: Workspace, model: string, core = false) {
-    const target =
-      model === 'neko' || model.startsWith('neko:')
-        ? family(model)
-        : model === 'neko-acp'
-          ? 'neko'
-          : ['dsh', 'kimi', 'acp'].includes(model)
-            ? model
-            : 'gpt'
+    const target = skillFamily(model)
     const items = (await read()).filter(
       (item) =>
         item.enabled &&

@@ -1,19 +1,13 @@
+import { CheckCircle2, CircleDashed, FileCode2, FileDiff, GitBranch, Monitor, Terminal } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import {
-  CheckCircle2,
-  CircleDashed,
-  FileCode2,
-  FileDiff,
-  GitBranch,
-  Monitor,
-  Terminal,
-  Workflow,
-} from 'lucide-react'
 import { coreLabel, nameOf, reasons } from '../services/core'
-import type { Chat } from './useChat'
-import type { DrawerTab, Job } from './api'
-import { graphLayers, type Step, type Progress } from './executionGraph'
+import { StatusBadge } from '../shared/StatusBadge'
+import type { DrawerTab, Job, Message } from './api'
+import { deliveryAdvice } from './deliveryAdvice'
+import { graphLayers, type Progress, type Step } from './executionGraph'
 import { useExecutionProgress } from './useExecutionProgress'
+import type { StreamModel } from './useStreamModel'
+import { VerificationBadges } from './VerificationBadges'
 import './executionCard.css'
 
 function identity(step: Step) {
@@ -69,7 +63,7 @@ function StepGraph({ steps, openFile }: { steps: Step[]; openFile: (file: string
                 </b>
                 <span>{step.goal || '执行任务'}</span>
                 <small>
-                  {coreLabel(step.status)}
+                  <StatusBadge status={step.status} label={coreLabel(step.status)} />
                   {step.dependsOn.length > 0 &&
                     ` · 依赖 ${step.dependsOn.map((id) => order.get(id)).join('、')}`}
                 </small>
@@ -92,32 +86,62 @@ function FileLink({ file, open }: { file: string; open: (file: string) => void }
     </button>
   )
 }
-function checks(info: Progress) {
-  const { test, build, status } = info
-  const reports: string[] = []
-  if (build) reports.push(`构建${coreLabel(build)}`)
-  if (test) {
-    const counts =
-      test.passed !== undefined && test.total !== undefined ? ` · ${test.passed}/${test.total}` : ''
-    reports.push(`测试${coreLabel(test.status)}${counts}`)
-  } else if (status === 'testing' || status === 'verifying') reports.push(coreLabel(status))
-  else if (['completed', 'awaiting_merge_approval'].includes(status)) reports.push('无自动测试报告')
-  return reports.join(' · ')
+function ExecutionCost({ cost }: { cost: NonNullable<Progress['cost']> }) {
+  const money = (n: number) =>
+    `¥${n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`
+  return (
+    <small className="n-exec-cost">
+      已结算 {money(cost.billed)} · 估算 {money(cost.estimated)} · 预留 {money(cost.held)} / 上限{' '}
+      {money(cost.ceiling)}
+      {!!cost.pending && ` · ${cost.pending} 笔待核账`}
+      {!!cost.awaitingUsage && ` · ${cost.awaitingUsage} 笔未返回用量`}
+      {!!cost.awaitingBill && ` · ${cost.awaitingBill} 笔已有用量待结算`}
+      {cost.unknown > 0 && ` · ${cost.unknown} 笔金额未知`}
+    </small>
+  )
 }
-export default function ExecutionCard({ job, chat }: { job: Job; chat: Chat }) {
-  const { host, progress, error, retry } = useExecutionProgress(job, chat.online)
+
+function DeliveryReport({ progress, active }: { progress?: Progress; active: boolean }) {
+  if (!progress) return null
+  const advice = active && deliveryAdvice(progress)
+  return (
+    <>
+      <VerificationBadges progress={progress} />
+      {advice && <small className="n-exec-check">下一步 · {advice}</small>}
+    </>
+  )
+}
+
+function statusText(status: string, progress?: Progress) {
+  if (status === 'awaiting_merge_approval') return '待确认合并'
+  if (status === 'completed') return progress?.files.length ? '已交付 · 已写入项目' : '已交付'
+  return coreLabel(status)
+}
+export default function ExecutionCard({
+  job,
+  chat,
+  delivery,
+}: {
+  job: Job
+  chat: StreamModel
+  delivery?: Message
+}) {
+  const { host, progress: received, error, retry } = useExecutionProgress(job, chat.online)
   const { follow, log } = chat
-  const newer = progress && job.updatedAt && job.updatedAt > progress.updatedAt
-  const status = progress && !newer ? progress.status : job.status
+  const progress = received && job.updatedAt && job.updatedAt > received.updatedAt ? undefined : received
+  const status = progress?.status ?? job.status
   const active = progress?.nodes.filter((step) => step.status === 'running') ?? []
   const step = active[0] ?? progress?.nodes[0]
   const tier = progress?.decisionTier
-  const checkReport = progress && checks(progress)
+  const cost = progress?.cost
   const complete = status === 'completed'
   const review = status === 'awaiting_merge_approval'
   const approval = status === 'awaiting_approval'
   const message =
-    progress?.reason && (reasons[progress.reason] ?? (approval ? '计划需人工核对' : '请打开进度查看详情'))
+    progress?.reason &&
+    (reasons[progress.budgetReason ?? ''] ??
+      reasons[progress.reason] ??
+      (approval ? '计划需人工核对' : '请打开进度查看详情'))
   const graph = tier === 'L2' && !!progress?.nodes.length
   function show(tab: DrawerTab, path?: string) {
     if (chat.pane) return chat.pane.openDrawer(tab, path, undefined, job.id)
@@ -129,20 +153,26 @@ export default function ExecutionCard({ job, chat }: { job: Job; chat: Chat }) {
     if (progress && follow.current && log.current) log.current.scrollTop = log.current.scrollHeight
   }, [progress, follow, log])
   return (
-    <article ref={host} className="n-exec" aria-label={`执行任务 · ${job.title}`} data-status={status}>
+    <article
+      ref={host}
+      className="n-exec"
+      data-id={delivery?.id}
+      tabIndex={-1}
+      aria-label={`执行任务 · ${job.title}`}
+      data-status={status}
+    >
       <div className="n-exec-inner">
         <div className="n-exec-head">
-          <span className="n-exec-tier">
-            <Workflow size={15} aria-hidden="true" />
-            {tier ?? '调度'}
-            {progress?.verificationTier && ` · ${progress.verificationTier}`}
-          </span>
           <strong>{job.title}</strong>
           <span role="status" className="n-exec-status">
             {complete ? <CheckCircle2 size={14} /> : <CircleDashed size={14} />}
-            {review ? '待确认合并' : coreLabel(status)}
+            {statusText(status, progress)}
           </span>
         </div>
+        {complete && delivery?.text && (
+          <p className="n-exec-delivery">{delivery.collapsed ? '已隐藏这条交付摘要' : delivery.text}</p>
+        )}
+        {review && <small className="n-exec-warning">改动在副本中，原项目尚未写入</small>}
         {graph && progress ? (
           <>
             <div className="n-exec-sub">
@@ -168,7 +198,8 @@ export default function ExecutionCard({ job, chat }: { job: Job; chat: Chat }) {
             )}
           </>
         )}
-        {checkReport && <small className="n-exec-check">{checkReport}</small>}
+        <DeliveryReport progress={progress} active={!error && chat.online} />
+        {cost && <ExecutionCost cost={cost} />}
         {message && <small>{message}</small>}
         {!chat.online ? (
           <small>已离线，显示上次同步的进度</small>

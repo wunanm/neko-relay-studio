@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { JobRecord, JobState, SqlStore, TokenCount } from '../contracts.mjs'
 import { required } from '../required.mts'
-import { CompletionTrace } from './drivers/shared/completionTrace.mts'
 import { budgetIssue } from './dailyBudget.mts'
+import { consultationAgent } from './drivers/legacyModels.mts'
+import { CompletionTrace } from './drivers/shared/completionTrace.mts'
 
 const conflict = (message: string) => Object.assign(Error(message), { status: 409 })
 
@@ -49,7 +50,7 @@ export function beginConsultation(
 ) {
   const id = `chat-${request || randomUUID()}`,
     now = new Date().toISOString()
-  const agent = /^(gpt-|o[1-9])/.test(model) ? 'codex' : model
+  const agent = consultationAgent(model)
   const snapshot = {
     kind: 'consultation',
     reservedAt: now,

@@ -1,12 +1,13 @@
-import { installMemory, installFromFolder, memoryInstalled } from './memoryAssets.mts'
-import { trimPackages } from './packageRetention.mts'
-import path from 'node:path'
+import { lstatSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
-import { profileStore, readJson, writeJson, exists } from './profileStore.mts'
-import { compare, feedAddress, updateStore, installOnExit, checkSetup } from './updates.mts'
+import path from 'node:path'
+import { installFromFolder, installMemory, memoryInstalled } from './memoryAssets.mts'
+import { trimPackages } from './packageRetention.mts'
 import { archiveRuntime, inspectRuntime } from './portableRuntime.mts'
-
+import { exists, profileStore, readJson, writeJson } from './profileStore.mts'
 import type { ReleaseConfig } from './updates.mts'
+import { checkSetup, compare, feedAddress, installOnExit, updateStore } from './updates.mts'
+
 type Action = {
   action: string
   version?: string
@@ -16,6 +17,7 @@ type Action = {
   url?: string
 }
 type Options = {
+  onChange?: () => void
   profile: string
   version: string
   config?: ReleaseConfig
@@ -31,6 +33,7 @@ type Options = {
   install?: typeof installOnExit
 }
 export function maintenance({
+  onChange,
   profile,
   version,
   config,
@@ -95,9 +98,14 @@ export function maintenance({
     return error instanceof Error ? error.message : String(error)
   }
   async function beforeStart() {
-    state = (await exists(settings))
-      ? await readJson(settings)
-      : { source: config?.feed || '', auto: !!config?.feed }
+    // On Windows the first asynchronous fs completion can be delayed until
+    // Chromium is ready. Only read small, regular bootstrap files inline.
+    const windows = process.platform === 'win32'
+    const info = windows ? lstatSync(settings, { throwIfNoEntry: false }) : undefined
+    if (info?.isFile() && info.size <= 65536)
+      state = JSON.parse(readFileSync(settings, 'utf8').replace(/^\uFEFF/, ''))
+    else if (windows ? info : await exists(settings)) state = await readJson(settings)
+    else state = { source: config?.feed || '', auto: !!config?.feed }
     verifySwitch()
     // An older installer may have been cancelled after preparing the previous
     // task database. Do not open that database in the still-installed version.
@@ -130,7 +138,7 @@ export function maintenance({
     } else if (
       !booting &&
       state.version !== version &&
-      (await exists(store.live)) &&
+      (windows ? lstatSync(store.live, { throwIfNoEntry: false }) : await exists(store.live)) &&
       (await readdir(store.live)).length
     ) {
       await store.save('before-upgrade')
@@ -156,15 +164,7 @@ export function maintenance({
     }
     timer = setInterval(poll, 5 * 60000)
     timer.unref()
-    if (
-      process.platform === 'win32' &&
-      config &&
-      !busy &&
-      !finished &&
-      !candidate &&
-      !state.pending &&
-      state.previous
-    ) {
+    if (config && !busy && !finished && !candidate && !state.pending && state.previous) {
       // Cache collection runs in the background. An explicit action waits for it
       // without competing with the initial automatic check.
       cleanup = trimPackages(store.root, state, updates.load, candidate).then(
@@ -201,6 +201,7 @@ export function maintenance({
     if (!config) throw Error('源码和未签名构建无法使用安装更新。')
     if (!source) throw Error('请先指定更新目录或 HTTPS 清单。')
     progress = '正在核验更新清单'
+    onChange?.()
     candidate = undefined
     const next = await updates.load(source)
     const direction = compare(next.release.version, version)
@@ -222,6 +223,7 @@ export function maintenance({
     }
     if (restore) await store.verify(restore)
     progress = '正在下载安装包并校验签名'
+    onChange?.()
     const file = await updates.stage(next)
     candidate = { ...next, file, restore }
     await persist({
@@ -353,6 +355,7 @@ export function maintenance({
     }
     if (action === 'localMemory') {
       progress = '正在验证本机语义模型'
+      onChange?.()
       if (input.local) {
         const folder = await pick('model')
         if (folder) await installFromFolder(profile, folder)
@@ -401,6 +404,7 @@ export function maintenance({
     } finally {
       progress = ''
       busy = false
+      onChange?.()
     }
     return view()
   }

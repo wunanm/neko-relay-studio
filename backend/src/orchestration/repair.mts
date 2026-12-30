@@ -1,7 +1,7 @@
-import type { JobState, CaseItem, RuntimeMember } from '../contracts.mjs'
-import { includeExtras } from './reviewedChanges.mts'
-import { integratedFiles, integrate } from './merge.mts'
+import type { CaseItem, JobState, RuntimeMember } from '../contracts.mjs'
+import { integrate, integratedFiles } from './merge.mts'
 import { countedCalls } from './recovery.mts'
+import { includeExtras } from './reviewedChanges.mts'
 import { assignedTo, handoff } from './scheduler.mts'
 import { transition } from './workflow.mts'
 
@@ -175,7 +175,16 @@ export function escalateRecovery(
     countedCalls(state.invocations) + 1 + rerun.length + Number(!!state.planning.visual) > maxCalls ||
     (state.startedAt && Date.parse(now) - Date.parse(state.startedAt) >= maxWallMs)
   ) {
-    return transition(state, { type: 'requestRevision', reason: 'BUDGET_EXCEEDED' })
+    return transition(
+      {
+        ...state,
+        budgetReason:
+          state.startedAt && Date.parse(now) - Date.parse(state.startedAt) >= maxWallMs
+            ? 'TIME_LIMIT'
+            : 'CALL_LIMIT',
+      },
+      { type: 'requestRevision', reason: 'BUDGET_EXCEEDED' }
+    )
   }
   const note = feedbackTail(feedback)
   logRevision(state, 'escalation', reason, rerun, note, now)
@@ -253,6 +262,11 @@ export function repair(
         Object.assign(criterion, { status: 'pending', evidenceIds: [] })
       state.testResult = state.buildResult = state.projectRun = state.subjectHash = undefined
     }
+    if (exhausted && round <= limit)
+      state.budgetReason =
+        Date.parse(now) - Date.parse(state.startedAt ?? '') >= state.policy.budgets.maxWallMs
+          ? 'TIME_LIMIT'
+          : 'CALL_LIMIT'
     return transition(state, {
       type: 'requestRevision',
       reason: exhausted && round <= limit ? 'BUDGET_EXCEEDED' : 'REWORK_LIMIT',

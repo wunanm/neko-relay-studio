@@ -1,18 +1,16 @@
-import { uiPreferences } from '../services/uiPreferences'
-import { useOnChange } from '../useOnChange'
-import type { PhoneScope } from '../types/phone'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useRecycle } from '../channels/RecycleBin'
-import type { Summary } from '../services/core'
 import { useSceneSelection } from '../components/SceneGallery'
-import { rememberTerminal } from '../services/terminalPosition'
-import { useCallback, useEffect, useState } from 'react'
-import type { InlineComment } from '../types/relay'
 import { rowMeta } from '../components/taskRows'
-
-import React from 'react'
-import { useTaskSync } from './useTaskSync'
-import { createProjectFilters } from './useProjectIndex'
+import type { Summary } from '../services/core'
+import { rememberTerminal } from '../services/terminalPosition'
+import { uiPreferences } from '../services/uiPreferences'
+import type { PhoneScope } from '../types/phone'
+import type { InlineComment } from '../types/relay'
+import { useOnChange } from '../useOnChange'
 import { useKeyboardShortcuts } from './useKeyboardShortcuts'
+import { createProjectFilters } from './useProjectIndex'
+import { useTaskSync } from './useTaskSync'
 export type PaneTab = 'chat' | 'relay' | 'diff' | 'terminal' | 'files' | 'preview'
 export type Workspace = ReturnType<typeof useWorkspace>
 export function useWorkspace() {
@@ -53,18 +51,8 @@ export function useWorkspace() {
   const [phoneScope, setPhoneScope] = useState<PhoneScope>()
   // Mount on first use and keep the draft when the dialog closes.
   const [modalOpen, setModalOpen] = useState<boolean>()
-  const [startGroup, groupFirst] = useState(false)
-  useEffect(() => {
-    if (!inbox) groupFirst(false)
-  }, [inbox])
   function newTask() {
-    if (worker) {
-      setModalOpen(true)
-      return
-    }
-    linkConversation(undefined)
-    groupFirst(true)
-    setInbox(true)
+    setModalOpen(true)
   }
   const [starter, setStarter] = useState<{ id?: string; page?: boolean }>()
   const [pluginDraft, setPluginDraft] = useState('')
@@ -176,7 +164,6 @@ export function useWorkspace() {
     setSelectedId,
     modalOpen,
     setModalOpen,
-    startGroup,
     newTask,
     starter,
     setStarter,

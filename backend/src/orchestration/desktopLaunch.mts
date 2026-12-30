@@ -2,6 +2,8 @@ import type { DraftInput, JobRecord, JobState, RuntimeMember, SqlStore } from '.
 import { errorInfo } from '../errorInfo.mts'
 import { usesProjectTests } from './adapterCatalog.mts'
 import { validRates } from './ledger.mts'
+import { conversationConsent } from './localReview.mts'
+import { hasMemberConsent } from './memberConsent.mts'
 import { planDigest } from './planner.mts'
 import { countedCalls } from './recovery.mts'
 import { changeGrant, fail, hash } from './taskDefinition.mts'
@@ -9,8 +11,9 @@ import { transition } from './workflow.mts'
 
 // This capability only travels down the original desktop dispatch. Recovery,
 // command replay, and a later dispatch cannot reconstitute it from SQLite.
+type LaunchPreview = Readonly<{ channelId: string; channelRevision?: number; binding?: string }>
 export type FirstPlan = {
-  prepare: (draft: JobRecord) => Promise<void>
+  prepare: (draft: JobRecord, preview?: LaunchPreview) => Promise<void>
   approve: (draft: JobRecord, now: string, db: SqlStore) => JobState
 }
 
@@ -46,6 +49,8 @@ function consentHash(task: JobRecord) {
     root: task.workspacePath,
     selection,
     budgets: policy.budgets,
+    ...conversationConsent(planning),
+    ...(planning?.conversationExecution && planning.draftUnit && { draftCommand: task.command }),
     memory,
     authorizedApis,
     files,
@@ -72,7 +77,12 @@ export function bindLaunch(
   const { maxCost } = state.policy.budgets
   const billing = ids.flatMap((id) => {
     const agent = pool.find((a) => a.agentId === id)
-    if (!agent || (agent.explicit && (!agent.priced || !state.authorizedApis?.includes(id))))
+    if (
+      !agent ||
+      (agent.explicit &&
+        (!hasMemberConsent(state, agent) ||
+          (!agent.priced && !(agent.acpFiles && agent.runNative && !agent.metered))))
+    )
       fail(403, 'REVIEW_PLAN', '请确认本次任务的执行成员。')
     if (!agent.metered && !agent.priced) return []
     if (
@@ -128,14 +138,58 @@ export function checkLaunchBudget(state: JobState) {
     fail(409, 'BUDGET_EXCEEDED', '计划需要的调用次数超出创建时确认的上限。')
 }
 
+function validateBilledAgent(
+  current: RuntimeMember | undefined,
+  item: NonNullable<NonNullable<JobState['launch']>['billing']>[number]
+) {
+  if (
+    !current?.priced ||
+    !current.current?.() ||
+    !current.connection ||
+    !current.billingRates ||
+    current.providerId !== item.providerId ||
+    current.modelId !== item.modelId ||
+    hash(current.connection) !== hash(item.connection) ||
+    hash(current.billingRates) !== item.ratesHash
+  )
+    fail(409, 'CONNECTION_CHANGED', '计费成员或费率已变化。')
+}
+
+export function checkCompanionBilling(
+  job: JobRecord,
+  pool: RuntimeMember[],
+  room?: { revision: number; preferences?: { project?: { id: string } | null } }
+) {
+  const state = job.orchestration,
+    launch = state.launch
+  if (
+    !state.planning?.conversationExecution ||
+    !(state.planning.runCompanion || state.planning.projectTypes) ||
+    !launch?.billing?.length ||
+    state.planVersion !== 1
+  )
+    return
+  if (!room || room.revision !== launch.channelRevision || room.preferences?.project?.id !== launch.binding)
+    fail(409, 'CHANNEL_CHANGED', '会话成员或项目绑定有变化，请重新确认。')
+  if (!launch.grantDigest || launch.grantDigest !== hash(state.grants))
+    fail(409, 'REVIEW_PLAN', '原有计费授权已变化，请重新确认。')
+  for (const item of launch.billing)
+    validateBilledAgent(
+      pool.find((a) => a.agentId === item.agentId),
+      item
+    )
+}
+
 // Prepare read-only snapshots before opening a write transaction. The actual
 // grant, approval and plan are committed together, or all left for review.
 export function firstPlanApproval({
   prepareProject,
+  verifyPlanConsent,
   store,
   resources,
   members,
 }: {
+  verifyPlanConsent?: (draft: JobRecord) => void
   prepareProject: (draft: JobRecord) => Promise<(state: JobState) => void>
   store: { channel: (id: string) => { revision: number; preferences?: { project?: { id: string } | null } } }
   resources: Parameters<typeof changeGrant>[4]
@@ -145,7 +199,10 @@ export function firstPlanApproval({
   let reason: string | undefined
   let apply: ((state: JobState) => void) | undefined
   let used = false
-  function confirmChannel(id: string, launch: NonNullable<JobState['launch']>) {
+  function confirmChannel(
+    id: string,
+    launch: Pick<NonNullable<JobState['launch']>, 'binding' | 'channelRevision'>
+  ) {
     const room = store.channel(id)
     if (
       room.revision !== launch.channelRevision ||
@@ -153,11 +210,20 @@ export function firstPlanApproval({
     )
       fail(409, 'CHANNEL_CHANGED', '会话成员或项目绑定有变化，请重新确认。')
   }
+  function grantsIntact(state: JobState, launch: NonNullable<JobState['launch']>) {
+    return launch.grantDigest ? hash(state.grants) === launch.grantDigest : !state.grants.length
+  }
   return {
-    async prepare(draft) {
+    async prepare(draft, preview) {
       const state = draft.orchestration
       if (state.status !== 'awaiting_approval' || state.planVersion !== 1 || state.replans?.length) return
       try {
+        if (state.planning?.runCompanion)
+          fail(403, 'COMPANION_APPROVAL', '须在桌面确认计划和配套测试后执行。')
+        if (state.planning?.projectTypes)
+          fail(403, 'PROJECT_TYPES_APPROVAL', '请在桌面核对本机项目类型检查范围。')
+        if (preview) confirmChannel(preview.channelId, preview)
+        if (state.launch?.binding && draft.channelId) confirmChannel(draft.channelId, state.launch)
         checkLaunchBudget(state)
         planHash = planDigest(state, hash)
         if (planHash !== state.planHash) fail(409, 'REVIEW_PLAN', '计划已变化。')
@@ -182,7 +248,7 @@ export function firstPlanApproval({
       const review = (reason: string) => ({ ...state, launch: { ...launch, autoStart: false, reason } })
       if (reason) return review(reason)
       if (
-        state.grants.length ||
+        !grantsIntact(state, launch) ||
         state.approvals.length ||
         needsReview(state) ||
         state.project?.reviewedExtras ||
@@ -201,6 +267,7 @@ export function firstPlanApproval({
       try {
         checkLaunchBudget(state)
         if (draft.channelId) confirmChannel(draft.channelId, launch)
+        verifyPlanConsent?.(draft)
         const next = transition(
           state,
           {
@@ -214,7 +281,7 @@ export function firstPlanApproval({
           { actor, now, planHash }
         )
         next.launch = { ...launch, startedAt: now }
-        next.grants = []
+        next.grants = launch.grantDigest ? [...state.grants] : []
         if (next.project) next.project = { ...next.project }
         apply?.(next)
         if (launch.billing?.length) {
@@ -227,17 +294,8 @@ export function firstPlanApproval({
           for (const item of launch.billing) {
             if (!assigned.includes(item.agentId)) continue
             const current = pool.find((a) => a.agentId === item.agentId)
-            if (
-              !current?.priced ||
-              !current.current?.() ||
-              !current.connection ||
-              !current.billingRates ||
-              current.providerId !== item.providerId ||
-              current.modelId !== item.modelId ||
-              hash(current.connection) !== hash(item.connection) ||
-              hash(current.billingRates) !== item.ratesHash
-            )
-              fail(409, 'CONNECTION_CHANGED', '计费成员或费率已变化。')
+            validateBilledAgent(current, item)
+            if (launch.grantDigest) continue
             const calls =
               maxCalls - countedCalls(state.invocations) - assigned.filter((id) => id !== item.agentId).length
             changeGrant(

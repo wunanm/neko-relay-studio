@@ -323,9 +323,30 @@ dialog::backdrop {
   border-radius: 16px;
   flex: none;
 }
-.badge.waiting {
+.badge.waiting,
+.badge[data-tone="warn"] {
   color: #ffcf99;
   background: #433229;
+}
+.badge[data-tone="danger"] {
+  color: #ffc0cd;
+  background: #47232f;
+}
+.badge[data-tone="neutral"] {
+  color: #e1d9ee;
+  background: #393143;
+}
+.badge[data-tone="info"] {
+  color: #bfdcff;
+  background: #213552;
+}
+.badge[data-tone] svg {
+  vertical-align: -0.14em;
+}
+.badge[data-tone] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  flex-shrink: 1;
 }
 progress {
   width: 100%;
@@ -428,6 +449,29 @@ pre {
   color: #f6abbf;
 }
 
+#offline.retained:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #816140;
+  background: #3c2d1c;
+  color: #ffe0a6;
+  font-size: 13px;
+  margin: 6px 0;
+}
+#offline.retained button {
+  min-width: 5em;
+  padding: 5px;
+  color: inherit;
+  font-size: 12px;
+}
+main:has(#offline.retained:not([hidden])):has(#chat:not([hidden]) #channelView:not([hidden])) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
 /* Keep the composer anchored while only the message list scrolls. */
 body:has(#chat:not([hidden]) #channelView:not([hidden])) {
   display: grid;
@@ -875,4 +919,74 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 }
 .phone-approval {
   padding: 0;
+}
+
+.patch-block {
+  margin: 0.65rem 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.patch-block summary {
+  padding: 10px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.patch-block pre {
+  border-radius: 0;
+  margin: 0;
+  padding: 4px 8px;
+  tab-size: 2;
+}
+.patch-block .context {
+  color: var(--muted);
+}
+.phone-approval .review-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.review-actions button {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+.revision-phone {
+  display: grid;
+  gap: 10px;
+  margin-block: 12px;
+}
+.revision-phone label:has(input) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.revision-phone input[type="checkbox"] {
+  height: 20px;
+  width: 20px;
+}
+.revision-phone textarea {
+  width: 100%;
+  min-height: 116px;
+}
+.approval-meta summary {
+  font-size: 13px;
+  color: var(--muted);
+  padding-block: 8px;
+}
+
+.phone-delivery-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.phone-delivery-progress progress {
+  flex: 1 1 72px;
+  min-width: 0;
+  width: 100%;
+  accent-color: var(--green);
+}
+.phone-delivery-progress small {
+  font-variant-numeric: tabular-nums;
 }

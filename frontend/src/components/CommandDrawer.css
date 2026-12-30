@@ -1,18 +1,19 @@
-.orca-modal-backdrop.ns-drawer-layer {
-  padding: 0;
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-end;
+dialog.ns-command-drawer::backdrop {
   background: #09070f66;
   backdrop-filter: none;
 }
-.is-desktop .ns-drawer-layer {
+:where(.is-desktop) dialog.ns-command-drawer[open] {
   top: 34px;
+  --drawer-height: calc(100% - 34px);
 }
-.ns-drawer-layer .ns-command-drawer {
+dialog.ns-command-drawer[open] {
+  position: fixed;
+  inset: 0 0 0 auto;
   width: min(674px, 100%);
-  height: 100%;
+  max-width: 100%;
+  height: var(--drawer-height, 100%);
   max-height: none;
+  color: var(--fg-0);
   border-radius: 0;
   margin: 0;
   --drawer-gutter: 20px;
@@ -89,7 +90,7 @@
   display: flex;
   align-items: center;
 }
-.ns-drawer-layer .ns-command-drawer .orca-modal-foot > button {
+dialog.ns-command-drawer[open] .orca-modal-foot > button {
   flex-shrink: 0;
   min-height: 34px;
 }
@@ -98,7 +99,7 @@
   outline-offset: 2px;
 }
 @media (max-width: 620px) {
-  .ns-drawer-layer .ns-command-drawer {
+  dialog.ns-command-drawer[open] {
     --drawer-gutter: 12px;
     border: 0;
     scroll-padding-bottom: 132px;
@@ -128,7 +129,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ns-drawer-layer .ns-command-drawer {
+  dialog.ns-command-drawer[open] {
     animation: n-config-enter 0.18s ease-out;
   }
   @keyframes n-config-enter {
@@ -139,11 +140,11 @@
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .orca-modal-backdrop.ns-drawer-layer {
+  dialog.ns-command-drawer::backdrop {
     background: var(--bg-0);
     backdrop-filter: none;
   }
-  .ns-drawer-layer .ns-command-drawer {
+  dialog.ns-command-drawer[open] {
     box-shadow: none;
     border-left: 1px solid currentColor;
   }

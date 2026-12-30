@@ -1,9 +1,10 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { appEvents } from '../../services/appEvents'
+import type { TerminalPacket } from '../../services/core'
+import { core, type Entry, registerNames, type Task, taskSummary } from '../../services/core'
+import { collect, type Lanes, laneKey, recent, snapshotPump } from '../../services/observation'
 import { useOnChange } from '../../useOnChange'
 import { ensureValue } from '../../viewValues'
-import { collect, laneKey, recent, snapshotPump, type Lanes } from '../../services/observation'
-import type { TerminalPacket } from '../../services/core'
-import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
-import { core, registerNames, taskSummary, type Entry, type Task } from '../../services/core'
 
 import type { CoreView, DeskProps } from './types'
 export const note = (e: unknown) => (e instanceof Error ? e.message : '请求失败')
@@ -13,8 +14,7 @@ export function useTaskSnapshot({ id, online, stream, updatedAt, onSync }: DeskP
   useEffect(() => {
     let queue: Lanes = new Map(),
       timer = 0
-    function receive(e: Event) {
-      const p = (e as CustomEvent<TerminalPacket>).detail
+    function receive(p: TerminalPacket) {
       if (p?.taskId !== id || !p.row?.seq) return
       queue = collect(queue, [p])
       if (!timer)
@@ -35,10 +35,10 @@ export function useTaskSnapshot({ id, online, stream, updatedAt, onSync }: DeskP
           })
         }, 64)
     }
-    window.addEventListener('neko:terminal', receive)
+    const unsubscribe = appEvents.terminal.subscribe(receive)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('neko:terminal', receive)
+      unsubscribe()
     }
   }, [id])
   const current = useMemo(() => {

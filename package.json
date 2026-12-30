@@ -6,9 +6,16 @@
   ],
   "scripts": {
     "clean": "node scripts/clean-workspace.mts",
+    "clean:preview": "node scripts/clean-workspace.mts --dry-run",
     "build:workspace": "node scripts/build-pool.mts",
+    "version:sync": "node scripts/verify-versions.mts --write",
     "build:node": "node scripts/build-node.mts",
     "verify": "npm --prefix frontend run verify",
     "test": "npm --prefix backend test"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3",
+    "zod": "4.1.12"
   }
 }

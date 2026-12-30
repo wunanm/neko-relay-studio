@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { type TestContext, test } from 'node:test'
-import type { AgentRun } from '../contracts.mjs'
+import type { AgentRun, JobRecord } from '../contracts.mjs'
+import { triageSchema } from './decisionRouter.mts'
 import { boundedTriage } from './engine/turnExecutor.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
 import { checkCandidate } from './project.mts'
 import { reviewerLimit } from './review.mts'
+import { triagePrompt } from './tieredPlan.mts'
 
 const textOnly = { textOnly: true, generateTests: false, proposeFiles: false }
 const team = { mode: 'auto', size: 1, parallelism: 1 }
@@ -95,6 +97,50 @@ test('L0 text skips the planner while retaining the V0 delivery receipt', async 
     ['execution']
   )
   assert.equal(s.documents['result.md'], '解释')
+})
+test('explicit conversation triage sends one complete file list and keeps every scope restriction', () => {
+  const files = ['src/id.ts', 'src/Relay.ts', 'src/Tool.ts']
+  const command = '在 src/id.ts 导出辅助函数，并在 src/Relay.ts 和 src/Tool.ts 的请求校验处复用它'
+  const input = {
+    command,
+    orchestration: {
+      planning: { files, conversationExecution: true, references: ['doc.md'], forbiddenPaths: ['private/'] },
+      recon: { explicitPaths: files, candidatePaths: [] },
+      context: { conversation: { history: [], attachments: [] } },
+    },
+  }
+  const raw = triagePrompt(input as unknown as JobRecord)
+  const data = JSON.parse(raw)
+  assert.deepEqual(data.schema, triageSchema)
+  assert.equal(data.command, command)
+  assert.deepEqual(data.requiredPaths, files)
+  assert.deepEqual(data.readOnly, ['doc.md'])
+  assert.deepEqual(data.forbiddenPaths, ['private/'])
+  assert.equal(raw.split(JSON.stringify(files)).length, 2)
+  assert(!raw.includes('matchedLiterals'))
+  assert.match(data.instruction, /routine_code/)
+  assert.match(data.instruction, /escalate_complex/)
+  assert.match(data.instruction, /512 tokens/)
+  assert(Buffer.byteLength(raw) < 1600)
+  for (const recon of [
+    { explicitPaths: files.slice(1), candidatePaths: [] },
+    { explicitPaths: files, candidatePaths: ['src/another.ts'] },
+  ]) {
+    const fallback = triagePrompt({
+      ...input,
+      orchestration: { ...input.orchestration, recon },
+    } as unknown as JobRecord)
+    assert.deepEqual(JSON.parse(fallback).confirmedPaths, recon.explicitPaths)
+  }
+  const history = [{ sender: 'user', text: '保留字段' }]
+  const quotedReply = { sender: 'agent', text: '按既有约束操作' }
+  const context = { conversation: { history, quotedReply } }
+  const referenced = JSON.parse(
+    triagePrompt({ ...input, orchestration: { ...input.orchestration, context } } as unknown as JobRecord)
+  )
+  assert.deepEqual(referenced.recent, history)
+  assert.deepEqual(referenced.quotedReply, quotedReply)
+  assert.match(referenced.instructionScope, /问答仅供理解需求/)
 })
 test('L1 sends exactly one bounded triage request and never sends the local topology', async (t) => {
   const { input, launch, request, calls } = await sample(t, [triage, '完成'])

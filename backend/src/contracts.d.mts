@@ -29,6 +29,7 @@ export interface FlightProgress {
   preview?: string
 }
 export type TurnResult = import('./orchestration/native.mts').NativeStepResult & {
+  targetChecks?: import('./orchestration/targetedChecks.mjs').TargetCheck[]
   toolEvent?: RecordedCall['tool']
   proposal?: Pick<NonNullable<JobState['scopeDrafts']>[string], 'changes' | 'files' | 'baselineHash'>
 }
@@ -208,7 +209,11 @@ export interface RecordedCall {
     usage?: TokenCount
   }[]
 }
-export type DecisionTier = 'L0' | 'L1' | 'L2'
+
+import type { DecisionTier } from '../../packages/protocol/enums.mts'
+import type { CompanionStamp } from '../../packages/protocol/index.mts'
+
+export type { DecisionTier }
 export type VerificationTier = 'V0' | 'V1' | 'V2'
 export interface ReconSnapshot {
   isGitRepo: boolean
@@ -216,6 +221,13 @@ export interface ReconSnapshot {
   dirtyPaths: string[]
   explicitPaths: string[]
   candidatePaths: string[]
+  candidateHints?: {
+    path: string
+    score: number
+    matchedSymbols?: string[]
+    matchedLiterals?: string[]
+    lines?: number
+  }[]
   totalTrackedFiles: number
   detectedRunners: ('node_test' | 'vitest' | 'pytest' | 'cargo' | 'tsc' | 'biome')[]
   elapsedMs: number
@@ -269,6 +281,7 @@ export interface JobState {
   workflow: string
   integrationBudget?: object
   blockedReason?: string
+  budgetReason?: string
   failureReason?: string
   blockedNodeId?: string
   assignments: Record<string, string>
@@ -366,7 +379,7 @@ export interface JobState {
     }
   >
   projectRun?: { status: string; detail?: string; failure?: TestFailure }
-  buildResult?: { status: string; detail?: string; failure?: TestFailure }
+  buildResult?: { status: string; partial?: boolean; detail?: string; failure?: TestFailure }
   reservations: {
     id: string
     taskId: string
@@ -416,6 +429,7 @@ export interface JobState {
     channelRevision?: number
     binding?: string
     consentHash?: string
+    grantDigest?: string
     billing?: {
       agentId: string
       providerId: string
@@ -538,6 +552,8 @@ export interface WorkNode {
   endedAt?: string
 }
 export type TaskApproval = {
+  reviewedCompanion?: CompanionStamp
+  reviewedProjectTypes?: true
   gate: string
   decision: string
   planHash?: string
@@ -561,6 +577,7 @@ export interface RuntimePolicy {
   unknownResources: { grantsAllowed: boolean; allowedKinds: string[] }
 }
 export interface ProjectSettings {
+  companions?: Record<string, string>
   writebackSource?: Record<string, string | null>
   workspaceIdentity?: string
   [property: string]: unknown
@@ -613,6 +630,16 @@ export interface PlanningSettings {
   references: string[]
   test: string | null
   proposeFiles: boolean
+  conversationExecution?: boolean
+  autoScopeLimit?: number
+  forbiddenPaths?: string[]
+  independentReview?: boolean
+  requestedReviewer?: string
+  runCompanion?: boolean
+  companionTest?: CompanionStamp
+  projectTypes?: true
+  reviewRoot?: string
+  draftUnit?: boolean
   engineering: boolean
   files: string[]
   fileOps: ProjectSettings['fileOps']
@@ -645,6 +672,7 @@ export interface TrialAttempt {
   difficulty?: string
   duty?: string
   taskType?: string
+  targetChecks?: import('./orchestration/targetedChecks.mjs').TargetCheck[]
   checks?: { passed: boolean; file?: string }[]
   observations?: {
     evidenceId: string
@@ -707,6 +735,7 @@ export interface TestReceipt {
   tests?: number
   targets?: object[]
   skipped?: number
+  todo?: number
   failures?: number
   discovered?: number
   baselineHash?: string

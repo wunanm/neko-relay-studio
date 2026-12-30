@@ -81,7 +81,7 @@ function atomic<T>(db: SqlStore, fn: () => T) {
 export function installChannels(db: SqlStore) {
   atomic(db, () => {
     const version = required(required(db.prepare('PRAGMA user_version').get(), 'get').user_version, 'version')
-    check(Number(version) <= 2, '数据库版本较新，请升级 Neko 后打开。', 409)
+    check(Number(version) <= 3, '数据库版本较新，请升级 Neko 后打开。', 409)
     db.exec(`CREATE TABLE IF NOT EXISTS core_channels(
       id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('group','direct')),
       revision INTEGER NOT NULL DEFAULT 1,created TEXT NOT NULL,updated TEXT NOT NULL);
@@ -117,6 +117,9 @@ export function installChannels(db: SqlStore) {
         .some((column) => column.name === 'hidden')
     )
       db.exec('ALTER TABLE core_room ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0')
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS room_by_batch ON core_room(channel_id,json_extract(profile,'$.batch')) WHERE sender='user' AND kind='ask'"
+    )
     installUsage(db)
     db.exec(`CREATE TABLE IF NOT EXISTS channel_rounds(
       root TEXT PRIMARY KEY,channel_id TEXT NOT NULL REFERENCES core_channels(id) ON DELETE CASCADE,
@@ -149,9 +152,15 @@ export function linkTask(db: SqlStore, task: JobRecord, channelId?: string) {
 
 // Old consultations already have stable invocation keys. Join receipts in place,
 // without rewriting the original account snapshots or including private peers.
-const receiptScope = `(json_extract(snapshot,'$.channelId')=? OR
- (json_extract(snapshot,'$.channelId') IS NULL AND invocation_id IN
- (SELECT 'chat-'||id FROM core_room WHERE channel_id=? AND peer='' AND target IS NOT NULL)))`
+// Drive the fallback from this channel's messages and probe the unique
+// invocation ID. NULL channel IDs are common on older task receipts.
+const receiptScope = `rowid IN (
+  SELECT rowid FROM (SELECT rowid FROM core_ledger
+    WHERE json_extract(snapshot,'$.channelId')=? ORDER BY rowid DESC LIMIT 100)
+  UNION ALL
+  SELECT l.rowid FROM core_room m CROSS JOIN core_ledger l
+    WHERE m.channel_id=? AND m.peer='' AND m.target IS NOT NULL
+      AND l.invocation_id='chat-'||m.id AND json_extract(l.snapshot,'$.channelId') IS NULL)`
 export function channel(db: SqlStore, id: string) {
   const row = db.prepare('SELECT * FROM core_channels WHERE id=?').get(id) as Channel | undefined
   check(row, '找不到会话', 404)
@@ -181,13 +190,11 @@ export function channel(db: SqlStore, id: string) {
     .get(id) as ChannelUsage | undefined) ?? { calls: 0, tokens: 0, missing: 0, unknown: 0 }
   return row
 }
-export function channelReceipts(db: SqlStore, id: string, keys: string[] | undefined = undefined) {
+export function receiptQuery(keys = false) {
   const filter = keys
     ? "invocation_id IN (SELECT 'chat-'||value FROM json_each(?)) AND json_extract(snapshot,'$.channelId')=?"
     : receiptScope
-  return (
-    db
-      .prepare(`SELECT agent_id agentId,provider,model,phase,input_tokens input,output_tokens output,
+  return `SELECT agent_id agentId,provider,model,phase,input_tokens input,output_tokens output,
     json_extract(snapshot,'$.billedMicros') billed,updated_at at,
     json_extract(snapshot,'$.profile.memberId') memberId,json_extract(snapshot,'$.profile.driverId') driver,
     json_extract(snapshot,'$.profile.reasoningEffort') effort,json_extract(snapshot,'$.usage.cached') cached,
@@ -201,9 +208,12 @@ export function channelReceipts(db: SqlStore, id: string, keys: string[] | undef
     (SELECT quote FROM core_room WHERE id=substr(core_ledger.invocation_id,6) AND kind='resume' AND channel_id=json_extract(core_ledger.snapshot,'$.channelId')) resume,
     json_extract(snapshot,'$.relayResult.kind') outcome,json_extract(snapshot,'$.context.bytes') bytes,
     json_extract(snapshot,'$.context.history') history,json_extract(snapshot,'$.context.preset') preset
-    FROM core_ledger WHERE ${filter} ORDER BY rowid DESC LIMIT 100`)
-      .all(keys ? JSON.stringify(keys) : id, id) as ChannelReceipt[]
-  ).map(describeReceipt)
+    FROM core_ledger WHERE ${filter} ORDER BY rowid DESC LIMIT 100`
+}
+export function channelReceipts(db: SqlStore, id: string, keys: string[] | undefined = undefined) {
+  return (db.prepare(receiptQuery(!!keys)).all(keys ? JSON.stringify(keys) : id, id) as ChannelReceipt[]).map(
+    describeReceipt
+  )
 }
 export function listChannels(db: SqlStore) {
   const rows = db

@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { JobRecord } from './contracts.mjs'
 import { projectMemory } from './projectMemory.mts'
 import { sensitive } from './retro.mts'
-import { DEFAULT_DATA_FILE, httpError } from './store.mts'
+import { DEFAULT_DATA_FILE, httpError } from './storage.mts'
 
 function key(p: string) {
   const absolute = path.resolve(p)

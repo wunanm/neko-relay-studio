@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { DraftInput, L1TriageOutput, ReconSnapshot } from '../contracts.mjs'
 import { parseTriage, routeDecision, triageSchema } from './decisionRouter.mts'
+import { executionScope } from '../../../packages/protocol/index.mts'
 import { recon, safeReconPath } from './recon.mts'
 
 const base: Partial<DraftInput> = {
@@ -287,4 +288,64 @@ test('bounded Git index parsing reads a local HEAD without running repository co
   assert.equal(local.totalTrackedFiles, 1)
   assert.deepEqual(local.dirtyPaths, [file])
   assert.deepEqual(local.candidatePaths, [file])
+})
+
+test('conversation copy does not request multi-agent work, but subsequent instructions still apply', () => {
+  const input = {
+    ...base,
+    planning: { ...base.planning, engineering: true, conversationExecution: true, autoScopeLimit: 3 },
+  }
+  const scan = { ...snapshot(), candidatePaths: ['a.ts', 'b.ts', 'c.ts', 'd.ts'] }
+  const command = '把按钮的悬浮提示改成“高级选项，适合跨模块修改或赛马”'
+  assert.equal(routeDecision({ ...input, command }, scan).decisionTier, 'L1')
+  for (const suffix of ['，用赛马模式开发', '，再并行开发', '，要求独立复核']) {
+    assert.equal(routeDecision({ ...input, command: command + suffix }, scan).decisionTier, 'L2')
+  }
+})
+test('an implicit npm script change requires a plan before the triage can assign an unrelated file', () => {
+  const input = {
+    ...base,
+    planning: { proposeFiles: true, engineering: true, conversationExecution: true, autoScopeLimit: 3 },
+  }
+  const scan = { ...snapshot(), candidatePaths: ['src/Runner.ts'] }
+  for (const command of ['帮我加一个维护 npm 脚本', 'Add npm script for lint', '新增 pnpm 快捷命令']) {
+    const request = { ...input, command }
+    assert.equal(routeDecision(request, scan).decisionTier, 'L2')
+    assert.equal(
+      parseTriage(JSON.stringify({ ...result, writeScope: ['src/Runner.ts'] }), scan, request),
+      null
+    )
+  }
+  assert.equal(
+    routeDecision({ ...input, command: '修改脚本里的帮助文字，文案改成“添加 npm 脚本”' }, scan).decisionTier,
+    'L1'
+  )
+})
+
+test('a test request naming an implementation cannot dispatch a production file edit', () => {
+  const target = 'src/title.ts'
+  const testFile = 'src/title.test.ts'
+  const scan = { ...snapshot(target), candidatePaths: [target, 'src/unrelated.ts'] }
+  for (const command of [
+    '给 src/title.ts 里的标题截断逻辑补一条超长 Emoji 的单元测试',
+    'Add a unit test for src/title.ts',
+  ]) {
+    const scope = executionScope(command)
+    assert.deepEqual(scope.files, [])
+    assert.deepEqual(scope.references, [target])
+    assert.equal(scope.autoScopeLimit, 0)
+    const request = {
+      ...base,
+      command,
+      planning: { ...scope, conversationExecution: true, engineering: true },
+    }
+    assert.equal(routeDecision(request, scan).decisionTier, 'L2')
+    assert.equal(parseTriage(JSON.stringify({ ...result, writeScope: [target] }), scan, request), null)
+  }
+  assert.deepEqual(executionScope('给 src/title.test.ts 补一条单元测试').files, [testFile])
+  assert.deepEqual(executionScope('修复 src/title.ts 并补充单测').files, [target])
+  assert.deepEqual(
+    executionScope('不要改 src/title.ts，给 src/title.test.ts 补一条单元测试').forbiddenPaths,
+    [target]
+  )
 })

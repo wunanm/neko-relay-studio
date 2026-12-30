@@ -1,3 +1,4 @@
+import { phoneFrame } from '../../../packages/protocol/index.mts'
 import type { StoreHandle } from '../contracts.mjs'
 import type { ApprovedDevice } from './remoteGate.mts'
 import type { Activity } from './roomTypes.mjs'
@@ -22,7 +23,7 @@ type MobileMessage = {
     mode?: string
     continuation?: string
   }
-  delivery?: { id: string; title: string; files?: string[] }
+  delivery?: { id: string; title: string; files?: string[] | number }
   collapsed?: boolean | number
   unconfirmed?: boolean
   batch?: string
@@ -53,16 +54,20 @@ function visibleMessage(device: { ids: string[] }, raw: MobileMessage, transfera
     sender,
     kind,
     at,
-    target,
-    quote,
-    thread,
+    target: target ?? undefined,
+    quote: quote ?? undefined,
+    thread: thread ?? undefined,
     text,
     unconfirmed,
     ...(transferable && { transferable: true }),
     ...(raw.batch && { batch: true }),
     ...(raw.profile?.roundtableStage && { roundtable: true }),
     ...(delivery && {
-      delivery: { id: shared ? delivery.id : undefined, title: delivery.title, files: delivery.files },
+      delivery: {
+        id: shared ? delivery.id : undefined,
+        title: delivery.title,
+        files: Array.isArray(delivery.files) ? delivery.files.length : delivery.files,
+      },
     }),
   }
   if (relay) {
@@ -129,7 +134,7 @@ export function phoneEvents(
   const initial: string[] = []
   function receive(cursor: string, frame: object) {
     if (!channelId) return
-    const encoded = `id: ${cursor}\ndata: ${JSON.stringify(projectFrame(device, channelId, frame))}\n\n`
+    const encoded = `id: ${cursor}\ndata: ${JSON.stringify(phoneFrame.parse(projectFrame(device, channelId, frame)))}\n\n`
     if (res.headersSent) write(encoded)
     else initial.push(encoded)
   }

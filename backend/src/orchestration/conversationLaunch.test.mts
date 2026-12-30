@@ -1,24 +1,24 @@
-import { DatabaseSync } from 'node:sqlite'
-import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { mkdir, writeFile, readFile } from 'node:fs/promises'
-import { fixture, tasks, waitFor } from './fixture.mts'
+import { DatabaseSync } from 'node:sqlite'
+import { type TestContext, test } from 'node:test'
 import {
   executionExcerpt,
   executionRequest,
   explicitTarget,
-  validAttachmentName,
   shareableHistory,
+  validAttachmentName,
 } from '../../../packages/protocol/index.mts'
 import type { AgentRun } from '../contracts.mjs'
+import { fixture, tasks, waitFor } from './fixture.mts'
 
 const index = 'orchestration/channels'
 const file = 'shipping.mjs'
 const before = 'export const fee = 4\n'
 const after = 'export const fee = 8\n'
-async function setup(t: TestContext, kind = 'direct', native = true) {
+async function setup(t: TestContext, kind = 'direct', native = true, replies = [after]) {
   const seen: string[] = []
   const member = {
     agentId: 'codex',
@@ -28,7 +28,8 @@ async function setup(t: TestContext, kind = 'direct', native = true) {
     async run(req: AgentRun) {
       if (req.kind === 'consultation') return { status: 'succeeded', summary: '约定按箱计费' }
       seen.push(req.prompt)
-      return { status: 'succeeded', summary: `<<<FILE: shipping.mjs>>>\n${after}<<<END_FILE>>>` }
+      const contents = replies[Math.min(seen.length, replies.length) - 1]
+      return { status: 'succeeded', summary: `<<<FILE: shipping.mjs>>>\n${contents}<<<END_FILE>>>` }
     },
     ...(native && {
       async runNative({
@@ -90,7 +91,7 @@ async function setup(t: TestContext, kind = 'direct', native = true) {
     },
   })
   const launch = (request: object = body) => desktopProject({ action: 'launch', body: { ...request } })
-  return { seen, request, launch, workspacePath, body, history, room, bind, create, restart }
+  return { seen, request, launch, desktopProject, workspacePath, body, history, room, bind, create, restart }
 }
 
 for (const native of [true, false])
@@ -130,6 +131,33 @@ for (const native of [true, false])
     assert.equal(seen.length, 1)
   })
 
+test('conversation rejects an unchanged submission and reviews only the corrected retry', async (t) => {
+  const { seen, request, launch, workspacePath } = await setup(t, 'group', false, [before, after])
+  const { task } = await launch()
+  const route = `${tasks}/${task.id}`
+  await waitFor(request, route, 'awaiting_merge_approval', 18000)
+  assert.equal(seen.length, 2)
+  assert.match(seen[1], /与原文件相同/)
+  const card = await request(`${route}/progress`)
+  assert.equal(card.hasDiff, true)
+  assert(!card.targeted.some((check: { status: string }) => check.status === 'failed'))
+  assert.equal(await readFile(path.join(workspacePath, file), 'utf8'), before)
+})
+
+test('conversation never offers an unchanged draft for merge after the repair limit', async (t) => {
+  const { seen, request, launch, workspacePath } = await setup(t, 'group', false, [before])
+  const { task } = await launch()
+  const route = `${tasks}/${task.id}`
+  const { orchestration: state } = await waitFor(request, route, 'needs_revision', 18000)
+  assert.equal(state.failureReason, 'REWORK_LIMIT')
+  assert.equal(seen.length, 3)
+  const card = await request(`${route}/progress`)
+  assert.equal(card.hasDiff, false)
+  assert.equal(card.targeted[0].status, 'failed')
+  assert.match(card.targeted[0].detail, /与原文件相同/)
+  assert.equal(await readFile(path.join(workspacePath, file), 'utf8'), before)
+})
+
 test('execution requires a current local grant, exact membership and visible in-room references', async (t) => {
   const { request, launch, body, history, seen, room, bind } = await setup(t, 'group')
   const send = (patch: object) =>
@@ -166,7 +194,7 @@ test('execution requires a current local grant, exact membership and visible in-
 
 test('execution preview uses the exact submitted excerpt and excludes replies based on private quotes and topic roots', () => {
   assert.equal(executionExcerpt('问题\n〔本轮附件 · draft.md〕'), '问题')
-  const prefix = '单'.repeat(998)
+  const prefix = '单'.repeat(2498)
   assert.equal(executionExcerpt(`${prefix}🚚超出`), `${prefix}🚚`)
   assert.equal(executionExcerpt(`${prefix}单🚚`), `${prefix}单`)
   const question = { kind: 'ask', text: '问题', thread: 'root' }
@@ -258,4 +286,146 @@ test('attachment names use the same Unicode and privacy checks in the composer a
   assert.equal(validAttachmentName('b\udf12.txt'), false)
   assert.equal(validAttachmentName('c\u0000.txt'), false)
   assert.equal(validAttachmentName('notes.key'), false)
+})
+
+test('global read-only and conflicting scopes never dispatch a writer even with forged planning', async (t) => {
+  const { body, launch, seen } = await setup(t)
+  for (const command of [
+    '先不要修改任何文件，只解释怎么修改 shipping.mjs',
+    '修改 shipping.mjs，等我确认再改',
+    '我只是想知道怎么修改 shipping.mjs',
+  ]) {
+    await assert.rejects(launch({ ...body, idempotencyKey: randomUUID(), command }), {
+      code: 'READ_ONLY_INTENT',
+    })
+  }
+  await assert.rejects(
+    launch({ ...body, idempotencyKey: randomUUID(), command: '修改 shipping.mjs，再让猫猫复查一遍' }),
+    { code: 'REVIEWER_REQUIRED' }
+  )
+  assert.equal(seen.length, 0)
+})
+
+const companion = 'checks/postage.spec.mts'
+const testSource = [
+  "import test from 'node:test'",
+  "import assert from 'node:assert/strict'",
+  "import { fee } from '../shipping.mjs'",
+  "test('private-companion-sentinel',()=>{ assert.equal(fee,8); assert.throws(()=>fetch(),{code:'NETWORK_BLOCKED'}) })",
+].join('\n')
+async function reviewFixture(t: TestContext, flags: object, native = true, withImports = false) {
+  const api = await setup(t, native ? 'direct' : 'group', native)
+  const testPath = path.join(api.workspacePath, companion)
+  await mkdir(path.dirname(testPath), { recursive: true })
+  const modulePath = path.join(api.workspacePath, 'rates.mjs')
+  if (withImports) await writeFile(modulePath, 'export const target = 8 // local-rate-sentinel')
+  await writeFile(
+    testPath,
+    withImports ? `${testSource}\nimport {target} from '../rates.mjs'\nassert.equal(fee,target)` : testSource
+  )
+  const { task } = await api.launch({ ...api.body, conversation: { ...api.body.conversation, ...flags } })
+  const route = `${tasks}/${task.id}`
+  const pending = task
+  const approve = (options: object) =>
+    api.desktopProject({
+      action: 'approval',
+      id: task.id,
+      body: {
+        expectedUpdatedAt: pending.updatedAt,
+        idempotencyKey: randomUUID(),
+        gate: 'plan',
+        planHash: pending.orchestration.planHash,
+        planVersion: 1,
+        decision: 'approve',
+        ...options,
+      },
+    })
+  return { ...api, testPath, pending, approve, route, modulePath }
+}
+
+for (const native of [true, false])
+  test(`desktop checks / explicit companion is bound before approval and runs offline after restart (native=${native})`, async (t) => {
+    const api = await reviewFixture(
+      t,
+      { runCompanion: true, companionTest: companion, ...(native && { projectTypes: true }) },
+      native
+    )
+    const { orchestration: s } = api.pending
+    assert.equal(s.status, 'awaiting_approval')
+    const stamp = s.planning.companionTest
+    assert.equal(stamp.path, companion)
+    assert.match(stamp.hash, /^[0-9a-f]{64}$/)
+    assert.equal(s.planning.projectTypes, native ? true : undefined)
+    assert(!s.project.source)
+    const grant = native ? { reviewedProjectTypes: true } : {}
+    await assert.rejects(api.approve(grant), { code: 'COMPANION_APPROVAL' })
+    await assert.rejects(api.approve({ ...grant, reviewedCompanion: { ...stamp, hash: '0'.repeat(64) } }), {
+      code: 'COMPANION_APPROVAL',
+    })
+    if (native)
+      await assert.rejects(api.approve({ reviewedCompanion: stamp }), { code: 'PROJECT_TYPES_APPROVAL' })
+    assert.equal(api.seen.length, 0)
+    await api.restart()
+    await api.approve({ ...grant, reviewedCompanion: stamp })
+    const pending = await waitFor(api.request, api.route, 'awaiting_merge_approval', 30000)
+    const card = await api.request(`${api.route}/progress`)
+    assert.equal(pending.orchestration.project.companions[companion], stamp.hash)
+    assert(!Object.hasOwn(pending.orchestration.project.source, companion))
+    assert.doesNotMatch(JSON.stringify(api.seen), /private-companion-sentinel/)
+    assert.equal(await readFile(api.testPath, 'utf8'), testSource)
+    const check = card.targeted.find((c: { kind: string }) => c.kind === 'companion')
+    assert.equal(check.status, 'passed')
+    assert.equal(check.tests, 1)
+    assert.match(check.detail, /postage\.spec\.mts/)
+    assert.equal(api.seen.length, 1)
+  })
+
+test('desktop checks / project types alone require explicit approval', async (t) => {
+  const api = await reviewFixture(t, { projectTypes: true })
+  assert.equal(api.pending.orchestration.status, 'awaiting_approval')
+  await assert.rejects(api.approve({}), { code: 'PROJECT_TYPES_APPROVAL' })
+  assert.equal(api.seen.length, 0)
+  await api.approve({ reviewedProjectTypes: true })
+  await waitFor(api.request, api.route, 'awaiting_merge_approval', 30000)
+})
+
+test('desktop checks / a changed test cannot be substituted between creation and approval', async (t) => {
+  const api = await reviewFixture(t, { runCompanion: true, companionTest: companion })
+  const reviewedCompanion = api.pending.orchestration.planning.companionTest
+  await writeFile(api.testPath, `${testSource}\n// changed`)
+  await assert.rejects(api.approve({ reviewedCompanion }), { code: 'WORKSPACE_CHANGED' })
+  assert.equal(api.seen.length, 0)
+})
+
+const localImports = { runCompanion: true, companionTest: companion, reviewCompanionImports: true }
+test('desktop checks / a local-only test import needs exact approval and is never added to the prompt', async (t) => {
+  const api = await reviewFixture(t, localImports, false, true)
+  const { companionTest: stamp } = api.pending.orchestration.planning
+  assert.equal(stamp.modules.length, 1)
+  assert.equal(stamp.modules[0].path, 'rates.mjs')
+  assert.match(stamp.modules[0].hash, /^[0-9a-f]{64}$/)
+  await assert.rejects(api.approve({ reviewedCompanion: { path: stamp.path, hash: stamp.hash } }), {
+    code: 'COMPANION_APPROVAL',
+  })
+  const wrong = structuredClone(stamp)
+  wrong.modules[0].hash = '0'.repeat(64)
+  await assert.rejects(api.approve({ reviewedCompanion: wrong }), { code: 'COMPANION_APPROVAL' })
+  assert.equal(api.seen.length, 0)
+  await api.restart()
+  await api.approve({ reviewedCompanion: stamp })
+  const task = await waitFor(api.request, api.route, 'awaiting_merge_approval', 30000)
+  const card = await api.request(`${api.route}/progress`)
+  const check = card.targeted.find((c: { kind: string }) => c.kind === 'companion')
+  assert.equal(check.status, 'passed')
+  assert.equal(check.passedTests, 1)
+  assert(!Object.hasOwn(task.orchestration.project.source, 'rates.mjs'))
+  assert.doesNotMatch(JSON.stringify(api.seen), /private-companion-sentinel|local-rate-sentinel/)
+})
+
+test('desktop checks / pinned local-only module changes invalidate a pending plan', async (t) => {
+  const api = await reviewFixture(t, localImports, true, true)
+  const reviewedCompanion = api.pending.orchestration.planning.companionTest
+  await writeFile(api.modulePath, 'export const target = 9')
+  await assert.rejects(api.approve({ reviewedCompanion }), { code: 'WORKSPACE_CHANGED' })
+  assert.equal(api.seen.length, 0)
 })

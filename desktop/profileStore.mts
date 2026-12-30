@@ -1,19 +1,18 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { createReadStream, lstatSync } from 'node:fs'
 import {
-  mkdir,
-  readFile,
-  writeFile,
-  rename,
-  readdir,
   copyFile,
   lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
   rm,
   stat,
-  realpath,
+  writeFile,
 } from 'node:fs/promises'
-import { createReadStream } from 'node:fs'
 import path from 'node:path'
-import { randomUUID, createHash } from 'node:crypto'
-import { validateStoredTasks } from '../backend/src/archiveReader.mts'
 
 export async function sha(file: string) {
   const hash = createHash('sha256')
@@ -91,7 +90,10 @@ async function inspect(root: string) {
   if (await exists(path.join(root, legacy))) {
     const doc = await readJson(path.join(root, legacy))
     const rows = Array.isArray(doc) ? doc : doc.tasks
-    validateStoredTasks(rows)
+    const archive: typeof import('../backend/src/legacy/archiveReader.mts') = await import(
+      '../backend/src/legacy/archiveReader.mts'
+    )
+    archive.validateStoredTasks(rows)
     tasks += rows.length
     busy += rows.filter((t: { stage: string }) => ['GPT_WORKING', 'NEKO_WORKING'].includes(t.stage)).length
   }
@@ -275,7 +277,9 @@ export function profileStore(profile: string, version: string) {
     return undo
   }
   async function recover(force = false) {
-    if (!(await exists(journal))) return false
+    const pending =
+      process.platform === 'win32' ? lstatSync(journal, { throwIfNoEntry: false }) : await exists(journal)
+    if (!pending) return false
     const state = await readJson(journal)
     if (state.phase === 'committed') {
       await finish()

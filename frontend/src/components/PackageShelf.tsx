@@ -1,7 +1,7 @@
-import { ensureValue, keyedRows } from '../viewValues'
-import { useCommittedCallback } from '../services/useCommittedCallback'
+import { FileUp, PackageCheck, PlugZap, RotateCcw, ShieldCheck } from 'lucide-react'
 import { createContext, useContext, useEffect, useState } from 'react'
-import { FileUp, ShieldCheck, PackageCheck, PlugZap, RotateCcw } from 'lucide-react'
+import { useCommittedCallback } from '../services/useCommittedCallback'
+import { ensureValue, keyedRows } from '../viewValues'
 import demo from './release.neko.json?raw'
 import './PackageShelf.css'
 
@@ -112,7 +112,7 @@ export function PackageShelf({ kind, draft }: { kind: Kind; draft: (value: strin
     setBusy(true)
     setError('')
     try {
-      const response = (await api({ op, id: item?.id, revision: item?.revision, ...extra })) as Result
+      const response = await api({ op, id: item?.id, revision: item?.revision, ...extra })
       setData(response)
       setTrust(false)
       setAsk('')

@@ -1,8 +1,8 @@
 import * as z from 'zod/v4/mini'
-import type * as Jobs from './tasks.mts'
 import type * as Chat from './chat.mts'
+import { decisionTier, taskStatus } from './enums.mts'
 import type * as Legacy from './legacy.mts'
-import { taskStatus } from './events.mts'
+import type * as Jobs from './tasks.mts'
 
 const id = z.string().check(z.minLength(1))
 const str = z.string()
@@ -80,7 +80,7 @@ export const executionProgress = z.strictObject({
   id,
   updatedAt: id,
   status: taskStatus,
-  decisionTier: opt(z.enum(['L0', 'L1', 'L2'])),
+  decisionTier: opt(decisionTier),
   verificationTier: opt(z.enum(['V0', 'V1', 'V2'])),
   nodes: list(
     z.strictObject({
@@ -96,9 +96,39 @@ export const executionProgress = z.strictObject({
   ),
   files: strings,
   build: text,
-  test: opt(z.strictObject({ status: id, passed: count, total: count })),
+  partialBuild: flag,
+  targeted: opt(
+    list(
+      z.strictObject({
+        kind: id,
+        passed: bool,
+        partial: flag,
+        tests: count,
+        passedTests: count,
+        skipped: count,
+        todo: count,
+        file: text,
+        detail: text,
+        status: opt(z.enum(['passed', 'failed', 'partial', 'skipped', 'unavailable'])),
+      })
+    )
+  ),
+  cost: opt(
+    z.strictObject({
+      ceiling: num,
+      billed: num,
+      estimated: num,
+      held: num,
+      pending: count,
+      unknown: num,
+      awaitingUsage: opt(count),
+      awaitingBill: opt(count),
+    })
+  ),
+  test: opt(z.strictObject({ status: id, passed: count, total: count, skipped: count, todo: count })),
   reason: text,
   hasDiff: bool,
+  budgetReason: text,
   maxCalls: count,
 })
 export const history = z.object({
@@ -239,7 +269,9 @@ const person = projection<Chat.Person>(
         agentId: id,
         modelId: str,
         ready: bool,
+        acpBinding: text,
         canExecute: flag,
+        executionPrice: opt(z.object({ input: num, output: num })),
         nativeExecution: flag,
         requiresSpendCap: flag,
       })

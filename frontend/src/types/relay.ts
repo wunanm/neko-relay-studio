@@ -1,4 +1,11 @@
+import type {
+  DesktopReplies,
+  MemberCall,
+  ProjectCall,
+  ShellMessage,
+} from '../../../packages/protocol/ipc.mts'
 import type { ModelCatalog } from '../../../packages/protocol/legacy.mts'
+
 export type * from '../../../packages/protocol/legacy.mts'
 export const DEFAULT_MODEL_CATALOG: ModelCatalog = {
   nekoModels: [
@@ -64,21 +71,16 @@ export const DEFAULT_MODEL_CATALOG: ModelCatalog = {
 }
 
 declare global {
-  type ShellEvent = {
-    id: string
-    slot?: number
-    sessionId?: string
-    seq: number
-    chunk?: string
-    exitCode?: number
-  }
+  type ShellEvent = ShellMessage
 }
 export interface DesktopBridgeAPI {
-  maintenance?: (body: Record<string, unknown>) => Promise<unknown>
-  extensions?: (body: Record<string, unknown>) => Promise<unknown>
+  onPhoneChanged?: (listener: (status: import('./phone.js').PhoneStatus) => void) => () => void
+  onMaintenanceChanged?: (listener: (status: DesktopReplies['maintenance']) => void) => () => void
+  maintenance?: (body: Record<string, unknown>) => Promise<DesktopReplies['maintenance']>
+  extensions?: (body: Record<string, unknown>) => Promise<DesktopReplies['extensions']>
   phone?: (body: import('./phone.js').PhoneRequest) => Promise<import('./phone.js').PhoneStatus>
-  project?: (body: Record<string, unknown>) => Promise<unknown>
-  members?: (body: Record<string, unknown>) => Promise<unknown>
+  project?: ProjectCall
+  members?: MemberCall
   terminalPosition?: (
     body?: { task: string; call: string } | null
   ) => Promise<{ task: string; call: string } | null | undefined>
@@ -87,16 +89,27 @@ export interface DesktopBridgeAPI {
     id: string
     slot?: number
     callId?: string
+    login?: boolean
     sessionId?: string
     data?: string
     rows?: number
     cols?: number
   }) => Promise<
-    (ShellEvent & { shell: string; tail: string; cwd: string; callId: string; preview: boolean }) | null
+    | (ShellEvent & {
+        shell: string
+        tail: string
+        cwd: string
+        callId: string
+        preview: boolean
+        login: boolean
+      })
+    | null
   >
   onTerminal?: (callback: (event: ShellEvent) => void) => () => void
   onPreviewFailure?: (callback: (frameName: string) => void) => () => void
   isDesktop: boolean
+  platform?: string
+  releasePicker?: (target: { name: string }) => Promise<void>
   inspectElement?: (target: {
     name: string
     x: number
@@ -104,6 +117,7 @@ export interface DesktopBridgeAPI {
   }) => Promise<{ left: number; top: number; width: number; height: number }>
   pickElement?: (target: { name: string; x: number; y: number }) => Promise<{ image: string; text: string }>
   pickDirectory: () => Promise<string | null>
+  previewDocument?: (html: string) => Promise<string>
   openExternal: (url: string) => Promise<void>
 }
 

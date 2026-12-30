@@ -1,7 +1,9 @@
 import { Check, Pause, Play, RefreshCw, Square } from 'lucide-react'
 import { canTransition } from '../../../../packages/protocol/index.mts'
 import { strength } from '../../channels/api'
+import { companionSummary } from '../../channels/companionSummary'
 import { core, nameOf } from '../../services/core'
+import { Button } from '../../shared/Button'
 import { ApprovalAction } from '../../shared/TaskCards'
 import { ask } from '../interaction'
 import { MergePanel } from '../MergePanel'
@@ -11,8 +13,9 @@ import { ExtraFiles, RevisionEditor } from './ReviewControls'
 
 import type { DeskModel } from './useDesk'
 import { mergeNotice } from './useWriteback'
+import { TypePreview, VerificationReview } from './VerificationReview'
 
-export function DeskActions({ model }: { model: DeskModel }) {
+export function DeskActions({ model, inline = false }: { model: DeskModel; inline?: boolean }) {
   const {
     approvalKey,
     writeback,
@@ -256,7 +259,7 @@ export function DeskActions({ model }: { model: DeskModel }) {
     if (!current) return null
     return (
       <>
-        <button
+        <Button
           type="button"
           disabled={busy || !online || !!current.writebackIssue}
           onClick={() => {
@@ -266,8 +269,10 @@ export function DeskActions({ model }: { model: DeskModel }) {
           }}
         >
           需要修改
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="danger"
+          busy={busy}
           type="button"
           disabled={busy || !online || !!current.writebackIssue}
           onClick={async () => {
@@ -275,7 +280,7 @@ export function DeskActions({ model }: { model: DeskModel }) {
           }}
         >
           结束且不采纳
-        </button>
+        </Button>
       </>
     )
   }
@@ -361,9 +366,60 @@ export function DeskActions({ model }: { model: DeskModel }) {
         accept
         label={approvalCaption()}
         icon={<Check size={15} />}
-        disabled={busy || !online || needsConsent || needsExtras || needsBatches || writeback.blocked}
+        disabled={
+          busy ||
+          !online ||
+          needsConsent ||
+          needsExtras ||
+          needsBatches ||
+          model.verification.pending ||
+          model.typePreview?.pending ||
+          writeback.blocked
+        }
         onClick={() => perform(() => approve(true))}
       />
+    )
+  }
+  if (inline) {
+    const checks =
+      state.evidence
+        .slice()
+        .reverse()
+        .find(
+          (e) =>
+            e.validity === 'valid' &&
+            e.gateId === 'targeted' &&
+            (e.planVersion === undefined || e.planVersion === state.planVersion) &&
+            e.subject?.treeHash === state.subjectHash
+        )?.checks ?? []
+    const tests = companionSummary(checks)
+    const limited =
+      checks.some((c) => c.kind !== 'companion' && (c.status === 'partial' || c.status === 'unavailable')) ||
+      checks.some(
+        (c) =>
+          c.kind === 'text' &&
+          !checks.some(
+            (other) =>
+              other.file === c.file && other.kind !== 'text' && other.kind !== 'companion' && other.passed
+          )
+      )
+    return (
+      <section className="n-merge-actions" aria-label="审阅并写入">
+        <div>
+          <strong>待写入 {project?.files.length} 个文件</strong>
+          <span>
+            {tests || '未运行行为测试'}
+            {limited && ' · 静态检查范围有限'}
+          </span>
+        </div>
+        <TypePreview model={model} />
+        {model.error && <p role="alert">{model.error}</p>}
+        <div className="core-actions">
+          {editing !== current.updatedAt && renderRevisionActions()}
+          <RevisionEditor model={model} />
+          {editing !== current.updatedAt && renderApprovalButton()}
+        </div>
+      </section>
     )
   }
   return (
@@ -377,6 +433,7 @@ export function DeskActions({ model }: { model: DeskModel }) {
       <TaskSection task={current} part="Approval">
         {status === 'awaiting_approval' && renderApprovalRoutes()}
         {renderScopeReview()}
+        <VerificationReview model={model} />
         {writeback.loading && <p role="status">正在核对写入文件…</p>}
         {writeback.error && <p role="alert">{writeback.error}</p>}
         {writeback.view?.pending && (

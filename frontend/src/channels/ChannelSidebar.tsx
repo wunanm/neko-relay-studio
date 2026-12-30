@@ -1,8 +1,9 @@
-import { ChevronRight, Files, FileDiff, Terminal, Monitor, UserPlus } from 'lucide-react'
+import { ChevronRight, FileDiff, Files, Monitor, Terminal, UserPlus } from 'lucide-react'
 import { SpeakerAvatar } from '../components/NekoIcons'
-import type { Bin } from './RecycleBin'
 import { coreLabel } from '../services/core'
-import { memberName, avatar, option, detail, type Channel, type Person, type Seat, type Desk } from './api'
+import { avatar, type Channel, type Desk, detail, memberName, option, type Person, type Seat } from './api'
+import type { Bin } from './RecycleBin'
+import { UsageSummaryBar } from './UsageSummaryBar'
 import type { Consultations } from './useRoom'
 export function Portrait({ person, member }: { person?: Person; member: Seat }) {
   return <SpeakerAvatar speaker={avatar(member.id, option(person, member))} size={37} interactive={false} />
@@ -105,18 +106,10 @@ export function ChannelSidebar({
       )}
       <hr />
       <h3>本会话咨询</h3>
-      <div className="n-total">
-        {channel.usage.tokens.toLocaleString()} <small>输入 + 输出 Token</small>
-      </div>
-      <small>
-        {liveUsage?.calls ?? channel.usage.calls} 次{liveUsage?.active ? ` · ${liveUsage.active} 进行中` : ''}
-      </small>
-      {liveUsage?.cost && (
-        <p className="n-hint" style={{ whiteSpace: 'pre-line' }}>
-          {liveUsage.cost}
-        </p>
-      )}
-      {!!missing && <p>缺少用量回执 {missing} 笔</p>}
+      <UsageSummaryBar
+        tokens={channel.usage.tokens}
+        summary={liveUsage ?? { id: channel.id, active: 0, calls: channel.usage.calls, cost: '', missing }}
+      />
       {!job && !channel.legacy && !stored.find((task) => task.id === channel.id)?.tasks.length && (
         <button
           type="button"

@@ -1,6 +1,22 @@
 export const entries = [
   {
     id: 'codex',
+    supportsSubtasks: true,
+    promptDialect: 'assembly' as const,
+    triageLowCost: true,
+    async recoverReply(...args: Parameters<typeof import('./receipt.mts').recoverReply>) {
+      return (await import('./receipt.mts')).recoverReply(...args)
+    },
+    receiptLookup: 'codex_thread_read' as const,
+    defaultEffort: (_model: string, planning: boolean) => (planning ? 'medium' : 'low'),
+    bayesFamily: (model: string, provider: string | undefined, connection: string) =>
+      provider === transport.provider && connection === transport.connection
+        ? model.replace(/^(gpt-\d+)(?:\.\d+)*(?=-|$)/, '$1.x')
+        : undefined,
+    async createWorkerAgent({ modelId }: { modelId: string }, effort?: string) {
+      const { codexAgent } = await import('./agent.mts')
+      return codexAgent({ model: modelId, effort })
+    },
     refreshPool: 'codex',
     skill: 'gpt',
     native: 'full',

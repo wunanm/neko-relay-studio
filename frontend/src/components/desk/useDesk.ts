@@ -1,5 +1,5 @@
-import { parseResponse } from '../../../../packages/protocol/index.mts'
 import { useCallback, useRef, useState } from 'react'
+import { parseResponse } from '../../../../packages/protocol/index.mts'
 import { core, type Task, workQueue } from '../../services/core'
 import { useOnChange } from '../../useOnChange'
 import { ensureValue } from '../../viewValues'
@@ -7,6 +7,8 @@ import type { Camera } from '../LiveBoard'
 
 import type { CoreView, DeskProps } from './types'
 import { note, useTaskSnapshot } from './useTaskSnapshot'
+import { useTypePreview } from './useTypePreview'
+import { useVerificationReview } from './useVerificationReview'
 import { useWriteback } from './useWriteback'
 export type DeskModel = ReturnType<typeof useDesk>
 export function useDesk(props: DeskProps) {
@@ -76,11 +78,18 @@ export function useDesk(props: DeskProps) {
   const approvalKey = JSON.stringify([
     id,
     status,
+    state?.planVersion,
     state?.planHash,
     state?.subjectHash,
     current?.updatedAt,
     review?.digest,
   ])
+  const typePreview = useTypePreview(
+    status === 'awaiting_merge_approval' && editing !== current?.updatedAt && !review ? current : undefined,
+    approvalKey,
+    !online
+  )
+  const verification = useVerificationReview(status, state?.planning, approvalKey)
   const needsConsent = !!project?.fileOps?.length && confirmed !== approvalKey
   const [extraReview, setExtraReview] = useState<{ scope: string; paths: string[] }>({ scope: '', paths: [] })
   const extraPaths = extraReview.scope === approvalKey ? extraReview.paths : []
@@ -188,8 +197,13 @@ export function useDesk(props: DeskProps) {
     )
     return response.task
   }
+  function requireVerification() {
+    if (typePreview?.pending) throw Error('请等待本机补查完成。')
+    if (verification.pending) throw Error('请先核对本次额外检查的授权范围。')
+  }
   async function approve(accept: boolean) {
     const plan = status === 'awaiting_approval'
+    if (accept) requireVerification()
     let version = ensureValue(current, 'current').updatedAt
     if (plan && accept && fishPlan && !grant) {
       const [registry, links] = await Promise.all([core.registry(), core.connections()])
@@ -217,12 +231,21 @@ export function useDesk(props: DeskProps) {
       if (needsBatches) throw Error('请逐批核对本轮交付的文件。')
     }
     if (accept) verifyReview()
-    if (accept && (review || project?.fileOps?.length || extras.length || (!plan && batches?.length))) {
+    if (
+      accept &&
+      (review ||
+        project?.fileOps?.length ||
+        extras.length ||
+        (!plan && batches?.length) ||
+        verification.test ||
+        verification.types)
+    ) {
       if (needsConsent || needsExtras) throw Error('请先核对文件操作与补充文件。')
       return projectAction('approval', {
         expectedUpdatedAt: version,
         decision: 'approve',
         confirmFileOps: !!project?.fileOps?.length,
+        ...verification.fields,
         ...(review && { reviewedWriteback: review }),
         ...(extras.length && { reviewedExtras: extras.map(({ path, hash }) => ({ path, hash })) }),
         ...(!plan && batches?.length && { reviewedBatches: batches.map((g) => g.id) }),
@@ -235,7 +258,7 @@ export function useDesk(props: DeskProps) {
           : { gate: 'merge', subjectHash: ensureValue(state, 'state').subjectHash }),
       })
     }
-    if (plan && accept && (project?.live || state?.planning?.native))
+    if (plan && accept && (project?.live || state?.planning?.native || state?.planning?.runCompanion))
       return projectAction('approval', {
         expectedUpdatedAt: version,
         decision: 'approve',
@@ -322,6 +345,7 @@ export function useDesk(props: DeskProps) {
     editing,
     setEditing,
     busy,
+    typePreview,
     copied,
     setCopied,
     nodes,
@@ -333,6 +357,7 @@ export function useDesk(props: DeskProps) {
     pinned,
     setConfirmed,
     approvalKey,
+    verification,
     writeback,
     needsConsent,
     setExtraReview,

@@ -1,14 +1,13 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
-import path from 'node:path'
 import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { promisify } from 'node:util'
-import { agents as detectCli } from '../backend/src/agents.mts'
 import { isValidGptModelId } from '../backend/src/bridges.mts'
-import { completion } from '../backend/src/kimi.mts'
-import { memberDrivers, ensureDriverRows } from './memberDrivers.mts'
-
-import type { DriverRow, DriverOptions } from './memberDrivers.mts'
+import { desktopCliStatus } from '../backend/src/orchestration/drivers/discovery.mts'
+import { completion } from '../backend/src/orchestration/drivers/shared/completion.mts'
+import type { DriverOptions, DriverRow } from './memberDrivers.mts'
+import { ensureDriverRows, memberDrivers } from './memberDrivers.mts'
 export type Vault = {
   isEncryptionAvailable: () => boolean
   getSelectedStorageBackend?: () => string | undefined
@@ -272,7 +271,7 @@ export function memberCenter(
   async function invoke({ action, id = '', ...body }: MemberInput) {
     async function handleEnvironment() {
       const [cli, git] = await Promise.all([
-        detectCli().catch(() => ({ codex: false, neko: false })),
+        desktopCliStatus().catch(() => ({ codex: false, neko: false })),
         exec(process.platform === 'win32' ? 'git.exe' : 'git', ['--version'], {
           windowsHide: true,
           timeout: 4000,

@@ -1,10 +1,10 @@
-import { useCommittedCallback } from '../services/useCommittedCallback'
-import { keyedRows } from '../viewValues'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Library, type Selection } from './Library'
 import { ImagePlus, Paperclip, X } from 'lucide-react'
-import type { FileTreeNode } from '../types/relay'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { relayApi } from '../services/api'
+import { useCommittedCallback } from '../services/useCommittedCallback'
+import type { FileTreeNode } from '../types/relay'
+import { keyedRows } from '../viewValues'
+import { Library, type Selection } from './Library'
 
 type Draft = { text: string; files: string[]; images: string[] }
 const drafts = new Map<string, Draft>()
@@ -104,22 +104,10 @@ export function RichInput({
     void request
       .then(async (res) => {
         const paths = flatten(res.tree)
-        const toPinyin = paths.some((p) => /\p{Script=Han}/u.test(p))
-          ? (await import('pinyin-pro')).pinyin
-          : null
-        if (gone) return
-        index(
-          paths.map((path) => {
-            const syllables =
-              toPinyin && /\p{Script=Han}/u.test(path)
-                ? toPinyin(path, { toneType: 'none', type: 'array' })
-                : []
-            return {
-              path,
-              search: [path, syllables.join(''), syllables.map((s) => s[0]).join('')].join(' ').toLowerCase(),
-            }
-          })
-        )
+        const indexPath = paths.some((p) => /\p{Script=Han}/u.test(p))
+          ? (await import('../services/phonetic')).pathSearch
+          : (path: string) => path.toLowerCase()
+        if (!gone) index(paths.map((path) => ({ path, search: indexPath(path) })))
       })
       .catch(() => {
         if (!gone) fail('无法读取文件树，请检查项目目录')

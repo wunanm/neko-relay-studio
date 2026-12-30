@@ -1,16 +1,17 @@
-import { keyedRows } from '../viewValues'
 import { createContext, useContext, useState } from 'react'
 import {
   core,
-  learningChanges,
-  nameOf,
   type Decision,
   type Experience,
   type ExperienceAction,
+  learningChanges,
+  nameOf,
   type Task,
 } from '../services/core'
-import { OutcomePanel, sourceLabels } from './OutcomePanel'
+import { keyedRows } from '../viewValues'
+import { LessonRow } from './LessonRow'
 import { SpeakerAvatar } from './NekoIcons'
+import { OutcomePanel, sourceLabels } from './OutcomePanel'
 
 const CurrentTask = createContext<Task | undefined>(undefined)
 const labels: Record<string, string> = {
@@ -114,47 +115,50 @@ function Comparison({ decision, goal }: { decision: Decision; goal: string }) {
                       : '暂无同类记录'}
               </small>
             </summary>
-            <div className="exp-factors">
-              {Object.entries(c.effective).map(([key, w]) => (
-                <span key={key}>
-                  {label(key)} {(100 * c.scores[key]).toFixed(1)} × {(100 * w).toFixed(1)}%
-                </span>
-              ))}
-            </div>
-            {c.bayes && c.historySource === 'observed' && (
-              <small>
-                贝叶斯平滑 · {c.bayes.versions} 个模型版本 · （{c.firstItems} + 3）/（{c.items} + 6）
-              </small>
-            )}
-            {c.network && (
-              <small>
-                历史评分取原分 {(c.network.prior * 100).toFixed(1)} 的 70%，本机网络评分{' '}
-                {(c.network.probability * 100).toFixed(1)} 的 30%。 训练 {c.network.training} 个任务，留出验证{' '}
-                {c.network.testing} 个。
-              </small>
-            )}
-            {c.economySource && (
-              <small>
-                {c.economySource === 'cost'
-                  ? '实扣中位数 ¥' +
-                    (c.medianMicros ?? 0) / 1e6 +
-                    ' · ' +
-                    c.costTasks +
-                    ' 个任务 · 同组参考 ¥' +
-                    (c.reference ?? 0) / 1e6
-                  : c.economySource === 'token'
-                    ? '用量中位数 ' +
-                      c.medianTokens +
-                      ' Token · ' +
-                      c.tokenTasks +
-                      ' 个任务 · 同组参考 ' +
-                      c.reference +
-                      ' Token'
-                    : c.economySource === 'neutral'
-                      ? '成本样本不足，使用同组中性值'
-                      : '同类回执不足，费用只参考接入方式'}
-              </small>
-            )}
+            <details className="exp-recent">
+              <summary>开发者诊断 · 权重与评分依据</summary>
+              <div className="exp-factors">
+                {Object.entries(c.effective).map(([key, w]) => (
+                  <span key={key}>
+                    {label(key)} {(100 * c.scores[key]).toFixed(1)} × {(100 * w).toFixed(1)}%
+                  </span>
+                ))}
+              </div>
+              {c.bayes && c.historySource === 'observed' && (
+                <small>
+                  贝叶斯平滑 · {c.bayes.versions} 个模型版本 · （{c.firstItems} + 3）/（{c.items} + 6）
+                </small>
+              )}
+              {c.network && (
+                <small>
+                  历史评分取原分 {(c.network.prior * 100).toFixed(1)} 的 70%，本机网络评分{' '}
+                  {(c.network.probability * 100).toFixed(1)} 的 30%。 训练 {c.network.training}{' '}
+                  个任务，留出验证 {c.network.testing} 个。
+                </small>
+              )}
+              {c.economySource && (
+                <small>
+                  {c.economySource === 'cost'
+                    ? '实扣中位数 ¥' +
+                      (c.medianMicros ?? 0) / 1e6 +
+                      ' · ' +
+                      c.costTasks +
+                      ' 个任务 · 同组参考 ¥' +
+                      (c.reference ?? 0) / 1e6
+                    : c.economySource === 'token'
+                      ? '用量中位数 ' +
+                        c.medianTokens +
+                        ' Token · ' +
+                        c.tokenTasks +
+                        ' 个任务 · 同组参考 ' +
+                        c.reference +
+                        ' Token'
+                      : c.economySource === 'neutral'
+                        ? '成本样本不足，使用同组中性值'
+                        : '同类回执不足，费用只参考接入方式'}
+                </small>
+              )}
+            </details>
             {renderSmallLabelC()}
           </details>
         )
@@ -197,10 +201,16 @@ function Snapshot({ task }: { task: Task }) {
         <strong>历史表现参与了 {Array.from(used).join('、')} 的评分。展开步骤可核对任务数和权重。</strong>
       )}
       <small>
-        {label(policy?.preference ?? 'balanced')} · {policy?.policyVersion} ·
+        {label(policy?.preference ?? 'balanced')} ·
         保留选人当时的分数。展开成员可看各项得分和权重，分数不代表成功率。
       </small>
       {rows}
+      {policy?.policyVersion && (
+        <details className="exp-recent">
+          <summary>开发者诊断 · 分工策略版本</summary>
+          <code style={{ overflowWrap: 'anywhere' }}>{policy.policyVersion}</code>
+        </details>
+      )}
     </details>
   )
 }
@@ -211,9 +221,10 @@ const messages = {
   rebuild: '已按任务证据重算',
   reset: '已重置经验',
   mute: '已停用这条提醒',
+  refine: '提醒已修订',
+  restoreLesson: '已恢复原提醒',
   unmute: '已恢复按证据判断是否提醒',
 }
-const states = { active: '已启用', watching: '积累证据', resting: '暂不提醒', muted: '已停用' }
 const networkState = { active: '参与分工', shadow: '仅观察', collecting: '积累样本', oneClass: '结果单一' }
 function Networks({ report, source }: { report: Experience; source?: string }) {
   const rows = report.networks?.filter((n) => n.origin === source) ?? []
@@ -298,7 +309,7 @@ function Learning() {
           : undefined
       )
       setReport(next)
-      if (action && action !== 'mute' && action !== 'unmute')
+      if (action && ['enable', 'disable', 'reset', 'rebuild'].includes(action))
         learningChanges.dispatchEvent(new Event('change'))
       if (!next.profiles.some((p) => p.agentId === agent)) setAgent('')
       if (action) setNotice(messages[action])
@@ -350,7 +361,7 @@ function Learning() {
           <small>
             同类任务至少 {report.minTasks} 个才参与历史评分。
             {report.strategy === 'bayes'
-              ? '部分内置模型合并同系列小版本和推理档位，未确认账号的外部连接不参与评分。贝叶斯平滑分 =（首次通过项数 + 3）/（工作项数 + 6）。'
+              ? '部分内置模型合并同系列小版本和推理档位，未确认账号的外部连接不参与评分。'
               : '预测模型另行验证，未达标时不参与分工。'}
           </small>
           <fieldset className="no-sources" aria-label="记录来源">
@@ -369,12 +380,14 @@ function Learning() {
             ))}
           </fieldset>
           {current && current !== 'measured' && <small>这组记录不影响实测任务的分工。</small>}
-          {report.strategy !== 'bayes' && (
-            <details className="exp-recent">
-              <summary>高级详情 · 样本与预测验证</summary>
+          <details className="exp-recent">
+            <summary>开发者诊断 · 样本与预测验证</summary>
+            {report.strategy === 'bayes' ? (
+              <p>贝叶斯平滑分 =（首次通过项数 + 3）/（工作项数 + 6）。</p>
+            ) : (
               <Networks report={report} source={current} />
-            </details>
-          )}
+            )}
+          </details>
           <section className="exp-lessons" aria-label="易错项提醒">
             <strong>易错项提醒</strong>
             <small>
@@ -384,38 +397,14 @@ function Learning() {
             {!lessons.length && <small>尚无可归因的易错项。自动测试和独立审查会提供依据。</small>}
             <div className="exp-list">
               {lessons.map((l) => (
-                <article key={l.id}>
-                  <div className="exp-line">
-                    <span data-status={l.status}>{report.enabled ? states[l.status] : '学习已暂停'}</span>
-                    {label(l.taskType)} · {label(l.duty)} · {l.kind}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => update(l.status === 'muted' ? 'unmute' : 'mute', l.id)}
-                    >
-                      {l.status === 'muted' ? '恢复提醒' : '停用提醒'}
-                    </button>
-                  </div>
-                  <p>{l.text}</p>
-                  <small>
-                    近 {l.tasks} 个任务中出现 {l.failures} 次，返工通过 {l.repaired} 次
-                  </small>
-                  <details className="exp-recent">
-                    <summary>依据与效果 · 累计提醒 {l.used} 次</summary>
-                    <div>
-                      最近任务 · {l.title}
-                      <br />
-                      {l.recent.map((r) => (
-                        <small key={r.id}>出现问题 · {r.title || r.id}</small>
-                      ))}
-                      <span>
-                        初稿通过　有此提醒 {l.used ? `${l.first} / ${l.used}` : '暂无'}　无提醒{' '}
-                        {l.baseline ? `${l.baseFirst} / ${l.baseline}` : '暂无'}
-                      </span>
-                      <small>仅统计有验收依据的同类任务。难度与成员可能不同，差异不能直接归因于提醒。</small>
-                    </div>
-                  </details>
-                </article>
+                <LessonRow
+                  key={l.id}
+                  l={l}
+                  busy={busy}
+                  enabled={report.enabled}
+                  label={label}
+                  update={update}
+                />
               ))}
             </div>
           </section>
@@ -456,10 +445,10 @@ function Learning() {
                   <details className="exp-recent">
                     <summary>
                       {p.bayes && p.bayes.versions > 1 && <>合并 {p.bayes.versions} 个模型版本，最近使用 </>}
-                      {p.modelId} · 配置详情
+                      开发者诊断 · 配置详情
                     </summary>
                     <small style={{ overflowWrap: 'anywhere' }}>
-                      {p.providerId} · {p.modelVersion ?? '版本未标明'} · {p.configVersion}
+                      {p.modelId} · {p.providerId} · {p.modelVersion ?? '版本未标明'} · {p.configVersion}
                     </small>
                   </details>
                   <div className="exp-stats">

@@ -24,6 +24,7 @@ import { prepareLockedPython } from '../pythonLock.mts'
 import { reviewSettings } from '../reviewBatches.mts'
 import { scopePreview } from '../scopeReview.mts'
 import { fail, hash, text } from '../taskDefinition.mts'
+import { typePreview } from '../typePreview.mts'
 
 export function projectServices({
   pythonExecutable,
@@ -185,6 +186,29 @@ export function projectServices({
     await validateWorkspaceFile(root, 'neko-tree-probe')
   }
 
+  async function writebackPreview(id: string | undefined, body?: Record<string, unknown>) {
+    await open()
+    const current = get(required(id, 'id'))
+    const state = current.orchestration
+    if (
+      state.status !== 'awaiting_merge_approval' ||
+      !state.project?.baseline ||
+      !state.documents ||
+      current.updatedAt !== body?.expectedUpdatedAt ||
+      body?.subjectHash !== state.subjectHash ||
+      hash(state.documents) !== state.subjectHash
+    )
+      fail(409, 'ORCHESTRATION_CONFLICT', '任务已更新，请刷新后再核对。')
+    if (state.planning?.native) await verifyNativeProject(nativeHome, current, 'writeback')
+    const { pending, review, revisions, diskHash, batches } = await previewWriteback(
+      current,
+      options,
+      body?.choices,
+      body?.diskHash
+    )
+    return { pending, review, revisions, diskHash, batches }
+  }
+
   async function desktopProject({
     action,
     root = undefined,
@@ -218,28 +242,12 @@ export function projectServices({
     if (action === 'environment') return preview(required(root, 'workspacePath'), body)
     if (action === 'inspect') return inspect(required(root, 'workspacePath'))
     if (action === 'catalog') return scriptCatalog(required(root, 'workspacePath'), options)
-    if (action === 'writebackPreview') {
+    if (action === 'typePreview') {
       await open()
-      const current = get(required(id, 'id'))
-      const state = current.orchestration
-      if (
-        state.status !== 'awaiting_merge_approval' ||
-        !state.project?.baseline ||
-        !state.documents ||
-        current.updatedAt !== body?.expectedUpdatedAt ||
-        body?.subjectHash !== state.subjectHash ||
-        hash(state.documents) !== state.subjectHash
-      )
-        fail(409, 'ORCHESTRATION_CONFLICT', '任务已更新，请刷新后再核对。')
-      if (state.planning?.native) await verifyNativeProject(nativeHome, current, 'writeback')
-      const { pending, review, revisions, diskHash, batches } = await previewWriteback(
-        current,
-        options,
-        body?.choices,
-        body?.diskHash
-      )
-      return { pending, review, revisions, diskHash, batches }
+      const key = required(id, 'id')
+      return typePreview(get(key), body, nativeHome, () => get(key), hash)
     }
+    if (action === 'writebackPreview') return writebackPreview(id, body)
     if (action === 'scopePreview') {
       await open()
       const current = get(required(id, 'id'))

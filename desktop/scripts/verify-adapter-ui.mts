@@ -320,7 +320,7 @@ try {
     child.kill()
     await ended.catch(() => {})
   }
-  await finishVerification(dir, 5, verificationRoot).catch((error) =>
+  await finishVerification(dir, 3, verificationRoot, true).catch((error) =>
     console.warn('验收记录暂未轮转', error.message)
   )
 }

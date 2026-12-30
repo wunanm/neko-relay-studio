@@ -1,7 +1,20 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+function subscribe(
+  topic: 'desktop:maintenanceChanged' | 'desktop:phoneChanged',
+  callback: (value: unknown) => void
+) {
+  const receive = (_: unknown, data: unknown) => callback(data)
+  ipcRenderer.on(topic, receive)
+  return () => ipcRenderer.removeListener(topic, receive)
+}
 contextBridge.exposeInMainWorld('desktopAPI', {
   isDesktop: true,
+  platform: typeof process === 'undefined' ? undefined : process.platform,
+  releasePicker: (target: unknown) => ipcRenderer.invoke('desktop:releasePicker', target),
+  onMaintenanceChanged: (callback: (value: unknown) => void) =>
+    subscribe('desktop:maintenanceChanged', callback),
+  onPhoneChanged: (callback: (value: unknown) => void) => subscribe('desktop:phoneChanged', callback),
   maintenance: (body: unknown) => ipcRenderer.invoke('desktop:maintenance', body),
   extensions: (body: unknown) => ipcRenderer.invoke('desktop:extensions', body),
   phone: (body: unknown) => ipcRenderer.invoke('desktop:phone', body),
@@ -22,5 +35,6 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   inspectElement: (target: unknown) => ipcRenderer.invoke('desktop:inspectElement', target),
   pickElement: (target: unknown) => ipcRenderer.invoke('desktop:pickElement', target),
   pickDirectory: () => ipcRenderer.invoke('desktop:pickDirectory'),
+  previewDocument: (html: string) => ipcRenderer.invoke('desktop:previewDocument', html),
   openExternal: (url: string) => ipcRenderer.invoke('desktop:openExternal', url),
 })

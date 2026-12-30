@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { lstat, readdir, readFile } from 'node:fs/promises'
+import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveSafePath, validateWorkspaceFile } from './handoffBuilder.mts'
 import { childEnv } from './runtimeSafety.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
+import { exclusion } from './workspaceFilePolicy.mts'
 
 const IGNORED_NAMES = new Set([
   '.git',
@@ -30,9 +31,12 @@ const MAX_DEPTH = 6
  */
 export async function listWorkspaceTree(
   workspacePath: string,
-  artifacts: { path?: string; author?: string }[] = []
+  artifacts: { path?: string; author?: string }[] = [],
+  options: { protectedPaths?: string[] } = {}
 ) {
   const root = path.resolve(workspacePath)
+  await validateWorkspaceFile(root, 'neko-tree-probe', options)
+  const reserved = new Set(options.protectedPaths?.map((p) => path.resolve(p).toLowerCase()))
   const authorByPath = new Map()
   for (const item of artifacts) {
     if (item?.path) {
@@ -46,6 +50,18 @@ export async function listWorkspaceTree(
   type TreeEntry =
     | { name: string; path: string; kind: 'dir'; children: TreeEntry[] }
     | { name: string; path: string; kind: 'file'; size: number; mtime: string | null; author: string | null }
+  async function readableDir(relPath: string) {
+    return !!(await validateWorkspaceFile(root, `${relPath}/neko-tree-probe`, options).catch(() => null))
+  }
+  async function metadata(fullPath: string, relPath: string) {
+    try {
+      await validateWorkspaceFile(root, relPath, options)
+      const info = await lstat(fullPath)
+      if (info.isFile() && info.nlink === 1) return { size: info.size, mtime: info.mtime.toISOString() }
+    } catch {
+      return
+    }
+  }
   async function walk(currentDir: string, relPrefix: string, depth: number): Promise<TreeEntry[]> {
     if (depth > MAX_DEPTH || count >= MAX_ENTRIES) {
       truncated = true
@@ -74,6 +90,8 @@ export async function listWorkspaceTree(
       }
       if (
         entry.isSymbolicLink() ||
+        exclusion(entry.name, entry.isDirectory(), []) ||
+        reserved.has(path.join(currentDir, entry.name).toLowerCase()) ||
         IGNORED_NAMES.has(entry.name.toLowerCase()) ||
         entry.name.startsWith('.relay-write-')
       ) {
@@ -85,6 +103,7 @@ export async function listWorkspaceTree(
 
       if (entry.isDirectory()) {
         count += 1
+        if (!(await readableDir(relPath))) continue
         const children = await walk(fullPath, relPath, depth + 1)
         nodes.push({
           name: entry.name,
@@ -94,15 +113,9 @@ export async function listWorkspaceTree(
         })
       } else if (entry.isFile()) {
         count += 1
-        let size = 0
-        let mtime = null
-        try {
-          const info = await lstat(fullPath)
-          size = info.size
-          mtime = info.mtime.toISOString()
-        } catch {
-          // ignore stat race
-        }
+        const meta = await metadata(fullPath, relPath)
+        if (!meta) continue
+        const { size, mtime } = meta
         nodes.push({
           name: entry.name,
           path: relPath,
@@ -127,7 +140,7 @@ export async function listWorkspaceTree(
 }
 
 /**
- * 在 Windows 资源管理器、终端或本地编辑器中打开工作区目录或具体文件。
+ * 在系统资源管理器、终端或本地编辑器中打开工作区目录或具体文件。
  */
 export async function openLocalTarget({
   workspacePath,
@@ -138,10 +151,6 @@ export async function openLocalTarget({
   relPath?: string
   mode?: string
 }) {
-  if (process.platform !== 'win32') {
-    throw httpError(400, '当前仅在 Windows 桌面环境下支持系统资源管理器联动。')
-  }
-
   const root = path.resolve(workspacePath)
   let targetAbs = root
 
@@ -168,6 +177,32 @@ export async function openLocalTarget({
     child.unref()
     return { ok: true, target, mode }
   }
+  if (process.platform === 'darwin' || process.platform === 'linux') return openUnix()
+  function openUnix() {
+    const mac = process.platform === 'darwin'
+    const dir = targetAbs === root ? root : path.dirname(targetAbs)
+    if (mode === 'explorer')
+      return mac
+        ? launch('/usr/bin/open', targetAbs === root ? [root] : ['-R', targetAbs], targetAbs, '/')
+        : launch('/usr/bin/xdg-open', [dir], dir, '/')
+    if (mode === 'editor')
+      return mac
+        ? launch('/usr/bin/open', ['-a', 'Visual Studio Code', targetAbs], targetAbs, '/')
+        : launch('/usr/bin/code', ['--', targetAbs], targetAbs, '/')
+    if (mode === 'terminal') {
+      if (mac) return launch('/usr/bin/open', ['-a', 'Terminal', dir], dir, '/')
+      const program = [
+        '/usr/bin/x-terminal-emulator',
+        '/usr/bin/gnome-terminal',
+        '/usr/bin/konsole',
+        '/usr/bin/xterm',
+      ].find(existsSync)
+      if (!program) throw httpError(503, '未找到桌面终端。')
+      return launch(program, [], dir, dir)
+    }
+    throw httpError(400, '不支持的本地打开方式。')
+  }
+  if (process.platform !== 'win32') throw httpError(400, '当前平台不支持系统资源管理器联动。')
   if (mode === 'explorer') {
     return launch(path.join(windows, 'explorer.exe'), targetAbs === root ? [root] : [`/select,${targetAbs}`])
   }
@@ -202,17 +237,12 @@ export async function openLocalTarget({
 }
 
 /**
- * 调用原生 Windows 文件夹选择对话框（桌面端未注入 Electron dialog 时的原生兜底）。
+ * 调用原生文件夹选择对话框（桌面端未注入 Electron dialog 时的原生兜底）。
  */
 let activePicker: Promise<string | null> | undefined
 export function pickDirectoryDialogWin32() {
   if (activePicker) return activePicker
   activePicker = new Promise<string | null>((resolve, reject) => {
-    if (process.platform !== 'win32') {
-      resolve(null)
-      return
-    }
-
     const psScript = [
       'Add-Type -AssemblyName System.Windows.Forms',
       '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
@@ -222,15 +252,28 @@ export function pickDirectoryDialogWin32() {
       'if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }',
     ].join('; ')
 
+    const mac = process.platform === 'darwin'
+    const windows = process.platform === 'win32'
+    if (!windows && !mac && process.platform !== 'linux') return resolve(null)
+    const program = windows
+      ? path.join(
+          process.env.SystemRoot || 'C:\\Windows',
+          'System32',
+          'WindowsPowerShell',
+          'v1.0',
+          'powershell.exe'
+        )
+      : mac
+        ? '/usr/bin/osascript'
+        : '/usr/bin/zenity'
+    if (!existsSync(program)) return resolve(null)
     const child = spawn(
-      path.join(
-        process.env.SystemRoot || 'C:\\Windows',
-        'System32',
-        'WindowsPowerShell',
-        'v1.0',
-        'powershell.exe'
-      ),
-      ['-NoProfile', '-STA', '-Command', psScript],
+      program,
+      windows
+        ? ['-NoProfile', '-STA', '-Command', psScript]
+        : mac
+          ? ['-e', 'POSIX path of (choose folder with prompt "选择项目目录")']
+          : ['--file-selection', '--directory', '--title=选择项目目录'],
       {
         windowsHide: true,
         timeout: 120000,
@@ -245,9 +288,9 @@ export function pickDirectoryDialogWin32() {
       out += chunk
     })
     child.once('error', reject)
-    child.once('close', () => {
-      const picked = out.trim()
-      resolve(picked || null)
+    child.once('close', (code) => {
+      const picked = out.replace(/[\r\n]+$/, '')
+      resolve(code === 0 && path.isAbsolute(picked) ? picked : null)
     })
   }).finally(() => {
     activePicker = undefined
@@ -281,25 +324,43 @@ export async function tryServeFrontendStatic(
     return false
   }
 
-  let candidate = path.resolve(distRoot, requested)
-  if (!candidate.toLowerCase().startsWith(distRoot.toLowerCase() + path.sep)) {
-    return false
+  const inside = (base: string, file: string) => {
+    const rel = path.relative(base, file)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
   }
-
+  const file = path.resolve(distRoot, requested)
+  if (!inside(distRoot, file) || requested.includes('\\') || requested.includes(':')) return false
   try {
-    const info = await lstat(candidate)
-    if (!info.isFile()) {
+    const root = await realpath(distRoot)
+    let candidate = file
+    try {
+      const info = await lstat(file)
+      if (info.isSymbolicLink()) return false
+      if (info.isDirectory()) candidate = path.join(distRoot, 'index.html')
+      else if (!info.isFile()) return false
+    } catch {
+      if (path.extname(requested)) return false
       candidate = path.join(distRoot, 'index.html')
     }
-  } catch {
-    if (path.extname(requested)) {
-      return false
+    const resolved = await realpath(candidate)
+    if (!inside(root, resolved)) return false
+    const before = await lstat(resolved, { bigint: true })
+    if (!before.isFile()) return false
+    const handle = await open(resolved, 'r')
+    let data: Buffer
+    try {
+      const opened = await handle.stat({ bigint: true })
+      if (
+        !opened.isFile() ||
+        opened.dev !== before.dev ||
+        opened.ino !== before.ino ||
+        (await realpath(resolved)) !== resolved
+      )
+        return false
+      data = await handle.readFile()
+    } finally {
+      await handle.close()
     }
-    candidate = path.join(distRoot, 'index.html')
-  }
-
-  try {
-    const data = await readFile(candidate)
     const ext = path.extname(candidate).toLowerCase()
     response.writeHead(200, {
       'Content-Type': MIME_MAP[ext] || 'application/octet-stream',

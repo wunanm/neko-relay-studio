@@ -1,15 +1,24 @@
 import { errorInfo } from '../../../errorInfo.mts'
 import type { executeNativeTool } from '../../nativeToolExecution.mts'
-import { CompletionResponseError, type CompletionInvoker, type ToolCall } from '../shared/completion.mts'
+import { type CompletionInvoker, CompletionResponseError, type ToolCall } from '../shared/completion.mts'
 
 import type { Message, NativeToolRequest, ToolContext } from '../shared/driver.mjs'
+
 export type { NativeToolRequest } from '../shared/driver.mjs'
+
 type Evidence = {
   usage?: import('../../../contracts.mjs').TokenCount
   receipt?: string
   billedMicros?: number
 }
-type ToolResult = { passed?: boolean; error?: string; movedTo?: string; bytes?: number; output?: string }
+type ToolResult = {
+  allowedPaths?: string[]
+  passed?: boolean
+  error?: string
+  movedTo?: string
+  bytes?: number
+  output?: string
+}
 
 import { randomUUID } from 'node:crypto'
 
@@ -35,7 +44,7 @@ export const fishTools = [
   tool('search', '在一个文件内按字面搜索，最多返回6个匹配片段。', { path: str, query: str }),
   tool(
     'read_file',
-    '按行读取 UTF-8 文件的局部内容，最多2000字符。',
+    '按行读取 UTF-8 文件的局部内容，最多6000字符，最多120行，行号从1开始。',
     { path: str, line: integer, lines: integer },
     ['path']
   ),
@@ -51,7 +60,7 @@ export const fishTools = [
     '在 assigned 已有文件最前或最后插入代码，position 为 start 或 end。保留原文，不必整份重写。content 需自带必要换行。',
     { path: str, position: str, content: str }
   ),
-  tool('submit_replace', '精确替换一个唯一片段并结束本次返工。仅在单处修改足够时单独调用，宿主继续验收。', {
+  tool('submit_replace', '精确替换一个唯一片段并提交本次修改。仅在单处修改足够时单独调用，宿主继续验收。', {
     path: str,
     before: str,
     after: str,
@@ -88,6 +97,19 @@ const kind: Record<string, string> = {
   mcp_call: 'mcp',
 }
 
+// Only constrain edits. Reading approved references must remain possible.
+export function scopedTools(tools: typeof fishTools, paths: string[]) {
+  if (!paths.length) return tools
+  const allowed = [...new Set(paths)]
+  return tools.map((t) => {
+    const fn = t.function
+    if (kind[fn.name] !== 'edit') return t
+    const spec = fn.parameters
+    const properties = { ...spec.properties, path: { type: 'string', enum: allowed } }
+    return { ...t, function: { ...fn, parameters: { ...spec, properties } } }
+  })
+}
+
 export { integer, kind, requireValid, submit, tool }
 
 function invalidCalls(toolCalls: ToolCall[], tools: { function: { name: string } }[]) {
@@ -116,6 +138,13 @@ function publicFailure(value: unknown) {
   if (error.message === 'WRITE_OUT_OF_SCOPE') return error.message
   return error.code === 'ENOENT' ? 'FILE_NOT_FOUND' : 'INVALID_TOOL_ARGUMENTS_OR_FILE'
 }
+function toolFailure(value: unknown, name: string, context: ToolContext): ToolResult {
+  const error = publicFailure(value)
+  return error === 'WRITE_OUT_OF_SCOPE' && kind[name] === 'edit'
+    ? { error, allowedPaths: [...context.assigned] }
+    : { error }
+}
+
 export function createFishTurn(execute: typeof executeNativeTool) {
   // One provider round trip per scheduler invocation, including intermediate tool turns.
   /** A failed or interrupted turn may have no transcript or settlement. */
@@ -177,6 +206,10 @@ export function createFishTurn(execute: typeof executeNativeTool) {
       }
     }
     if (!toolContext || invalidCalls(toolCalls, tools)) return fail('INVALID_TOOL_CALL')
+    if (exchange.remainingFile && toolCalls.length === 1 && toolCalls[0].function.name === 'submit_file') {
+      if (!toolContext.assigned.includes(exchange.remainingFile)) return fail('INVALID_TOOL_CALL')
+      toolContext = { ...toolContext, assigned: [exchange.remainingFile] }
+    }
     return performCalls({ messages, rawResponse, toolCalls, native, toolContext, signal, evidence, fail })
   }
   async function performCalls({
@@ -224,7 +257,7 @@ export function createFishTurn(execute: typeof executeNativeTool) {
           native.onEvent({ kind: 'mcp', status: 'failed', file: label })
           return fail('MCP_CALL_FAILED')
         }
-        result = { error: publicFailure(e) }
+        result = toolFailure(e, name, toolContext)
       }
       native.output?.tool(name, ok, {
         file,

@@ -2,16 +2,15 @@ import net from 'node:net'
 import { isValidGptModelId } from './bridges.mts'
 import { fishMode } from './fish.mts'
 import { normalizeRelativePath } from './handoffBuilder.mts'
-import { FISH_REASONING_EFFORTS } from './orchestration/drivers/fish.mts'
+import { FISH_REASONING_EFFORTS } from './orchestration/drivers/bailian/effort.mts'
+import { defaultWorker, legacyWorker } from './orchestration/drivers/legacyModels.mts'
 import { proxyPort } from './orchestration/drivers/shared/proxy.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 export { proxyPort }
 export function workerModel(model: string) {
   if (typeof model !== 'string' || model.trim() !== model) throw httpError(400, '模型标识无效')
-  if (model === 'acp' || model === 'kimi' || model === 'neko') return model
-  if (!/^neko:[a-zA-Z0-9._-]{2,80}$/.test(model) && model !== 'dsh' && !isValidGptModelId(model))
-    throw httpError(400, '请选择有效执行模型')
+  if (!legacyWorker(model) && !isValidGptModelId(model)) throw httpError(400, '请选择有效执行模型')
   return model
 }
 export function teamSettings(input: {
@@ -57,18 +56,18 @@ export function teamSettings(input: {
   return {
     members,
     files,
-    worker: workerModel(input.worker || 'dsh'),
+    worker: workerModel(input.worker || defaultWorker),
     solo: input.solo === true,
     meeting: input.solo !== true && input.meeting !== false,
     planner:
       input.solo === true
-        ? workerModel(input.worker || 'dsh')
+        ? workerModel(input.worker || defaultWorker)
         : input.planner
           ? workerModel(input.planner)
           : undefined,
     reviewer:
       input.solo === true
-        ? workerModel(input.worker || 'dsh')
+        ? workerModel(input.worker || defaultWorker)
         : input.reviewer
           ? workerModel(input.reviewer)
           : undefined,
@@ -115,10 +114,5 @@ export function checkProxy(port: number) {
       })
   })
 }
-export const supportsImages = (model: string, direct = false) =>
-  model === 'dsh'
-    ? direct
-    : model === 'kimi'
-      ? /k2\.[5-9]|vision|vl/i.test(process.env.KIMI_MODEL || '')
-      : !['acp', 'neko-acp'].includes(model)
 export * from './orchestration/drivers/bailian/cli.mts'
+export { supportsImages } from './orchestration/drivers/legacyModels.mts'

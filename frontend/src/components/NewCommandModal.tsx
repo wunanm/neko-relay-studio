@@ -1,19 +1,20 @@
+import '../styles/dialogs.css'
+import '../styles/relay.css'
+import '../styles/inspection.css'
+import { appEvents } from '../services/appEvents'
 import './CommandDrawer.css'
+import { ChevronDown, FolderOpen, SlidersHorizontal, X } from 'lucide-react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { type TaskCandidate, type TaskRelated, taskReferences } from '../channels/taskReferences'
+import { relayApi } from '../services/api'
+import { type Summary, taskSummary } from '../services/core'
 import { uiPreferences } from '../services/uiPreferences'
-import { taskReferences, type TaskCandidate, type TaskRelated } from '../channels/taskReferences'
-import { useCallback } from 'react'
+import { DialogShell } from '../shared/DialogShell'
 import { useOnChange } from '../useOnChange'
 import { keyedRows } from '../viewValues'
-import { useEffect } from 'react'
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
-import { useTaskSetup } from './TextTaskFields'
-import { taskSummary, type Summary } from '../services/core'
-import { useDialog } from './interaction'
 import { useLibrary } from './Library'
 import { RichInput } from './RichInput'
-import React, { useState } from 'react'
-import { FolderOpen, X } from 'lucide-react'
-import { relayApi } from '../services/api'
+import { useTaskSetup } from './TextTaskFields'
 
 const taskTypes = [
   ['smart', '智能编排', '推荐 · 自动规划分工'],
@@ -153,6 +154,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
   )
   const lib = useLibrary(workspacePath)
   const wasOpen = React.useRef(false)
+  const appliedDraft = React.useRef<string>()
   useEffect(() => {
     if (
       open &&
@@ -165,8 +167,10 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
     ) {
       if (!/[/\\]text-spaces[/\\]/.test(initialWorkspace)) setProjectDir(initialWorkspace)
     }
-    if (open && !wasOpen.current && pluginDraft)
+    if (open && !wasOpen.current && pluginDraft && appliedDraft.current !== pluginDraft) {
+      appliedDraft.current = pluginDraft
       setCommand((old) => (old ? `${old}\n\n${pluginDraft}` : pluginDraft))
+    }
     wasOpen.current = open
   }, [open, pluginDraft, initialWorkspace, title, command, images.length, lib.ids.length])
   const [submitting, setSubmitting] = useState(false)
@@ -179,7 +183,6 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
     }, [])
   )
   const [error, setError] = useState('')
-  const { ref, fromBackdrop } = useDialog(open, onClose, submitting || lib.busy)
   const sending = React.useRef(false)
   if (!open) return null
   const handleSubmit = async (e: React.FormEvent) => {
@@ -215,6 +218,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
       setTaskType('smart')
       expand(false)
       setCommand('')
+      appliedDraft.current = undefined
       setImages([])
       lib.sent()
       onClose()
@@ -375,7 +379,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
             className="btn-orca"
             onClick={() => {
               onClose()
-              window.dispatchEvent(new Event('neko:setup-members'))
+              appEvents.setup.emit()
             }}
           >
             保留草稿并接入
@@ -387,208 +391,211 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
     </div>
   )
   return (
-    <div
-      role="presentation"
-      className="orca-modal-backdrop ns-drawer-layer"
-      onPointerDown={(e) => {
-        fromBackdrop.current = e.target === e.currentTarget
-      }}
-      onPointerUp={(e) => {
-        if (fromBackdrop.current && e.target === e.currentTarget && !submitting && !lib.busy) onClose()
+    <DialogShell
+      className="orca-modal ns-command-drawer"
+      aria-label="高级自定义编排"
+      initialFocus='textarea[aria-label="任务需求"]'
+      dismissOnBackdrop
+      onDismiss={() => {
+        if (!submitting && !lib.busy && !sending.current) onClose()
       }}
     >
-      <div
-        ref={ref}
-        className="orca-modal ns-command-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="高级自定义编排"
+      <div className="orca-modal-head">
+        <strong>
+          <img src="/sprites/star-gem.webp" alt="" />
+          高级自定义编排
+        </strong>
+        <button
+          type="button"
+          className="icon-tiny"
+          disabled={submitting || lib.busy}
+          onClick={onClose}
+          aria-label="关闭"
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        onKeyDown={(e) => {
+          if (
+            e.key !== 'Enter' ||
+            !(e.ctrlKey || e.metaKey) ||
+            e.defaultPrevented ||
+            e.nativeEvent.isComposing ||
+            e.currentTarget.closest('dialog')?.querySelector('.model-menu,.effort-menu,.ctx-popover')
+          )
+            return
+          e.preventDefault()
+          if (!submitting && !lib.busy && !sending.current) e.currentTarget.requestSubmit()
+        }}
+        className="orca-modal-form ns-composer"
+        onInvalidCapture={() => expand(true)}
+        aria-busy={submitting}
+        ref={(node) => {
+          if (node) node.inert = submitting
+        }}
       >
-        <div className="orca-modal-head">
-          <strong>
-            <img src="/sprites/star-gem.webp" alt="" />
-            高级自定义编排
-          </strong>
+        {channelId && (
+          <small className="n-roster">
+            本会话 · {channelRoster}。
+            {code || taskType === 'smartText'
+              ? '智能编排和工程执行以计划中的成员和档位为准。'
+              : '单人和双人文本任务沿用本群档位。'}
+          </small>
+        )}
+        <fieldset className="task-types ns-delivery" aria-label="交付类型">
           <button
             type="button"
-            className="icon-tiny"
-            disabled={submitting || lib.busy}
-            onClick={onClose}
-            aria-label="关闭"
+            aria-pressed={code}
+            disabled={lib.busy}
+            onClick={() => !code && selectType('smart')}
           >
-            <X size={16} aria-hidden="true" />
+            <strong>工程开发</strong>
+            <small>读写项目代码，预览与验收</small>
           </button>
-        </div>
+          <button
+            type="button"
+            aria-pressed={!code}
+            disabled={lib.busy}
+            onClick={() => code && selectType('single')}
+          >
+            <strong>文本与方案</strong>
+            <small>只交付分析或文案</small>
+          </button>
+        </fieldset>
+        {taskModes}
+        {renderNsLocation()}
 
-        <form
-          onSubmit={handleSubmit}
-          className="orca-modal-form ns-composer"
-          onInvalidCapture={() => expand(true)}
-          aria-busy={submitting}
-          ref={(node) => {
-            if (node) node.inert = submitting
-          }}
-        >
-          {channelId && (
-            <small className="n-roster">
-              本会话 · {channelRoster}。
-              {code || taskType === 'smartText'
-                ? '智能编排和工程执行以计划中的成员和档位为准。'
-                : '单人和双人文本任务沿用本群档位。'}
-            </small>
-          )}
-          <fieldset className="task-types ns-delivery" aria-label="交付类型">
-            <button
-              type="button"
-              aria-pressed={code}
-              disabled={lib.busy}
-              onClick={() => !code && selectType('smart')}
-            >
-              <strong>工程开发</strong>
-              <small>读写项目代码，预览与验收</small>
-            </button>
-            <button
-              type="button"
-              aria-pressed={!code}
-              disabled={lib.busy}
-              onClick={() => code && selectType('single')}
-            >
-              <strong>文本与方案</strong>
-              <small>只交付分析或文案</small>
-            </button>
-          </fieldset>
-          {taskModes}
-          {renderNsLocation()}
-
-          {!!references.length && (
-            <div className="ns-transfer">
-              <strong>
-                参考资料 · 已选 {chosen.length} / {references.length}
-              </strong>
-              <small> 只发送勾选的内容。请在需求中说明希望工友怎么处理。</small>
-              {keyedRows(references).map(({ item: { text: part, label }, rowKey }, i) => (
-                <div key={rowKey}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={attach.includes(i)}
-                      onChange={(e) =>
-                        setAttach(e.target.checked ? [...attach, i] : attach.filter((n) => n !== i))
-                      }
-                    />
-                    附带{label} · {Array.from(part).length} 字符
-                  </label>
-                  <details open={typeof candidate === 'object'}>
-                    <summary>
-                      查看{candidate && i === 0 ? '原稿' : '引用'} · {part.slice(0, 40)}
-                      {part.length > 40 ? '…' : ''}
-                    </summary>
-                    <p>{part}</p>
-                  </details>
-                </div>
-              ))}
-              <details className="ns-transfer-preview">
-                <summary>预览提交的需求和参考资料 · {taskCommand.length} / 65536</summary>
-                <p>{taskCommand}</p>
-              </details>
-            </div>
-          )}
-          <div className="orca-field ns-command">
-            <span>任务需求</span>
-            {smart ? (
-              <RichInput
-                directImages
-                lib={lib}
-                workspace={workspacePath}
-                images={images}
-                setImages={setImages}
-                text={command}
-                edit={setCommand}
-                files={smartFiles}
-                removeFile={(p) => pickFiles(smartFiles.filter((f) => f !== p))}
-                addFile={(p) => {
-                  if (smartFiles.length >= 32) {
-                    setError('最多引用 32 个文件')
-                    return false
-                  }
-                  pickFiles([...new Set([...smartFiles, p])])
-                  return true
-                }}
-                aria-label="任务需求"
-                rows={4}
-                maxLength={65536}
-                className="orca-input"
-                required
-                placeholder="描述目标和验收条件 · @文件 · Ctrl+V 贴图"
-              />
-            ) : (
-              renderOrca()
-            )}
-          </div>
-
-          {setup.quick}
-          <div className="ns-options">
-            <button
-              className="ns-custom"
-              type="button"
-              aria-expanded={custom}
-              aria-controls="ns-custom-body"
-              aria-label="自定义设置 · 成员与预算"
-              onClick={() => expand(!custom)}
-            >
-              <span className="ns-method">
-                <SlidersHorizontal size={15} />
-                {code ? '工程开发' : '文本与方案'} · {taskTypes.find((row) => row[0] === taskType)?.[1]}
-              </span>
-              {setup.summary}
-              <span>
-                成员与预算 <ChevronDown size={15} />
-              </span>
-            </button>
-            <div id="ns-custom-body" hidden={!custom} className="ns-custom-body">
-              {setup.launchAvailable && (
-                <label className="core-option">
+        {!!references.length && (
+          <div className="ns-transfer">
+            <strong>
+              参考资料 · 已选 {chosen.length} / {references.length}
+            </strong>
+            <small> 只发送勾选的内容。请在需求中说明希望工友怎么处理。</small>
+            {keyedRows(references).map(({ item: { text: part, label }, rowKey }, i) => (
+              <div key={rowKey}>
+                <label>
                   <input
                     type="checkbox"
-                    checked={setup.reviewFirst}
-                    onChange={(e) => setup.setReviewFirst(e.target.checked)}
+                    checked={attach.includes(i)}
+                    onChange={(e) =>
+                      setAttach(e.target.checked ? [...attach, i] : attach.filter((n) => n !== i))
+                    }
                   />
-                  执行前先让我确认计划{!code && '和文本交付'}
+                  附带{label} · {Array.from(part).length} 字符
                 </label>
-              )}
-              <label className="orca-field">
-                <span>任务名称{'（可选）'}</span>
+                <details open={typeof candidate === 'object'}>
+                  <summary>
+                    查看{candidate && i === 0 ? '原稿' : '引用'} · {part.slice(0, 40)}
+                    {part.length > 40 ? '…' : ''}
+                  </summary>
+                  <p>{part}</p>
+                </details>
+              </div>
+            ))}
+            <details className="ns-transfer-preview">
+              <summary>预览提交的需求和参考资料 · {taskCommand.length} / 65536</summary>
+              <p>{taskCommand}</p>
+            </details>
+          </div>
+        )}
+        <div className="orca-field ns-command">
+          <span>任务需求</span>
+          {smart ? (
+            <RichInput
+              directImages
+              lib={lib}
+              workspace={workspacePath}
+              images={images}
+              setImages={setImages}
+              text={command}
+              edit={setCommand}
+              files={smartFiles}
+              removeFile={(p) => pickFiles(smartFiles.filter((f) => f !== p))}
+              addFile={(p) => {
+                if (smartFiles.length >= 32) {
+                  setError('最多引用 32 个文件')
+                  return false
+                }
+                pickFiles([...new Set([...smartFiles, p])])
+                return true
+              }}
+              aria-label="任务需求"
+              rows={4}
+              maxLength={65536}
+              className="orca-input"
+              required
+              placeholder="描述目标和验收条件 · @文件 · Ctrl+V 贴图"
+            />
+          ) : (
+            renderOrca()
+          )}
+        </div>
+
+        {setup.quick}
+        <div className="ns-options">
+          <button
+            className="ns-custom"
+            type="button"
+            aria-expanded={custom}
+            aria-controls="ns-custom-body"
+            aria-label="自定义设置 · 成员与预算"
+            onClick={() => expand(!custom)}
+          >
+            <span className="ns-method">
+              <SlidersHorizontal size={15} />
+              {code ? '工程开发' : '文本与方案'} · {taskTypes.find((row) => row[0] === taskType)?.[1]}
+            </span>
+            {setup.summary}
+            <span>
+              成员与预算 <ChevronDown size={15} />
+            </span>
+          </button>
+          <div id="ns-custom-body" hidden={!custom} className="ns-custom-body">
+            {setup.launchAvailable && (
+              <label className="core-option">
                 <input
-                  type="text"
-                  className="orca-input"
-                  placeholder={'留空时使用需求首行'}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  type="checkbox"
+                  checked={setup.reviewFirst}
+                  onChange={(e) => setup.setReviewFirst(e.target.checked)}
                 />
+                执行前先让我确认计划{!code && '和文本交付'}
               </label>
-              {setup.fields}
-            </div>
+            )}
+            <label className="orca-field">
+              <span>任务名称{'（可选）'}</span>
+              <input
+                type="text"
+                className="orca-input"
+                placeholder={'留空时使用需求首行'}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            {setup.fields}
           </div>
-          {!custom && setup.alert && (
-            <small aria-live="polite" aria-atomic="true">
-              {setup.alert}
-            </small>
-          )}
-          {setup.consent}
-          {error && (
-            <div role="alert" className="orca-alert">
-              {error}
-            </div>
-          )}
-          <div className="orca-modal-foot">
-            {renderLaunchSummary()}
-            <button type="button" className="btn-orca" disabled={submitting || lib.busy} onClick={onClose}>
-              取消
-            </button>
-            {renderBtnOrcaPrimary()}
+        </div>
+        {!custom && setup.alert && (
+          <small aria-live="polite" aria-atomic="true">
+            {setup.alert}
+          </small>
+        )}
+        {setup.consent}
+        {error && (
+          <div role="alert" className="orca-alert">
+            {error}
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+        <div className="orca-modal-foot">
+          {renderLaunchSummary()}
+          <button type="button" className="btn-orca" disabled={submitting || lib.busy} onClick={onClose}>
+            取消
+          </button>
+          {renderBtnOrcaPrimary()}
+        </div>
+      </form>
+    </DialogShell>
   )
 }

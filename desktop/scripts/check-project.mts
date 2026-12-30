@@ -1,8 +1,10 @@
-import { execFileSync } from 'node:child_process'
-import { writeFile, copyFile, readdir, mkdir } from 'node:fs/promises'
-import path from 'node:path'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { createStage, retireStage } from './staging-cleanup.mts'
+import { standaloneEnvironment } from './verifyCrashpad.mts'
+
 const desktop = path.resolve(import.meta.dirname, '..')
 const dist = path.join(desktop, 'node_modules/electron/dist')
 const root = path.resolve(process.argv[2] || path.dirname(desktop))
@@ -34,6 +36,7 @@ try {
     JSON.stringify({ name: 'neko-acceptance', main: 'main.mjs', type: 'module' })
   )
   const out = execFileSync(path.join(dir, 'electron.exe'), ['--no-first-run', root, output], {
+    env: standaloneEnvironment(process.env),
     encoding: 'utf8',
     windowsHide: true,
     timeout: 125000,

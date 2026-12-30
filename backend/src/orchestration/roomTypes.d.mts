@@ -34,6 +34,7 @@ export type Body = ChatBody & {
     format?: string
     rounds: number
     summarize: boolean
+    background?: unknown
   }
 }
 export type Roster = Map<string, ChannelSeat & { name: string }>

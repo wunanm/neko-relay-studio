@@ -1,15 +1,16 @@
-import type { AcpFiles } from './acpFiles.mts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { sameSecret } from './runtimeSafety.mts'
+import type { AcpFiles } from './acpFiles.mts'
 import { objectArgument, toolMessage } from './acpJson.mts'
 import { readDecision, relayTool } from './orchestration/drivers/relayTool.mts'
+import { buildVersion } from './productVersion.mts'
+import { sameSecret } from './runtimeSafety.mts'
 
 const modernVersion = '2026-07-28'
 const legacyVersions = ['2025-11-25', '2025-06-18', '2025-03-26']
 const tool = relayTool.function
 const definition = { name: tool.name, description: tool.description, inputSchema: tool.parameters }
-const serverInfo = { name: 'neko', version: '1.0.0' }
+const serverInfo = { name: 'neko', version: buildVersion }
 const capabilities = { tools: { listChanged: false } }
 const ok = (body: object, modern: boolean) => ({
   result: modern ? { resultType: 'complete', ...body } : body,
@@ -177,6 +178,10 @@ async function fileCall(
     if (!allowed()) return poison()
     return ok({ isError: false, content: [{ type: 'text', text: result.content ?? '已暂存。' }] }, true)
   } catch (caught) {
+    if (caught instanceof Error && 'code' in caught && caught.code === 'ACP_FILE_TOO_LARGE') {
+      poison()
+      return { error: { code: -32003, message: 'File exceeds authorized size limit' } }
+    }
     if (caught instanceof Error && 'code' in caught && caught.code === 'ACP_FILE_MISSING')
       return ok({ isError: true, content: [{ type: 'text', text: '文件不存在。' }] }, true)
     return poison()

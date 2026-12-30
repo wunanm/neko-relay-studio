@@ -75,12 +75,14 @@ function publicTask(task: JobRecord) {
   }
 }
 
-import { catSeat } from '../store.mts'
+import { catSeat } from '../storage.mts'
 
 function createTask(
   input: DraftInput,
   ctx: {
     actor?: string
+    conversationExecution?: boolean
+    inlineBilling?: boolean
     allowedKinds: string[]
     requiredGates: string[]
     memory?: JobState['memory']
@@ -350,8 +352,8 @@ function createTask(
       return {
         ...(batchReview && { batchReview }),
         ...(input.planning?.textOnly && { textOnly: true }),
-        files: names(files, batchReview),
-        references: names(references),
+        files: names(files, batchReview, ctx.conversationExecution),
+        references: names(references, false, ctx.conversationExecution),
         test: test ? names([test])[0] : null,
         proposeFiles,
         generateTests,
@@ -407,7 +409,7 @@ function createTask(
         python: settingsInput.python,
         live: !!settingsInput.live,
       }
-      const adapter = requestedAdapter(settings, ctx.pythonAvailable)
+      const adapter = ctx.conversationExecution ? 'node' : requestedAdapter(settings, ctx.pythonAvailable)
       if (adapter === 'python') state.planning.python = true
       if (projectTests) state.planning.projectTests = projectTargets(settings)
       const min = settingsInput.minFunctionCases
@@ -439,7 +441,7 @@ function createTask(
       fail(400, 'INVALID_FILE_OPERATION', '删除和重命名需要原生工程。')
     }
     if (input.team !== undefined) {
-      state.planning.team = teamSettings(input.team, state.selection, maxCalls, ctx.agents)
+      state.planning.team = teamSettings(input.team, state.selection, maxCalls, ctx.agents, ctx.inlineBilling)
       state.selection.autoHandoff = (state.planning.team.alternates?.length ?? 0) > 0
     }
     state.nodeStates = { planning: { status: 'pending' } }

@@ -1,10 +1,12 @@
-import { createHash, createPublicKey, sign, verify } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { createHash, createPublicKey, sign, verify } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { runtimeLimit } from './runtimeLimit.mts'
 import inventory from './scripts/runtime-inventory.cts'
 
-import type { ReleaseConfig, Release } from './updates.mts'
+import type { Release, ReleaseConfig } from './updates.mts'
+
 type RuntimeManifest = {
   product: string
   format: number
@@ -12,7 +14,9 @@ type RuntimeManifest = {
   version: string
   files: Record<string, string>
 }
-export const runtimeLimit = 2 * 1024 * 1024
+
+export { runtimeLimit }
+
 const product = 'neko-relay-studio'
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 const isMac = (platform: string) => platform.startsWith('darwin-')

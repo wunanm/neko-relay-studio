@@ -50,6 +50,11 @@ export async function testMembers({ win, check, js, log }: WorkspaceTools, getCh
     "all('.mc-member').length===3 && all('.mc-antigravity img').length===1 && q('.mc-antigravity img').naturalWidth>0 && q('#mc-models').hidden && q('.mc-title small').textContent.includes('已启用 3 个连接')",
     'single Antigravity connection and avatar'
   )
+  if (process.platform === 'win32')
+    await check(
+      "getComputedStyle(q('.ext-dialog.mc[open]'), '::backdrop').backdropFilter === 'none'",
+      'Windows member dialog avoids full-window backdrop filtering'
+    )
   const catAvatar = () =>
     js(
       "q('.mc-antigravity .chibi-avatar-frame').className.match(/chibi-neko-(carbon|neon|hydrogen|helium)/)[1]"

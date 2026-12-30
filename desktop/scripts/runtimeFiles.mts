@@ -1,22 +1,30 @@
+import { existsSync } from 'node:fs'
+import { lstat, readdir, readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import {
   nativeFiles,
   nativeFolder,
   nativeSupported,
   verifyPoolBuild,
 } from '../../backend/src/orchestration/workspace/nativeBinding.mts'
-import { existsSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { readdir, lstat, readFile } from 'node:fs/promises'
-import path from 'node:path'
 
 const { build, transform }: typeof import('../../frontend/node_modules/esbuild/lib/main.js') = createRequire(
   new URL('../../frontend/package.json', import.meta.url)
 )('esbuild')
 
+const mainEntry = 'desktop/main.mjs'
+export const engineEntry = 'desktop/engineProcess.mjs'
+
+export function isProcessEntry(file: string) {
+  return file === mainEntry || file === engineEntry
+}
+
 // Trace the same entries the desktop host loads. Keep their original ESM paths
 // for import.meta.url, native libraries and worker processes.
 export function runtimePath(root: string, file: string) {
   const compiled =
+    file === 'backend/type-libraries.json.gz' ||
     nativeFiles.some((name) => file === `${nativeFolder}/${name}`) ||
     /^(?:packages\/protocol\/index\.mjs|desktop\/(?:scripts\/)?[\w.-]+\.[mc]js|backend\/src\/(?:[\w-]+\/)*[\w.-]+\.mjs)$/.test(
       file
@@ -27,8 +35,8 @@ export async function runtimeFiles(root: string) {
   const { metafile } = await build({
     absWorkingDir: path.join(root, '.dist-node'),
     entryPoints: [
-      'desktop/main.mjs',
-      'desktop/engineProcess.mjs',
+      mainEntry,
+      engineEntry,
       'desktop/preload.cjs',
       'backend/src/server.mjs',
       'backend/src/orchestration/turnWorker.mjs',
@@ -62,6 +70,7 @@ export async function runtimeFiles(root: string) {
   }
   // These are loaded as data, not imported by JavaScript.
   files.push(
+    'backend/type-libraries.json.gz',
     'backend/AGENTS.md',
     'docs/OSS-NOTICES.txt',
     'backend/src/orchestration/workspace/ZLIB-LICENSE.txt',
@@ -140,18 +149,15 @@ export async function frontendFiles(root: string) {
   return files.sort()
 }
 
-export const engineEntry = 'desktop/engineProcess.mjs'
-
-// On Windows many small ESM loads dominate startup. Produce a single trusted
-// engine entry from the same audited graph. Rebuild it for installed-byte checks.
-// Project workers still run their original standalone files.
+// On Windows each static ESM dependency adds work before Electron can initialize.
+// Rebuild both entries from the traced graph for installation and byte checks.
 export async function runtimeContent(root: string, file: string) {
-  if (file !== engineEntry || process.platform !== 'win32') return readFile(runtimePath(root, file))
+  if (process.platform !== 'win32' || !isProcessEntry(file)) return readFile(runtimePath(root, file))
   root = path.join(root, '.dist-node')
   const base = path.join(root, 'desktop')
   const result = await build({
     absWorkingDir: root,
-    entryPoints: [engineEntry],
+    entryPoints: [file],
     platform: 'node',
     target: 'node22',
     format: 'esm',
@@ -163,6 +169,17 @@ export async function runtimeContent(root: string, file: string) {
       {
         name: 'preserve-module-location',
         setup(builder) {
+          if (file === mainEntry) {
+            // The host still loads probes, browser tools and recovery code on
+            // demand. Native CommonJS resolution is required by the inventory.
+            builder.onResolve({ filter: /^\.\.?\// }, ({ kind, path: name, resolveDir }) => {
+              if (kind !== 'dynamic-import' && !name.endsWith('.cjs')) return
+              const target = path.resolve(resolveDir, name)
+              if (!target.startsWith(root + path.sep)) throw Error(`Unexpected host dependency ${name}`)
+              const rel = path.relative(base, target).replaceAll('\\', '/')
+              return { path: rel.startsWith('../') ? rel : `./${rel}`, external: true }
+            })
+          }
           builder.onLoad({ filter: /\.mjs$/ }, async ({ path: source }) => {
             const rel = path.relative(root, source).replaceAll('\\', '/')
             if (
@@ -171,7 +188,7 @@ export async function runtimeContent(root: string, file: string) {
               ) ||
               !(await lstat(source)).isFile()
             )
-              throw Error(`Unexpected engine dependency ${rel}`)
+              throw Error(`Unexpected dependency ${rel} for ${file}`)
             const text = await readFile(source, 'utf8')
             if (!text.includes('import.meta')) return { contents: text }
             // Rewrite syntax only. Source strings (including tool scripts) are data.
@@ -193,6 +210,6 @@ export async function runtimeContent(root: string, file: string) {
       },
     ],
   })
-  if (result.outputFiles.length !== 1) throw Error('Unexpected engine output')
+  if (result.outputFiles.length !== 1) throw Error(`Unexpected output for ${file}`)
   return Buffer.from(result.outputFiles[0].contents)
 }

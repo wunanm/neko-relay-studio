@@ -20,7 +20,7 @@ export type NativeToolRequest = {
   quote?: { inputLimit: number; outputLimit: number } | null
   onRequestId?: (id: string) => void
   onFinalReceipt?: (result: object) => void
-  exchange?: { messages: Message[]; tools: { function: { name: string } }[] }
+  exchange?: { messages: Message[]; tools: { function: { name: string } }[]; remainingFile?: string }
   toolContext?: ToolContext
 }
 export type Driver = {

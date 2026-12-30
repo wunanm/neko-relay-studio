@@ -1,15 +1,15 @@
-import path from 'node:path'
-import { isIP } from 'node:net'
-import { childEnv } from '../backend/src/runtimeSafety.mts'
+import { execFile, spawn } from 'node:child_process'
 import { createPublicKey, verify } from 'node:crypto'
-import { mkdir, mkdtemp, rm, rename, stat } from 'node:fs/promises'
 import { createReadStream, createWriteStream } from 'node:fs'
+import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
+import { isIP } from 'node:net'
+import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { setTimeout as delay } from 'node:timers/promises'
-import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { writeJson, sha, exists } from './profileStore.mts'
-import { runtimeLimit, readRuntime } from './portableRuntime.mts'
+import { childEnv } from '../backend/src/runtimeSafety.mts'
+import { readRuntime, runtimeLimit } from './portableRuntime.mts'
+import { exists, sha, writeJson } from './profileStore.mts'
 
 export type ReleaseConfig = {
   mode: string
@@ -38,7 +38,8 @@ const psArgs = (code: string) => ['-NoLogo', '-NonInteractive', '-NoProfile', '-
 const semver = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/
 export const compare = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
 export function artifactName(platform: string, version: string) {
-  if (platform === 'win32-x64') return `Neko-Relay-Studio-${version}-win-x64.exe`
+  if (platform === 'win32-x64' || platform === 'win32-arm64')
+    return `Neko-Relay-Studio-${version}-win-${platform.slice(6)}.exe`
   if (/^(?:linux|darwin)-(?:x64|arm64)$/.test(platform))
     return `Neko-Relay-Studio-${version}-${platform}${platform.startsWith('linux-') ? '.deb' : '.dmg'}`
   throw Error('平台或架构不支持。')
@@ -80,7 +81,7 @@ export function parseManifest(
     )
       throw Error('运行时校验字段不完整。')
   }
-  if (r.mode === 'release' && r.platform === 'win32-x64') {
+  if (r.mode === 'release' && (r.platform === 'win32-x64' || r.platform === 'win32-arm64')) {
     if (!/^[A-F0-9]{40}$/.test(config.publisher ?? '')) throw Error('此版本缺少受信任的发布者指纹。')
     r.publisher = config.publisher
   }
@@ -156,7 +157,8 @@ export async function checkSetup(file: string, release: Release) {
   if ((await stat(file)).size !== release.size || (await sha(file)) !== release.sha256)
     throw Error('安装包校验失败，已阻止运行。')
   if (release.mode === 'release') {
-    if (release.platform !== 'win32-x64') throw Error('该平台尚未开放正式签名更新。')
+    if (release.platform !== 'win32-x64' && release.platform !== 'win32-arm64')
+      throw Error('该平台尚未开放正式签名更新。')
     if (!/^[A-F0-9]{40}$/.test(release.publisher ?? '')) throw Error('未固定 Windows 发布者。')
     const code =
       "$ErrorActionPreference='Stop';$s=Get-AuthenticodeSignature -LiteralPath $env:NEKO_SETUP;if($s.Status -ne 'Valid' -or $s.SignerCertificate.Thumbprint -ne $env:NEKO_PUBLISHER){exit 1}"

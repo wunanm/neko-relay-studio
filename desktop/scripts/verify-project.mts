@@ -2,10 +2,15 @@
 
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, protocol } from 'electron'
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'neko-preview', privileges: { standard: true, secure: true } },
+])
 
 if (process.argv.length < 4) throw Error('Missing app directory and output directory')
 const baseDir = path.resolve(process.argv[process.argv.length - 2])
@@ -23,6 +28,17 @@ async function verify() {
   const { createRelayServer } = await load('backend/src/server.mjs')
   const { runBrowserCase } = await load('desktop/browserAcceptance.mjs')
   const { registerPicker } = await load('desktop/elementPicker.mjs')
+  const { installStudioPolicy, previewStore }: typeof import('../windowPolicy.mts') =
+    await load('desktop/windowPolicy.mjs')
+  const serverFixture = createServer((req, response) => {
+    if (req.url !== '/') {
+      response.writeHead(404)
+      response.end()
+      return
+    }
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    response.end('<!doctype html><body></body>')
+  })
   const picker = new BrowserWindow({
     show: false,
     width: 640,
@@ -42,12 +58,32 @@ async function verify() {
       () => picker,
       () => new URL(picker.webContents.getURL()).origin
     )
-    const host = path.join(root, 'picker.html')
-    await writeFile(
-      host,
-      `<iframe name="${name}" sandbox="allow-scripts" srcdoc="<button id='play' style='width:124px;height:50px'><span>Play</span></button><input style='width:76px'>"></iframe>`
+    await new Promise<void>((resolve, reject) => {
+      serverFixture.once('error', reject)
+      serverFixture.listen(0, '127.0.0.1', () => resolve())
+    })
+    const address = serverFixture.address()
+    assert(address && typeof address !== 'string')
+    const appBaseUrl = `http://127.0.0.1:${address.port}`
+    const previews = previewStore(() => appBaseUrl)
+    installStudioPolicy(picker.webContents, previews, () => ({
+      appBaseUrl,
+      protection: '',
+      sessionToken: '',
+    }))
+    await picker.loadURL(`${appBaseUrl}/`)
+    const target = previews.issue(
+      `<!doctype html><button id='play' style='width:124px;height:50px'><span>Play</span></button><input style='width:76px'>`
     )
-    await picker.loadFile(host)
+    await picker.webContents.executeJavaScript(`new Promise((resolve,reject)=>{
+      const frame=document.createElement('iframe')
+      frame.name='${name}'
+      frame.setAttribute('sandbox','allow-scripts')
+      frame.onload=()=>resolve(true)
+      frame.onerror=()=>reject(Error('Preview failed'))
+      frame.src='${target}'
+      document.body.append(frame)
+    })`)
     const inspect = (method: string) =>
       picker.webContents.executeJavaScript(`window.desktopAPI.${method}({name:'${name}',x:60,y:30})`)
     assert.equal(
@@ -61,9 +97,10 @@ async function verify() {
     await assert.rejects(
       picker.webContents.executeJavaScript(`window.desktopAPI.pickElement({name:'${name}',x:153,y:34})`)
     )
-    console.log('PASS isolated srcdoc picker, highlight, selector, screenshot, input exclusion')
+    console.log('PASS isolated static preview picker, highlight, selector, screenshot, input exclusion')
   } finally {
     picker.destroy()
+    serverFixture.close()
   }
   const file = (name: string, content: string) => writeFile(path.join(ws, name), content, 'utf8')
   await mkdir(path.join(ws, 'api'), { recursive: true })

@@ -1,9 +1,11 @@
-import { required, storedText } from '../required.mts'
-import type { JobRecord, SqlStore } from '../contracts.mjs'
-import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
-import { taskHeader, type HeaderInput } from './taskHeader.mts'
+import { isDeepStrictEqual } from 'node:util'
+import type { JobRecord, SqlStore } from '../contracts.mjs'
+import { required, storedText } from '../required.mts'
+import { migrateRetention } from './storageMaintenance.mts'
+import { type HeaderInput, taskHeader } from './taskHeader.mts'
 import { dropEmptyTraining, hasTable, installReferences, verifyReferences } from './taskObjectRefs.mts'
+
 type FileMap = Record<string, unknown>
 type View = {
   documents?: FileMap
@@ -13,7 +15,10 @@ type View = {
 }
 type StorageInput = HeaderInput & {
   id: string
-  orchestration: View & { events?: unknown[]; invocations?: { id: string }[] }
+  orchestration: View & {
+    events?: unknown[]
+    invocations?: { id: string; status?: string; terminal?: unknown[]; activity?: unknown[] }[]
+  }
 }
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -75,7 +80,14 @@ const incomplete = Symbol('partial task history')
 export function packTask(db: SqlStore, task: StorageInput) {
   return encodeTask(db, task, false)
 }
-function encodeTask(db: SqlStore, task: StorageInput, replay: boolean) {
+// Only live, unkeyed writes use a mutable stream. An idempotency response
+// always points to an immutable revision, including its exact original tail.
+export function packCurrentTask(db: SqlStore, task: StorageInput, replayable: boolean) {
+  if (!db.isTransaction) throw Error('更新任务流需要写事务。')
+  if (replayable) db.prepare('DELETE FROM core_call_streams WHERE task_id=?').run(task.id)
+  return encodeTask(db, task, false, !replayable)
+}
+function encodeTask(db: SqlStore, task: StorageInput, replay: boolean, live = false) {
   if ('_storage' in task || incomplete in task) throw Error('任务摘要不能覆盖完整记录。')
   const s: StorageInput['orchestration'] & Record<string, unknown> = { ...task.orchestration }
   if (!Array.isArray(s.events) || !Array.isArray(s.invocations)) return JSON.stringify(task)
@@ -95,13 +107,35 @@ function encodeTask(db: SqlStore, task: StorageInput, replay: boolean) {
   const same = db.prepare(
     'SELECT 1 FROM core_invocation_history WHERE task_id=? AND call_id=? AND revision=? AND body=?'
   )
+  const streams: string[] = []
   s.invocations = s.invocations.map((call) => {
-    const body = JSON.stringify(call),
+    const { terminal, activity, ...base } = call
+    const streaming =
+      live && call.status === 'running' && (Array.isArray(terminal) || Array.isArray(activity))
+    const body = JSON.stringify(streaming ? base : call),
       revision = hash(body)
     if (!save.run(task.id, call.id, revision, body).changes && !same.get(task.id, call.id, revision, body))
       throw Error('模型调用记录不完整。')
+    if (streaming) {
+      const payload = JSON.stringify({ terminal, activity })
+      streams.push(call.id)
+      db.prepare(`INSERT INTO core_call_streams VALUES(?,?,?,?,?)
+        ON CONFLICT(task_id,call_id) DO UPDATE SET revision=excluded.revision,digest=excluded.digest,body=excluded.body
+        WHERE revision<>excluded.revision OR digest<>excluded.digest`).run(
+        task.id,
+        call.id,
+        revision,
+        hash(payload),
+        payload
+      )
+      return { id: call.id, revision, stream: true }
+    }
     return { id: call.id, revision }
   })
+  if (live)
+    db.prepare(
+      'DELETE FROM core_call_streams WHERE task_id=? AND call_id NOT IN (SELECT value FROM json_each(?))'
+    ).run(task.id, JSON.stringify(streams))
   const objects = objectWriter(db)
   files(s, objects.files)
   const segments: Record<string, string> = {}
@@ -195,10 +229,22 @@ export function unpackTask(
   const revision = db.prepare(
     'SELECT body FROM core_invocation_history WHERE task_id=? AND call_id=? AND revision=?'
   )
-  s.invocations = s.invocations.map((ref: { id: string; revision: string }) => {
+  s.invocations = s.invocations.map((ref: { id: string; revision: string; stream?: boolean }) => {
     const item = revision.get(task.id, ref.id, ref.revision)
     if (!item) throw Error('模型调用记录不完整。')
-    return JSON.parse(storedText(item.body))
+    const call = JSON.parse(storedText(item.body))
+    if (!ref.stream) return call
+    const stream = db
+      .prepare('SELECT digest,body FROM core_call_streams WHERE task_id=? AND call_id=? AND revision=?')
+      .get(task.id, ref.id, ref.revision)
+    if (!stream || hash(storedText(stream.body)) !== stream.digest) throw Error('任务流记录缺失或损坏。')
+    const payload = JSON.parse(storedText(stream.body))
+    if (
+      !payload ||
+      Object.keys(payload).some((k) => !['activity', 'terminal'].includes(k) || !Array.isArray(payload[k]))
+    )
+      throw Error('任务流记录缺失或损坏。')
+    return { ...call, ...payload }
   })
   const refs = options.audit && manifest ? new Set<string>() : undefined
   for (const [key, digest] of Object.entries(task._storage.segments ?? {})) {
@@ -241,6 +287,7 @@ function verifyDigests(db: SqlStore) {
   for (const [table, column] of [
     ['core_task_objects', 'digest'],
     ['core_invocation_history', 'revision'],
+    ['core_call_streams', 'digest'],
   ]) {
     if (!hasTable(db, table)) continue
     for (const row of db.prepare(`SELECT body,${column} AS digest FROM ${table}`).iterate())
@@ -262,7 +309,7 @@ export function verifyTaskStorage(db: SqlStore, inspect?: (task: JobRecord) => v
     for (const row of db.prepare('SELECT response FROM core_commands').iterate())
       unpackTask(db, storedText(row.response), { audit: true })
   }
-  if (Number(db.prepare('PRAGMA user_version').get()?.user_version) === 2) verifyReferences(db)
+  if (Number(db.prepare('PRAGMA user_version').get()?.user_version) >= 2) verifyReferences(db)
 }
 
 // Old databases are upgraded in a single transaction. A stale idempotency
@@ -271,9 +318,14 @@ export function migrateTaskStorage(db: SqlStore) {
   db.exec('BEGIN IMMEDIATE')
   try {
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version)
-    if (version > 2) throw Error('数据库版本较新，请升级 Neko 后打开。')
-    if (version === 2) {
+    if (version > 3) throw Error('数据库版本较新，请升级 Neko 后打开。')
+    if (version >= 2) {
       if (!db.prepare('SELECT 1 FROM task_storage_migrations WHERE version=2').get())
+        throw Error('任务存储迁移记录缺失。')
+      if (version === 2) {
+        verifyTaskStorage(db)
+        migrateRetention(db)
+      } else if (!db.prepare('SELECT 1 FROM task_storage_migrations WHERE version=3').get())
         throw Error('任务存储迁移记录缺失。')
       db.exec('COMMIT')
       return
@@ -323,8 +375,9 @@ export function migrateTaskStorage(db: SqlStore) {
     dropEmptyTraining(db)
     db.exec(`CREATE TABLE IF NOT EXISTS task_storage_migrations(version INTEGER PRIMARY KEY);
       INSERT OR IGNORE INTO task_storage_migrations VALUES(1),(2);
-      PRAGMA user_version=2;
-      COMMIT`)
+      PRAGMA user_version=2;`)
+    migrateRetention(db)
+    db.exec('COMMIT')
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK')
     throw error

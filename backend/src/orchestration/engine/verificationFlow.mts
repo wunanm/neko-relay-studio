@@ -1,20 +1,19 @@
-import type { Services } from './services.mjs'
-import { required } from '../../required.mts'
-import type { StepSpec, JobState, JobRecord } from '../../contracts.mjs'
-import type { SqlStore } from '../../contracts.mjs'
-import { pendingGitMerges } from '../merge.mts'
-import { mergeCandidateTrees } from '../workspace/gitMerge.mts'
-import { runAcceptance } from '../projectAdapters.mts'
-import { visualNode, prepareComparison } from '../visualComparison.mts'
-import { planDigest, isPlanning } from '../planner.mts'
-import { assignedTo } from '../scheduler.mts'
-import { readyNodes } from '../graph.mts'
-import { checkBaseline } from '../project.mts'
-import { repair, testOwners } from '../repair.mts'
 import { randomUUID } from 'node:crypto'
+import type { JobRecord, JobState, SqlStore, StepSpec } from '../../contracts.mjs'
+import { required } from '../../required.mts'
+import { readyNodes } from '../graph.mts'
+import { pendingGitMerges } from '../merge.mts'
+import { isPlanning, planDigest } from '../planner.mts'
+import { checkBaseline } from '../project.mts'
+import { runAcceptance } from '../projectAdapters.mts'
+import { repair, testOwners } from '../repair.mts'
+import { assignedTo } from '../scheduler.mts'
 import { verifyDelivery } from '../verification.mts'
+import { prepareComparison, visualNode } from '../visualComparison.mts'
 import { transition } from '../workflow.mts'
+import { mergeCandidateTrees } from '../workspace/gitMerge.mts'
 import { documentContext, reviewTargets } from './review.mts'
+import type { Services } from './services.mjs'
 
 export function createVerificationFlow({
   hash,
@@ -331,7 +330,7 @@ export function createVerificationFlow({
       const next = update(id, 'retest', ({ orchestration: s }: { orchestration: JobState }, now: string) => {
         if (s.status !== 'queued') return
         if (Date.parse(now) - Date.parse(s.startedAt ?? '') >= s.policy.budgets.maxWallMs) {
-          return { ...s, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED' }
+          return { ...s, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED', budgetReason: 'TIME_LIMIT' }
         }
         return progress(transition(s, { type: 'start' }, { planHash: planDigest(s, hash) }), now)
       })

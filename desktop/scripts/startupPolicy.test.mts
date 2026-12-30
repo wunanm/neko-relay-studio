@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { desktopStartup } from '../startupPolicy.mts'
+
+function harness(platform: NodeJS.Platform = 'win32', env: NodeJS.ProcessEnv = {}, customFlags = false) {
+  const calls: string[] = []
+  const switches: [string, string?][] = []
+  const ready = Promise.withResolvers<void>()
+  const startup = desktopStartup(
+    {
+      commandLine: {
+        hasSwitch: (name: string) => name === 'js-flags' && customFlags,
+        appendSwitch: (name: string, value?: string) => switches.push([name, value]),
+      },
+      disableHardwareAcceleration: () => calls.push('software'),
+      whenReady: () => ready.promise,
+    },
+    platform,
+    env
+  )
+  return { calls, ready, startup, switches }
+}
+test('startup / compact renderer policy is Windows-only and respects explicit V8 flags', () => {
+  const flags = [
+    '--optimize-for-size',
+    '--memory-saver-mode',
+    '--gc-memory-reducer-start-delay-ms=1000',
+    '--memory-reducer-delay-ms=1000',
+  ].join(' ')
+  assert.deepEqual(harness().switches, [['js-flags', flags]])
+  assert.deepEqual(
+    harness('win32', { NEKO_VERIFY_WINDOW: 'hidden', NEKO_VERIFY_BUDGET: '1' }).switches,
+    harness().switches
+  )
+  const accelerated = harness('win32', { NEKO_HARDWARE_ACCELERATION: '1' })
+  assert.deepEqual(accelerated.calls, [])
+  assert.deepEqual(accelerated.switches, [['js-flags', '--optimize-for-size']])
+  assert.deepEqual(harness('win32', { NEKO_HARDWARE_ACCELERATION: '1' }, true).switches, [])
+  assert.deepEqual(harness('win32', {}, true).switches, [])
+  assert.deepEqual(harness('linux').switches, [])
+  assert.deepEqual(harness('darwin').switches, [])
+})
+test('startup / preloads only after maintenance and waits for Electron before serving', async () => {
+  const { calls, ready, startup } = harness()
+  const files = Promise.withResolvers<void>()
+  const run = startup
+    .ready(
+      () => files.promise,
+      () => calls.push('preload')
+    )
+    .then(() => calls.push('serve'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, ['software'])
+  files.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, ['software', 'preload'])
+  ready.resolve()
+  await run
+  assert.deepEqual(calls, ['software', 'preload', 'serve'])
+})
+test('startup / failed maintenance prevents engine launch even with a ready window system', async () => {
+  const { calls, ready, startup } = harness('win32', { NEKO_HARDWARE_ACCELERATION: '1' })
+  ready.resolve()
+  await assert.rejects(
+    startup.ready(
+      async () => {
+        throw Error('restore')
+      },
+      () => calls.push('startup')
+    ),
+    /restore/
+  )
+  assert.deepEqual(calls, [])
+})
+test('startup / other platforms keep GPU and utility launch after ready', async () => {
+  for (const platform of ['darwin', 'linux'] as const) {
+    const { calls, ready, startup } = harness(platform)
+    const run = startup.ready(
+      async () => {
+        calls.push('maintenance')
+      },
+      () => calls.push('warm')
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(calls, [])
+    ready.resolve()
+    await run
+    assert.deepEqual(calls, ['maintenance'])
+  }
+})
+
+test('startup / Chromium rejection during maintenance cannot leave a late preload', async () => {
+  const { calls, ready, startup } = harness()
+  const files = Promise.withResolvers<void>()
+  const run = assert.rejects(
+    startup.ready(
+      () => files.promise,
+      () => calls.push('preload')
+    ),
+    /window/
+  )
+  ready.reject(Error('window'))
+  await new Promise((resolve) => setImmediate(resolve))
+  files.resolve()
+  await run
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, ['software'])
+})

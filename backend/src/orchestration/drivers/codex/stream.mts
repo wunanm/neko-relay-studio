@@ -1,43 +1,12 @@
-import type { RateLimits } from './limits.mts'
-
-type Account = { type: string; email?: string }
-type CommandItem = {
-  type: string
-  commandActions?: { type: string; path?: string }[]
-  command?: string
-  changes?: { path?: string }[]
-  status?: string
-  exitCode?: number
-}
-type Params = {
-  threadId: string
-  itemId: string
-  delta: string
-  item?: CommandItem & { text: string; id: string; command: string }
-  tokenUsage?: { total?: { inputTokens: number; outputTokens: number; cachedInputTokens?: number } }
-  turn?: { status: string; error?: { message: string }; id: string }
-}
-type Message = {
-  method?: string
-  id?: number
-  result?: {
-    status?: string
-    thread?: { id: string }
-    account?: Account
-    rateLimitsByLimitId?: { codex?: RateLimits }
-    rateLimits?: RateLimits
-    turn?: { id?: string }
-  }
-  error?: { message: string }
-  params?: Params
-}
-
 import { spawn } from 'node:child_process'
 import path from 'node:path'
+import { buildVersion } from '../../../productVersion.mts'
 import { required } from '../../../required.mts'
 import { childEnv } from '../../../runtimeSafety.mts'
 import { jsonLines } from '../../../streams.mts'
 import { relayTool } from '../relayTool.mts'
+import type { Account, CommandItem, Message, Params } from './events.mjs'
+import type { RateLimits } from './limits.mts'
 import { resolveCodexCommand } from './limits.mts'
 import { textCatalog } from './text.mts'
 
@@ -486,7 +455,7 @@ export async function codexStream({
       id: 1,
       method: 'initialize',
       params: {
-        clientInfo: { name: 'neko', title: 'Neko', version: '1.0.0' },
+        clientInfo: { name: 'neko', title: 'Neko', version: buildVersion },
       },
     })
   })

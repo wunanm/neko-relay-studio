@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { required } from '../required.mts'
-import { createCatTeam } from './catAgents.mts'
+import { createCatTeam } from './drivers/antigravity/agent.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
 import { taskFixture } from './sparseFixture.mts'
 import { teamPlan } from './team.mts'

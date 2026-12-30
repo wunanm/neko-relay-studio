@@ -78,7 +78,11 @@ export function taskRoutes(services: import('./services.mjs').RouteServices) {
       if (method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED', '仅支持读取任务进度。')
       if (actor !== 'local-user' && actor !== 'desktop') fail(403, 'LOCAL_ONLY', '会话任务进度仅供本机查看。')
       await open()
-      return { status: 200, body: executionProgress(get(id)) }
+      const task = get(id)
+      return {
+        status: 200,
+        body: executionProgress(task, task.orchestration.policy?.budgets.maxCost ? store.ledger(id) : []),
+      }
     }
     async function dispatchTask() {
       const match = pathname.match(

@@ -1,8 +1,8 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
+import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
+import { build } from 'esbuild'
 
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(new URL('../src/channels/stream.ts', import.meta.url))],
@@ -31,17 +31,38 @@ const snapshot = { channel, messages: [], receipts: [], activity: [{ key: 'req' 
 type Snapshot = { activity: { partial: string }[]; messages: { text: string }[]; receipts: unknown[] }
 function observe() {
   let source: { closed: boolean; onmessage?: (event: { data: string }) => void }
+  const timers = new Map<number, { fn: () => void; delay: number }>()
+  const pauses: boolean[] = []
+  function tick() {
+    const first = timers.entries().next().value
+    assert(first)
+    timers.delete(first[0])
+    first[1].fn()
+    return first[1].delay
+  }
   let seq = 0
   const frames = new Map(),
     updates: Snapshot[] = []
   const module: {
     exports: {
-      watchRoom?: (id: string, receive: (room: Snapshot) => void, disconnect: () => void) => () => void
+      watchRoom?: (
+        id: string,
+        receive: (room: Snapshot) => void,
+        disconnect: (paused?: boolean) => void
+      ) => () => void
     }
   } = { exports: {} }
   runInNewContext(outputFiles[0].text, {
     module,
-    clearTimeout,
+    window: {
+      setTimeout(fn: () => void, delay: number) {
+        timers.set(++seq, { fn, delay })
+        return seq
+      },
+    },
+    clearTimeout(id: number) {
+      timers.delete(id)
+    },
     EventSource: class {
       closed = false
       constructor() {
@@ -63,7 +84,9 @@ function observe() {
   const stop = module.exports.watchRoom(
     'private',
     (room) => updates.push(room),
-    () => {}
+    (paused) => {
+      pauses.push(!!paused)
+    }
   )
   const send = (frame: object) => {
     assert(source.onmessage)
@@ -78,7 +101,7 @@ function observe() {
     }
   }
   send({ snapshot })
-  return { updates, frames, paint, send, stop, chunk, stream: () => source }
+  return { ticks: timers, pauses, tick, updates, frames, paint, send, stop, chunk, stream: () => source }
 }
 test('a burst paints once without losing offsets and a final receipt takes priority', () => {
   const { updates, frames, paint, send, stop, chunk } = observe()
@@ -100,11 +123,13 @@ test('a burst paints once without losing offsets and a final receipt takes prior
   stop()
 })
 test('a frame gap or closing a private room cannot paint stale text', () => {
-  const { updates, frames, paint, send, stop, chunk, stream } = observe()
+  const { updates, frames, paint, send, stop, chunk, stream, tick } = observe()
   const first = stream()
   chunk(0, 'a')
   chunk(2, 'b')
   assert.equal(first.closed, true)
+  assert.equal(first, stream())
+  assert(tick() >= 1000)
   assert.notEqual(first, stream())
   assert.equal(frames.size, 0)
   send({ snapshot })
@@ -115,17 +140,36 @@ test('a frame gap or closing a private room cannot paint stale text', () => {
   assert.equal(stream().closed, true)
 })
 test('an incomplete snapshot or reply is rejected before updating the active room', () => {
-  const { updates, frames, send, stop, chunk, stream } = observe()
+  const { updates, frames, send, stop, chunk, stream, tick } = observe()
   const first = stream()
   chunk(0, 'pending')
   send({ snapshot: { messages: [], receipts: [], activity: [] } })
   assert.equal(first.closed, true)
   assert.equal(frames.size, 0)
   assert.equal(updates.length, 1)
+  tick()
   const second = stream()
   send({ snapshot })
   send({ activity: [], messages: [{ id: 'reply', text: 'missing kind' }] })
   assert.equal(second.closed, true)
   assert.equal(updates.length, 2)
   stop()
+})
+
+test('invalidations retry with bounded jitter, pause after five errors and cancel timers on cleanup', () => {
+  const { ticks, pauses, tick, send, stop } = observe()
+  for (let i = 0; i < 5; i++) {
+    send({ invalidate: true })
+    if (i < 4) {
+      const delay = tick()
+      assert(delay >= 1000 * 2 ** i && delay < 1000 * 2 ** i + 500)
+    }
+  }
+  assert.deepEqual(pauses, [false, false, false, false, true])
+  assert.equal(ticks.size, 0)
+  stop()
+  const other = observe()
+  other.send({ invalidate: true })
+  other.stop()
+  assert.equal(other.ticks.size, 0)
 })

@@ -1,16 +1,18 @@
-import { stepFixture } from './sparseFixture.mts'
+import type { AgentRun, RecordedCall } from '../contracts.mjs'
 import { required } from '../required.mts'
-import type { RecordedCall, AgentRun } from '../contracts.mjs'
+import { stepFixture } from './sparseFixture.mts'
+
 const submit = (action: string, text = '', extra = {}) =>
   JSON.stringify({ action, text, to: '', question: '', options: [], ...extra })
-import test from 'node:test'
+
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { fixture, tasks, waitFor } from './fixture.mts'
-import { createCatTeam } from './catAgents.mts'
-import { channelDirectory } from './drivers/channelMembers.mts'
+import test from 'node:test'
 import { installChannels } from './channels.mts'
+import { createCatTeam } from './drivers/antigravity/agent.mts'
+import { channelDirectory } from './drivers/channelMembers.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
 import { installRoom } from './room.mts'
 
 const index = 'orchestration/channels'
@@ -290,7 +292,7 @@ test('channel / parallel directed replies, streaming visibility, per-message can
   )
 })
 test('AGY / use a local tool-free preset only for consultation and retain usage breakdown', async (t) => {
-  const { consultationArgs, parseNeko } = await import('../agents.mts')
+  const { consultationArgs, parseNeko } = await import('./drivers/antigravity/cli.mts')
   const fs = await import('node:fs/promises'),
     { tmpdir } = await import('node:os'),
     { join } = await import('node:path')
@@ -939,7 +941,7 @@ test('extended blind review receives complete candidate, tolerates one fenced ma
 })
 
 test('lean review requires complete text-only permissions and never changes visual or tool runs', async () => {
-  const { leanReview } = await import('./catAgents.mts')
+  const { leanReview } = await import('./drivers/antigravity/agent.mts')
   const plain = { kind: 'review', effectivePermissions: { exec: 'none', toolClasses: [] } }
   assert.equal(leanReview(plain), true)
   for (const extra of [

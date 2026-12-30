@@ -1,6 +1,7 @@
 import type { JobRecord, JobState, RuntimeMember } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mts'
 import { required } from '../required.mts'
+import { canAmend, canReviseFinal, revisionScope } from './amendScope.mts'
 import { writeTargets } from './incremental.mts'
 import { planDigest } from './planner.mts'
 import { changedFiles, snapshot, templateNodes } from './project.mts'
@@ -703,17 +704,7 @@ export function amendTask(
   const s = task.orchestration
   const note = typeof input.note === 'string' && input.note.trim()
   if (!note || note.length > 4000) conflict('INVALID_NOTE', '补充需求应为 1 到 4000 字。')
-  if (
-    !s.plan ||
-    ![
-      'awaiting_approval',
-      'awaiting_test',
-      'needs_revision',
-      'awaiting_merge_approval',
-      'awaiting_selection',
-    ].includes(s.status) ||
-    s.invocations.some((c) => ['pending', 'running', 'cancel_requested', 'unknown'].includes(c.status))
-  ) {
+  if (!s.plan || !canAmend(s)) {
     conflict('INVALID_TRANSITION', '请在等待审批、测试、选稿或修改时补充需求。')
   }
   const delivery = s.status === 'awaiting_merge_approval'
@@ -724,25 +715,10 @@ export function amendTask(
       (input.subjectHash != null && input.subjectHash !== s.subjectHash))
   )
     conflict('ORCHESTRATION_CONFLICT', '交付已更新，请重新核对。')
-  const nodes = s.plan.nodes
-  // A user can narrow a text edit to the final writers. Never drop a required review.
   const local = input.scope === 'final'
-  if (
-    local &&
-    (!delivery ||
-      s.project ||
-      s.plan.strategy === 'race' ||
-      s.workflow === 'independent_review' ||
-      nodes.some(
-        (n) => n.role === 'reviewer' || s.nodeStates[n.id]?.status !== 'succeeded' || !s.outputs?.[n.id]
-      ))
-  )
-    conflict('INVALID_TRANSITION', '此任务必须重新核对整份计划。')
-  const kept = local
-    ? nodes.filter((n) => nodes.some((child) => child.dependsOn.includes(n.id))).map((n) => n.id)
-    : []
-  const rerun = nodes.filter((n) => !kept.includes(n.id)).map((n) => n.id)
-  const maxCalls = Math.max(s.policy.budgets.maxCalls, countedCalls(s.invocations) + rerun.length)
+  if (local && !canReviseFinal(s)) conflict('INVALID_TRANSITION', '此任务必须重新核对整份计划。')
+  const { kept, rerun, requiredCalls } = revisionScope(s, local)
+  const maxCalls = Math.max(s.policy.budgets.maxCalls, requiredCalls)
   if (input.maxCalls !== maxCalls) conflict('BUDGET_CHANGED', '请核对新计划的调用上限。')
   const hint = {
     reason: 'USER_AMENDMENT',

@@ -1,17 +1,17 @@
-import { stepFixture, stateFixture } from './sparseFixture.mts'
-import { required } from '../required.mts'
-import { fixture, tasks, waitFor } from './fixture.mts'
-import { writeFile, mkdtemp, rm } from 'node:fs/promises'
-import path from 'node:path'
-import { tmpdir } from 'node:os'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectionFailure, restore } from './recovery.mts'
-import { resumeWhenFree } from './codexAgent.mts'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { required } from '../required.mts'
+import { resumeWhenFree } from './drivers/codex/agent.mts'
+import { fixture, tasks, waitFor } from './fixture.mts'
 import { sessionRemainders } from './ledger.mts'
 import { markupIndex } from './native.mts'
-import { contractHash, continuation } from './nativeContext.mts'
-import { fishExchange } from './fishTools.mts'
+import { continuation, contractHash } from './nativeContext.mts'
+import { connectionFailure, restore } from './recovery.mts'
+import { stateFixture, stepFixture } from './sparseFixture.mts'
+import { toolExchange } from './toolExchange.mts'
 
 test('browser / desktop retries failed host using existing native candidate only', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'neko-retry-'))
@@ -203,9 +203,9 @@ test('context / keep revisions, changed instructions, and latest tool replies', 
   assert.doesNotMatch(continuation(prompt('original', 'fix'), key), /original/)
   assert.match(continuation(prompt('original', 'fix'), key), /fix/)
   assert.match(continuation(prompt('new', 'fix'), key), /new/)
-  const first = fishExchange(stateFixture({}), stepFixture({ id: 'a' }), prompt('original'), key).messages
+  const first = toolExchange(stateFixture({}), stepFixture({ id: 'a' }), prompt('original'), key).messages
   const history = { a: { key, messages: [...first, { role: 'assistant', content: 'done' }] } }
-  const follow = fishExchange(
+  const follow = toolExchange(
     stateFixture({ functionHistory: history }),
     stepFixture({ id: 'a' }),
     prompt('original', 'fixed'),
@@ -218,7 +218,7 @@ test('context / keep revisions, changed instructions, and latest tool replies', 
     tool_call_id: String(i),
     content: 'x'.repeat(2000),
   }))
-  const result = fishExchange(
+  const result = toolExchange(
     stateFixture({ functionHistory: { a: { key, messages } } }),
     stepFixture({ id: 'a' }),
     'task',

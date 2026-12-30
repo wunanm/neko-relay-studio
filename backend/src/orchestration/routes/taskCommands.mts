@@ -1,8 +1,8 @@
-import { commandNames } from '../../../../packages/protocol/index.mts'
 import path from 'node:path'
+import { commandNames } from '../../../../packages/protocol/index.mts'
 import type { JobRecord, JobState, SqlStore } from '../../contracts.mjs'
-import { required } from '../../required.mts'
 import { errorInfo } from '../../errorInfo.mts'
+import { required } from '../../required.mts'
 import { collaborationRecords } from '../consultation.mts'
 import { changeGrant, fail, hash, publicTask } from '../taskDefinition.mts'
 import type { RouteRequest, TransactionEntry } from './services.mjs'
@@ -47,14 +47,48 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
       command,
       transaction
     )
-    if (prepared && firstPlan) await firstPlan.prepare(prepared)
+    if (prepared && firstPlan)
+      await firstPlan.prepare(
+        prepared,
+        input.channelId
+          ? Object.freeze({
+              channelId: input.channelId,
+              channelRevision: input.channelRevision,
+              binding: input.conversation?.binding,
+            })
+          : undefined
+      )
     const { prepareTaskAction, modifyExistingTask } = taskActions(services, command, applyTaskTransition)
 
     let task: ReturnType<typeof get>, replay: boolean | undefined
 
-    const approving = id && action === 'approval' && input.decision === 'approve'
-    if (id && writing.has(id)) fail(409, 'ORCHESTRATION_CONFLICT', '正在确认交付，请稍后刷新')
-    if (approving) writing.add(id)
+    let ownsWrite = false
+    function checkWriter() {
+      if (!id) return
+      if (pending.has(id)) fail(409, 'WRITEBACK_PENDING', required(pending.get(id), 'pending'))
+      if (!ownsWrite && writing.has(id)) fail(409, 'ORCHESTRATION_CONFLICT', '正在确认交付，请稍后刷新')
+    }
+    checkWriter()
+    function releaseWriter() {
+      if (!ownsWrite) return
+      writing.delete(id)
+      const waiting = afterWrite.get(id) ?? []
+      afterWrite.delete(id)
+      if (task && !replay) {
+        for (const { kind, step } of waiting) update(id, kind, step)
+        if (waiting.length) task = get(id)
+        return
+      }
+      // The callback observed an uncommitted write. Keep only audit metadata,
+      // even when restoring the original workspace succeeded.
+      for (const { kind } of waiting) {
+        try {
+          store.defer(id, kind, pending.get(id) ?? '本次审批未写入新的任务版本')
+        } catch (error) {
+          console.warn('记录延迟事件失败', errorInfo(error).code)
+        }
+      }
+    }
     async function rollbackCommand() {
       const failures: unknown[] = []
       async function rollbackEntry(entry: { rollback: () => unknown }) {
@@ -81,18 +115,29 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
         const header = store.readHeader(id)
         if (!header) fail(404, 'TASK_NOT_FOUND', '找不到编排任务')
         verifyCurrentTask(header, header.orchestration)
+        // A stale request or an idempotent replay must never capture a live
+        // engine's updates. The transition still checks all approval evidence.
+        if (action === 'approval' && input.decision === 'approve') {
+          const expected = input.gate === 'plan' ? 'awaiting_approval' : 'awaiting_merge_approval'
+          if (header.orchestration.status !== expected)
+            fail(409, 'INVALID_TRANSITION', '任务当前不在此审批阶段')
+          writing.add(id)
+          ownsWrite = true
+        }
       }
       checkRevision()
       await prepareTaskAction()
 
       async function checkApproval() {
-        if (approving && !store.hasCommand(scope)) {
+        if (ownsWrite && !store.hasCommand(scope)) {
           await approveProject()
         }
       }
       await checkApproval()
 
       checkAccess?.()
+      // Another command may have entered approval or failed rollback during preparation.
+      checkWriter()
       function recordWritebackRecovery(current: JobRecord, now: string) {
         if (retryWrite) {
           current.orchestration.decisions ??= []
@@ -139,6 +184,40 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
 
         if (!id || !current || !prev) {
           current = createBoundTask(ctx)
+          function grantPlanningBudget(job: JobRecord) {
+            const s = job.orchestration
+            // A paid L0 plan has no planning invocation. Pin its existing desktop
+            // consent while waiting for separate companion-test approval.
+            const waitsForTests =
+              s.status === 'awaiting_approval' && (s.planning?.runCompanion || s.planning?.projectTypes)
+            if (
+              s.planning?.conversationExecution &&
+              (s.status === 'planning' || waitsForTests) &&
+              s.launch?.billing?.length
+            ) {
+              const { maxCalls, maxWallMs } = s.policy.budgets
+              for (const item of s.launch.billing) {
+                changeGrant(
+                  job,
+                  'grants',
+                  {
+                    kind: 'unknown_quota',
+                    providerId: item.providerId,
+                    connection: item.connection,
+                    resourceKeys: [item.modelId],
+                    reason: '会话已授权本次规划与执行的共同预算',
+                    limits: { maxCalls, maxWallMs },
+                    expiresAt: new Date(Date.parse(now) + maxWallMs).toISOString(),
+                  },
+                  { ...ctx, actor: 'desktop-launch' },
+                  resources,
+                  db
+                )
+              }
+              s.launch.grantDigest = hash(s.grants)
+            }
+          }
+          grantPlanningBudget(current)
           if (firstPlan) current.orchestration = firstPlan.approve(current, now, db)
         } else if (action.startsWith('grants')) {
           changeGrant(current, action, request.read('grants', 'revoke'), ctx, resources, db)
@@ -158,16 +237,7 @@ export function createTaskCommands(services: import('./services.mjs').RouteServi
       await rollbackCommand()
       throw e
     } finally {
-      function applyApproving() {
-        writing.delete(id)
-        const waiting = afterWrite.get(id) ?? []
-        afterWrite.delete(id)
-        for (const { kind, step } of waiting) update(id, kind, step)
-        if (waiting.length && task) task = get(id)
-      }
-      if (approving) {
-        applyApproving()
-      }
+      releaseWriter()
     }
     for (const entry of transaction) {
       try {

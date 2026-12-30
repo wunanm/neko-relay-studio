@@ -1,12 +1,17 @@
 import { memo, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import { ChannelIcon, ChannelList, History, Live } from './PhoneFeed'
-import { PhoneComposer } from './PhoneComposer'
 import type { PhoneChatStore } from './chatStore'
+import { PhoneComposer } from './PhoneComposer'
+import { ChannelIcon, ChannelList, History, Live } from './PhoneFeed'
+import type { TaskRef } from './types'
 
 export const PhoneChat = memo(function PhoneChat({
   chat,
   visible,
+  readOnly = false,
+  tasks,
 }: {
+  readOnly?: boolean
+  tasks: TaskRef[]
   chat: PhoneChatStore
   visible: boolean
 }) {
@@ -24,12 +29,14 @@ export const PhoneChat = memo(function PhoneChat({
     quote,
     author,
     pending,
-    disabled,
-    locked,
+    disabled: blocked,
+    locked: pendingSend,
     hint,
     options,
     canRelay,
   } = state
+  const disabled = readOnly || blocked
+  const locked = readOnly || pendingSend
   const feed = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   useLayoutEffect(() => {
@@ -37,11 +44,18 @@ export const PhoneChat = memo(function PhoneChat({
     const el = feed.current
     if (el && visible && follow.current) el.scrollTop = el.scrollHeight
   }, [state, visible])
-  if (!channel) return roster.length ? <ChannelList channels={roster} open={open} /> : null
+  if (!channel)
+    return roster.length ? <ChannelList readOnly={readOnly} channels={roster} open={open} /> : null
   return (
     <div id="channelView" key={channel.id}>
       <div className="chat-top">
-        <button type="button" id="channelBack" aria-label="返回会话列表" onClick={() => open()}>
+        <button
+          type="button"
+          id="channelBack"
+          disabled={readOnly}
+          aria-label="返回会话列表"
+          onClick={() => open()}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5 8 12l7 7" />
           </svg>
@@ -69,6 +83,8 @@ export const PhoneChat = memo(function PhoneChat({
       >
         {!loaded && !conversation.messages.length && <small>正在同步消息…</small>}
         <History
+          offline={readOnly}
+          tasks={tasks}
           channel={channel}
           conversation={conversation}
           actions={actions}

@@ -1,12 +1,12 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, symlink, readFile, writeFile, readdir } from 'node:fs/promises'
-import path from 'node:path'
-import os from 'node:os'
 import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
 import { trimPackages } from '../packageRetention.mts'
 
-async function fixture(t: import('node:test').TestContext) {
+async function fixture(t: import('node:test').TestContext, suffix = 'win-x64.exe') {
   const base = await mkdtemp(path.join(os.tmpdir(), 'neko-retention-'))
   t.after(() => rm(base, { recursive: true, force: true, maxRetries: 3 }))
   const target = path.join(base, 'UserData')
@@ -19,7 +19,7 @@ async function fixture(t: import('node:test').TestContext) {
   const load = async (file: string) => ({ release: JSON.parse(await readFile(file, 'utf8')) })
   async function seed(version: string) {
     const sha256 = createHash('sha256').update(version).digest('hex')
-    const name = `Neko-Relay-Studio-${version}-win-x64.exe`
+    const name = `Neko-Relay-Studio-${version}-${suffix}`
     const file = path.join(cache, sha256, name)
     const source = `${file}.update.json`
     await mkdir(path.dirname(file))
@@ -94,3 +94,49 @@ test('package retention / unrelated roots, traversal and redirected hash folders
   assert.equal((await trimPackages(root, state, load)).count, 1)
   assert.equal((await readdir(redirect)).length, 2)
 })
+
+for (const suffix of ['linux-x64.deb', 'darwin-arm64.dmg', 'win-arm64.exe'])
+  test(`package retention keeps installed and rollback ${suffix}`, async (t) => {
+    const { root, cache, state, load } = await fixture(t, suffix)
+    assert.equal((await trimPackages(root, state, load)).count, 1)
+    assert.deepEqual((await readdir(cache)).sort(), [state.installed, state.previous.sha256].sort())
+  })
+
+for (const suffix of ['linux-x64.deb', 'darwin-arm64.dmg'])
+  test(`package retention / verify and remove signed runtime sidecar for ${suffix}`, async (t) => {
+    const { root, cache, state, load, seed, obsolete } = await fixture(t, suffix)
+    const unknown = await seed('0.5.0')
+    const malformed = await seed('0.4.0')
+    const missing = await seed('0.3.0')
+    for (const hash of [
+      state.installed,
+      state.previous.sha256,
+      obsolete.sha256,
+      unknown.sha256,
+      malformed.sha256,
+      missing.sha256,
+    ]) {
+      const folder = path.join(cache, hash)
+      const manifest = (await readdir(folder)).find((n) => n.endsWith('.update.json'))
+      assert.ok(manifest)
+      const source = path.join(folder, manifest)
+      const { release } = await load(source)
+      const body = JSON.stringify({ runtime: release.version })
+      const runtimeSha256 = createHash('sha256').update(body).digest('hex')
+      await writeFile(source, JSON.stringify({ ...release, runtimeSha256 }))
+      if (hash !== missing.sha256)
+        await writeFile(
+          path.join(folder, `${release.name}.runtime.json`),
+          hash === malformed.sha256 ? 'modified' : body
+        )
+      if (hash === unknown.sha256) await writeFile(path.join(folder, 'notes.txt'), 'private')
+    }
+    assert.deepEqual(await trimPackages(root, state, load), { count: 1, bytes: obsolete.version.length })
+    assert.deepEqual(
+      (await readdir(cache)).sort(),
+      [state.installed, state.previous.sha256, unknown.sha256, malformed.sha256, missing.sha256].sort()
+    )
+    assert.equal((await readdir(path.dirname(unknown.file))).length, 4)
+    assert.equal((await readdir(path.dirname(malformed.file))).length, 3)
+    assert.equal((await readdir(path.dirname(missing.file))).length, 2)
+  })

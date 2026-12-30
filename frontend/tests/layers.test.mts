@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import ts from 'typescript'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const source = path.join(root, 'backend', 'src')
 const orchestration = path.join(source, 'orchestration')
 const drivers = path.join(orchestration, 'drivers')
 const legacy = path.join(source, 'legacy')
-const adapter = path.join(source, 'archiveReader.mts')
+const adapter = path.join(legacy, 'archiveReader.mts')
+const format = path.join(legacy, 'tasks.mts')
 const relative = (file: string) => path.relative(root, file).split(path.sep).join('/')
 const inside = (folder: string, file: string) => file.startsWith(folder + path.sep)
 function files(folder: string) {
@@ -81,13 +82,12 @@ test('only the archive reader can import the immutable legacy task format', () =
   ]
   const owners = new Set()
   for (const file of all) {
-    if (!readFileSync(file, 'utf8').includes('legacy')) continue
     for (const dep of imports(file)) {
-      if (inside(legacy, dep)) owners.add(relative(file))
+      if (dep === format) owners.add(relative(file))
     }
   }
   assert.deepEqual([...owners], [relative(adapter)])
-  for (const file of files(legacy)) {
+  for (const file of [format]) {
     const unit = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest)
     function check(node: import('typescript').Node) {
       if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) {
@@ -130,4 +130,71 @@ test('phase four entry points stay thin and retired write paths stay absent', ()
   }
   const shell = readFileSync(at('frontend/src/channels/AppShell.tsx'), 'utf8')
   assert.doesNotMatch(shell, /channels\.running\s*\(|neko:channel-activity/)
+})
+
+test('scheduling and worker policy is provider independent', () => {
+  const files = ['turnWorker', 'engine/turnExecutor', 'engine/reservation', 'scheduler', 'flights', 'bayes']
+  const vendor =
+    /(?:codex|openai|chatgpt|anthropic|bailian|antigravity|moonshot|gemini|claude|deepseek|gpt|kimi|qwen|haiku|hydrogen|sonnet|dsh|agy\b|neko:|neko_(?:quota|login|hourly|weekly|missing|model))/i
+  for (const name of files) {
+    const file = path.join(orchestration, `${name}.mts`)
+    const unit = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest)
+    function check(node: import('typescript').Node) {
+      if (
+        ts.isStringLiteralLike(node) ||
+        ts.isRegularExpressionLiteral(node) ||
+        ts.isTemplateHead(node) ||
+        ts.isTemplateMiddle(node) ||
+        ts.isTemplateTail(node)
+      ) {
+        assert.doesNotMatch(node.text, vendor, `${relative(file)} ${node.text}`)
+      }
+      ts.forEachChild(node, check)
+    }
+    check(unit)
+  }
+})
+test('protocol and backend never resolve dependencies from the frontend install', () => {
+  for (const file of [...files(source), ...files(path.join(root, 'packages', 'protocol'))]) {
+    if (relative(file).includes('/node_modules/')) continue
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /frontend[\\/]+node_modules/, relative(file))
+    for (const dep of imports(file))
+      assert.ok(!inside(path.join(root, 'frontend', 'node_modules'), dep), relative(file))
+  }
+})
+test('legacy runtime modules are read only and entered through lazy imports', () => {
+  for (const file of files(legacy)) {
+    if (file.endsWith('SmokeTest.mts') || file === format) continue
+    const unit = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest)
+    function check(node: import('typescript').Node) {
+      if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) {
+        assert.ok(ts.isStringLiteral(node.moduleSpecifier))
+        assert.ok(
+          ['node:path', './tasks.mts', './store.mts', '../storage.mts'].includes(node.moduleSpecifier.text),
+          relative(file)
+        )
+        if (node.moduleSpecifier.text === '../storage.mts')
+          assert.doesNotMatch(node.getText(unit), /atomicWrite|[*]/)
+      }
+      if (ts.isCallExpression(node))
+        assert.ok(
+          node.expression.kind !== ts.SyntaxKind.ImportKeyword && node.expression.getText(unit) !== 'require'
+        )
+      ts.forEachChild(node, check)
+    }
+    check(unit)
+  }
+  for (const file of [...files(source), path.join(root, 'desktop', 'profileStore.mts')]) {
+    if (inside(legacy, file) || file.endsWith('.test.mts')) continue
+    const text = readFileSync(file, 'utf8')
+    if (!text.includes('legacy/')) continue
+    const unit = ts.createSourceFile(file, text, ts.ScriptTarget.Latest)
+    for (const stmt of unit.statements) {
+      if (
+        (ts.isImportDeclaration(stmt) && !stmt.importClause?.isTypeOnly) ||
+        (ts.isExportDeclaration(stmt) && !stmt.isTypeOnly)
+      )
+        assert.doesNotMatch(stmt.getText(unit), /legacy\//, relative(file))
+    }
+  }
 })

@@ -1,15 +1,15 @@
-import type { StepSpec, JobState, JobRecord } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mts'
-import path from 'node:path'
 import { mkdir } from 'node:fs/promises'
-import { captureBaseline, loadBaseline, baselineBytes, baselineManifest } from './workspace/baseline.mts'
-import { localDirectory, contains, exclusion } from './workspace/policy.mts'
+import path from 'node:path'
+import type { JobRecord, JobState, StepSpec } from '../contracts.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { names } from './project.mts'
+import { explore, readSource } from './projectContext.mts'
+import { reservedFile } from './projectScripts.mts'
 import { byteLimit, pathLimit, singleFileLimit } from './reviewBatches.mts'
+import { baselineBytes, baselineManifest, captureBaseline, loadBaseline } from './workspace/baseline.mts'
 import { sha256 } from './workspace/manifest.mts'
 import { scanWorkspace } from './workspace/nativePool.mts'
-import { names } from './project.mts'
-import { reservedFile } from './projectScripts.mts'
-import { explore, readSource } from './projectContext.mts'
+import { contains, exclusion, localDirectory } from './workspace/policy.mts'
 
 function reject(message: string, code = 'INVALID_EXPLORATION'): never {
   throw Object.assign(Error(message), { code, status: code === 'WORKSPACE_CHANGED' ? 409 : 400 })
@@ -142,36 +142,8 @@ export function changeReview(
 export function discoveryAccess(home: string, state: JobState, signal?: AbortSignal) {
   const discovery = state.planning?.discovery
   if (!discovery) return
-  const pool = path.join(home, 'base')
   const { receipt, excluded } = discovery
-  let loaded: ReturnType<typeof baselineManifest>
-  function manifest() {
-    signal?.throwIfAborted()
-    loaded ??= baselineManifest(pool, receipt, { signal })
-    return loaded
-  }
-  async function read(file: string) {
-    if (!businessFile(file, excluded)) return
-    const base = await manifest()
-    if (!Object.hasOwn(base.files, file) || base.files[file].size > 262144) return
-    try {
-      const row = await readSource(
-        '',
-        file,
-        {},
-        {
-          bytes: (name: string) => baselineBytes(pool, base, name, signal),
-        }
-      )
-      if (row.file === file) return row.body
-    } catch (error) {
-      signal?.throwIfAborted()
-      if (
-        !['INVALID_PROJECT_CONTEXT', 'INVALID_SCOPE', 'INVALID_PATH'].includes(String(errorInfo(error).code))
-      )
-        throw error
-    }
-  }
+  const { read, manifest } = snapshotReader(home, receipt, excluded, signal)
   return {
     baselineHash: receipt.baselineHash,
     read,
@@ -261,4 +233,72 @@ export function discoveryAccess(home: string, state: JobState, signal?: AbortSig
       return matches
     },
   }
+}
+
+// The compiler receives a reader only, never discovery or write capabilities.
+export function nativeBuildAccess(home: string | undefined, state: JobState, signal?: AbortSignal) {
+  const p = state.planning
+  const receipt = state.project?.nativeBase
+  if (!home || !p?.conversationExecution || !p.native || !receipt) return
+  const excluded = (p.forbiddenPaths ?? []).map((f) => f.replace(/\/+$/, ''))
+  const { read, manifest } = snapshotReader(home, receipt, excluded, signal)
+  async function matchesInput(file: string, hash: string | null) {
+    const base = await manifest()
+    if (hash === null) return !Object.hasOwn(base.files, file) && !base.excluded.some((e) => e.path === file)
+    return Object.hasOwn(base.files, file) && base.files[file].sha256 === hash
+  }
+  return { read, matchesInput }
+}
+function snapshotReader(
+  home: string,
+  receipt: Parameters<typeof baselineManifest>[1],
+  excluded: string[],
+  signal?: AbortSignal
+) {
+  const pool = path.join(home, 'base')
+  let loaded: ReturnType<typeof baselineManifest>
+  function manifest() {
+    signal?.throwIfAborted()
+    loaded ??= baselineManifest(pool, receipt, { signal })
+    return loaded
+  }
+  async function read(
+    file: string,
+    fallback?: { input: string; hash: string; prefer: string[]; reserve: (bytes: number) => boolean }
+  ) {
+    if (!businessFile(file, excluded)) return
+    const base = await manifest()
+    if (!Object.hasOwn(base.files, file) || base.files[file].size > 262144) return
+    // A declaration fallback must not override a TS implementation or follow
+    // an excluded implementation. Charge its bytes before inspecting content.
+    if (fallback) {
+      if (base.files[fallback.input]?.sha256 !== fallback.hash)
+        reject('引用源码与本地快照不一致。', 'WORKSPACE_CHANGED')
+      if (
+        fallback.prefer.some(
+          (name) => Object.hasOwn(base.files, name) || base.excluded.some((e) => e.path === name)
+        )
+      )
+        return
+      if (!fallback.reserve(base.files[file].size)) return
+    }
+    try {
+      const row = await readSource(
+        '',
+        file,
+        {},
+        {
+          bytes: (name: string) => baselineBytes(pool, base, name, signal),
+        }
+      )
+      if (row.file === file) return row.body
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (
+        !['INVALID_PROJECT_CONTEXT', 'INVALID_SCOPE', 'INVALID_PATH'].includes(String(errorInfo(error).code))
+      )
+        throw error
+    }
+  }
+  return { read, manifest }
 }

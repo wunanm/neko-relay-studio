@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import path from 'node:path'
 import { acpConnection } from './acpSession.mts'
 import { runtimePaths } from './localPaths.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 export const nekoAcpReady = () => !!runtimePaths.agy
 function configuration() {

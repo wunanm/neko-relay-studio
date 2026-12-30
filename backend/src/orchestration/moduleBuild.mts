@@ -1,10 +1,10 @@
-import { required } from '../required.mts'
-import type { JobState } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mts'
-import { nodeEntry as entry } from './adapterCatalog.mts'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import type { JobState } from '../contracts.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { required } from '../required.mts'
+import { nodeEntry as entry } from './adapterCatalog.mts'
 
 const requireBackend = createRequire(import.meta.url)
 
@@ -28,8 +28,15 @@ export async function buildModules(
   signal?: AbortSignal,
   {
     isolated = false,
+    previous,
     access,
-  }: { isolated?: boolean; access?: ReturnType<typeof import('./exploration.mts').discoveryAccess> } = {}
+    local,
+  }: {
+    isolated?: boolean
+    previous?: Record<string, string>
+    local?: Pick<NonNullable<ReturnType<typeof import('./exploration.mts').nativeBuildAccess>>, 'read'>
+    access?: ReturnType<typeof import('./exploration.mts').discoveryAccess>
+  } = {}
 ): Promise<{
   status: string
   exitCode: number
@@ -37,6 +44,7 @@ export async function buildModules(
   program?: string
   compiler?: string
   modules?: number
+  partial?: boolean
   external?: string[]
   warnings?: string[]
   outputs?: { name: string; bytes: number; sha256: string }[]
@@ -45,12 +53,57 @@ export async function buildModules(
 }> {
   const roots = targets.filter((f) => entry.test(f) && Object.hasOwn(files, f))
   const external = new Set<string>()
-  const imported = new Map()
+  // A conversation snapshot only includes the authorized files. Ask esbuild
+  // for the original imports without loading any files from the target project.
+  // An added relative import must still resolve in the new snapshot.
+  const unchanged = new Map<string, Promise<Set<string>>>()
+  let partial = false
+  async function baselineImports(file: string) {
+    const body = previous?.[file] ?? imported.get(file)
+    if (typeof body !== 'string' || !entry.test(file)) return new Set<string>()
+    const esbuild = requireBackend('esbuild')
+    const original = await esbuild.build({
+      stdin: { contents: body, loader: loader(file) },
+      bundle: true,
+      write: false,
+      tsconfigRaw: '{}',
+      platform: 'neutral',
+      format: 'esm',
+      logLevel: 'silent',
+      outdir: 'out',
+      metafile: true,
+      external: ['*'],
+      treeShaking: false,
+    })
+    return new Set<string>(
+      original.metafile.inputs['<stdin>'].imports.map((item: { path: string }) => item.path)
+    )
+  }
+  async function canExternalize(base: string, args: { importer: string; path: string }) {
+    if (previous && !isolated && !access && !base.startsWith('../') && !path.posix.isAbsolute(base)) {
+      let paths = unchanged.get(args.importer)
+      if (!paths) {
+        paths = baselineImports(args.importer).catch(() => new Set<string>())
+        unchanged.set(args.importer, paths)
+      }
+      return (await paths).has(args.path)
+    }
+    return false
+  }
+  const imported = new Map<string, string>()
   let importedBytes = 0
-  async function available(file: string) {
+  async function available(file: string, importer: string) {
     if (Object.hasOwn(files, file) || imported.has(file)) return true
-    if (!access) return false
-    const body = await access.read(file)
+    // Local-only resolution is limited to direct sibling imports of approved inputs.
+    const reader =
+      access ??
+      (!isolated &&
+      Object.hasOwn(files, importer) &&
+      path.posix.dirname(file) === path.posix.dirname(importer)
+        ? local
+        : undefined)
+    if (!reader || file.startsWith('../') || path.posix.isAbsolute(file)) return false
+    const body = await reader.read(file)
     if (body === undefined) return false
     if (!imported.has(file)) {
       importedBytes += Buffer.byteLength(body)
@@ -68,6 +121,15 @@ export async function buildModules(
     external: [...external].sort(),
   })
   if (!roots.length) return fail('还没有可构建的 JS、TS、JSX、TSX 或 CSS 入口。')
+  // esbuild can prepend "./" to an entry that exists under the working
+  // directory. Give it virtual names and resolve only the exact approved keys.
+  const entryFiles = new Map<string, string>()
+  const entryPoints = roots.map((file, i) => {
+    const out = `entry-${i + 1}`
+    const input = `./${out}`
+    entryFiles.set(input, file)
+    return { in: input, out }
+  })
   const plugin = {
     name: 'snapshot',
     setup(build: {
@@ -75,7 +137,8 @@ export async function buildModules(
       onLoad: (arg1: { filter: RegExp; namespace: string }, arg2: unknown) => void
     }) {
       build.onResolve({ filter: /.*/ }, async (args: { kind: string; path: string; importer: string }) => {
-        if (args.kind === 'entry-point') return { path: args.path, namespace: 'snapshot' }
+        if (args.kind === 'entry-point')
+          return { path: required(entryFiles.get(args.path), 'snapshot entry'), namespace: 'snapshot' }
         if (bare.test(args.path) && !args.path.split('/').includes('..')) {
           if (isolated) return { errors: [{ text: '隔离函数不加载外部模块。' }] }
           external.add(args.path)
@@ -92,8 +155,13 @@ export async function buildModules(
         for (const prefix of [...variants, `${base}/index`]) {
           for (const ext of extensions) {
             const file = prefix + ext
-            if (await available(file)) return { path: file, namespace: 'snapshot' }
+            if (await available(file, args.importer)) return { path: file, namespace: 'snapshot' }
           }
+        }
+        if (await canExternalize(base, args)) {
+          partial = true
+          external.add(args.path)
+          return { path: args.path, external: true }
         }
         return { errors: [{ text: `快照中缺少 ${args.path}，请核对相对路径、交付文件与只读参考。` }] }
       })
@@ -107,7 +175,7 @@ export async function buildModules(
   try {
     const esbuild = requireBackend('esbuild')
     const result = await esbuild.build({
-      entryPoints: roots.map((input, i) => ({ in: input, out: `entry-${i + 1}` })),
+      entryPoints,
       bundle: true,
       write: false,
       ...(isolated ? { format: 'iife', globalName: '__neko_exports' } : { format: 'esm' }),
@@ -124,6 +192,7 @@ export async function buildModules(
     return {
       status: 'passed',
       exitCode: 0,
+      ...(partial ? { partial: true } : {}),
       compiler: `esbuild ${esbuild.version}`,
       entries: roots,
       ...(isolated && {
@@ -163,7 +232,11 @@ export async function buildModules(
   }
 }
 
-export function integrationBuild(state: JobState, signal?: AbortSignal) {
+export function integrationBuild(
+  state: JobState,
+  signal?: AbortSignal,
+  local?: ReturnType<typeof import('./exploration.mts').nativeBuildAccess>
+) {
   const { source, references, files } = state.project
   const modules = Object.fromEntries(references.map((file) => [file, source[file]]))
   const inputs = { ...modules, ...state.documents }
@@ -179,5 +252,10 @@ export function integrationBuild(state: JobState, signal?: AbortSignal) {
     }
     return buildModules(inputs, roots, signal)
   }
-  return buildModules(inputs, files, signal)
+  return buildModules(
+    inputs,
+    files,
+    signal,
+    state.planning?.conversationExecution ? { previous: source, local } : {}
+  )
 }

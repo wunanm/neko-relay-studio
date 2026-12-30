@@ -1,20 +1,21 @@
-import type { Services } from './services.mjs'
+import type { JobRecord, JobState, StepSpec } from '../../contracts.mjs'
 import { required } from '../../required.mts'
-import type { StepSpec, JobState, JobRecord } from '../../contracts.mjs'
-import { interruptReceipt } from '../cliContract.mts'
-import { integrate } from '../merge.mts'
-import { visualNode, finishComparison } from '../visualComparison.mts'
-import { countedCalls } from '../recovery.mts'
-import { finishRecovery } from '../replan.mts'
-import { plannerNode, finishPlan, escalateTriage } from '../planner.mts'
-import { handoff } from '../scheduler.mts'
-import { reuseIntegration } from '../staticWeb.mts'
+import { checkedCandidateFailure, repairFiles } from '../candidateFailure.mts'
+import { interruptReceipt } from '../drivers/cliContract.mts'
 import { advance, recordOutput } from '../graph.mts'
+import { integrate } from '../merge.mts'
+import { escalateTriage, finishPlan, plannerNode } from '../planner.mts'
+import { countedCalls } from '../recovery.mts'
+import { escalateRecovery, logRevision, repair as repairApproved } from '../repair.mts'
+import { finishRecovery } from '../replan.mts'
+import { handoff } from '../scheduler.mts'
 import { recordResult } from '../settlement.mts'
-import { repair as repairApproved, logRevision, escalateRecovery } from '../repair.mts'
+import { reuseIntegration } from '../staticWeb.mts'
+import { finishComparison, visualNode } from '../visualComparison.mts'
 import { transition } from '../workflow.mts'
-import { recordReview } from './review.mts'
 import { previousFeedback } from './promptBuilder.mts'
+import { recordReview } from './review.mts'
+import type { Services } from './services.mjs'
 
 export function createRepairFlow({
   withProfiles,
@@ -242,6 +243,7 @@ export function createRepairFlow({
         return state
       }
       if (valid && state.workspaces) delete state.workspaces[node.id]
+      if (result?.targetChecks) attempt.targetChecks = result.targetChecks
       if (result?.checks) attempt.checks = result.checks
       if (result?.files) attempt.files = result.files
       if (lost) return state
@@ -281,7 +283,7 @@ export function createRepairFlow({
       }
       if (
         (state.policy.automation || state.project?.engineering) &&
-        call.reason === 'INVALID_SYNTAX' &&
+        checkedCandidateFailure(call.reason) &&
         result.files
       ) {
         state.outputs = { ...state.outputs, [node.id]: { files: result.files } }
@@ -381,21 +383,21 @@ export function createRepairFlow({
       const proposal = escalateRecovery(state, reason, ids, feedback, now)
       if (proposal) return proposal
     }
-    const revisionable = calls.every((c) =>
-      ['INVALID_SYNTAX', 'INVALID_FILE_BLOCKS', 'OUTPUT_LIMIT', 'TEST_FAILED'].includes(c?.reason ?? '')
+    const revisionable = calls.every(
+      (c) =>
+        checkedCandidateFailure(c?.reason) ||
+        ['INVALID_FILE_BLOCKS', 'OUTPUT_LIMIT', 'TEST_FAILED'].includes(c?.reason ?? '')
     )
     if (!revisionable) return
     if (afterEscalation || afterHandoff)
       return transition(state, { type: 'requestRevision', reason: 'REWORK_LIMIT' })
     const errors = failed.map((node, i) => {
       const call = required(calls[i], 'call')
-      const files = state.attempts
-        .find((a) => a.id === call.attemptId)
-        ?.checks?.filter((c) => !c.passed)
-        .map((c) => c.file)
+      const attempt = state.attempts.find((a) => a.id === call.attemptId)
+      const files = repairFiles(attempt)
       return `${node.id} · ${call.reason}${files?.length ? ` · ${files.join('、')}` : ''}`
     })
-    const syntax = calls.some((c) => c?.reason === 'INVALID_SYNTAX')
+    const syntax = calls.some((c) => checkedCandidateFailure(c?.reason))
     const feedback = `${errors.join('\n')}\n只修复上述问题并复测。输出受限时精简实现，确保完整交付已分配文件。`
     const next = repair(state, syntax ? 'syntax' : 'submission', ids, feedback, now)
     if (next.status === 'running') {
@@ -407,6 +409,26 @@ export function createRepairFlow({
   }
 
   function progress(state: JobState, now: string) {
+    const failed = state.plan.nodes.filter(
+      (n) => state.nodeStates[n.id].status === 'failed' && (!n.competition || state.winner === n.id)
+    )
+    const calls = failed.map((n) =>
+      state.invocations.find(
+        (c) =>
+          c.nodeId === n.id &&
+          c.attemptId === state.nodeStates[n.id].currentAttemptId &&
+          c.status === 'failed'
+      )
+    )
+    // An interrupted local check has no actionable code diagnostic. Stop before
+    // either the handoff path or legacy repair can spend another model call.
+    if (
+      state.status === 'running' &&
+      !state.blockedReason &&
+      calls.some((c) => c?.reason === 'CHECK_UNAVAILABLE') &&
+      !state.invocations.some((c) => ['running', 'unknown', 'pending', 'cancel_requested'].includes(c.status))
+    )
+      return transition(state, { type: 'requestRevision', reason: 'CHECK_UNAVAILABLE' })
     const recovery = recoverWave(state, now)
     if (recovery) return recovery
     if (
@@ -414,25 +436,27 @@ export function createRepairFlow({
       !state.blockedReason &&
       !state.invocations.some((c) => c.status === 'running')
     ) {
-      const failed = state.plan.nodes.filter(
-        (n) => state.nodeStates[n.id].status === 'failed' && (!n.competition || state.winner === n.id)
-      )
       if (failed.length) {
+        const ids = failed.map((n) => n.id)
+        function repairChecks() {
+          // The flattened checks include unavailable tools and failed tests, too.
+          const errors = calls.map((call) => {
+            if (!call || (!checkedCandidateFailure(call.reason) && call.reason !== 'TEST_FAILED'))
+              return undefined
+            const attempt = state.attempts.find((a) => a.id === call.attemptId)
+            return repairFiles(attempt)?.[0]
+          })
+          if (!errors.every(Boolean)) return
+          const syntax = calls.every((c) => c?.reason === 'INVALID_SYNTAX')
+          const feedback = `${syntax ? '请修复文件语法错误' : '请修复检查失败项'} ${errors.join('、')}`
+          return repair(state, syntax ? 'syntax' : 'submission', ids, feedback, now)
+        }
         function repairFailedNodes() {
-          if (
-            failed.every((n) =>
-              state.invocations.some(
-                (c) =>
-                  c.attemptId === state.nodeStates[n.id].currentAttemptId &&
-                  c.status === 'failed' &&
-                  c.reason === 'FILE_OPERATION_INCOMPLETE'
-              )
-            )
-          )
+          if (calls.every((c) => c?.reason === 'FILE_OPERATION_INCOMPLETE'))
             return repair(
               state,
               'submission',
-              failed.map((n) => n.id),
+              ids,
               '文件操作未完成。逐项核对已批准的删除和重命名，删除旧路径并确保重命名目标存在，不要改动其他文件。',
               now
             )
@@ -453,13 +477,7 @@ export function createRepairFlow({
             const feedback = escalate
               ? '按桌面裁决结果继续集成，保留其他改动并运行测试。'
               : '上次集成仍有冲突标记。逐段核对共同基线和各方修改，保留兼容功能，清除全部冲突标记并运行测试。'
-            const retry = repair(
-              state,
-              'merge',
-              failed.map((n) => n.id),
-              feedback,
-              now
-            )
+            const retry = repair(state, 'merge', ids, feedback, now)
             if (retry.status === 'running') {
               const list = escalate ? 'escalatedMerges' : 'mergeRetries'
               retry[list] = [
@@ -471,15 +489,8 @@ export function createRepairFlow({
           }
           if (
             unresolved.length &&
-            failed.every(
-              (n) =>
-                unresolved.some((r) => r.resolver === n.id) &&
-                state.invocations.some(
-                  (c) =>
-                    c.attemptId === state.nodeStates[n.id].currentAttemptId &&
-                    c.status === 'failed' &&
-                    c.reason === 'MERGE_UNRESOLVED'
-                )
+            calls.every(
+              (c) => c?.reason === 'MERGE_UNRESOLVED' && unresolved.some((r) => r.resolver === c.nodeId)
             )
           ) {
             return handleFailed()
@@ -488,44 +499,25 @@ export function createRepairFlow({
             state.mode === 'smart' &&
             state.policy.automation &&
             state.project &&
-            failed.every((n) => {
-              const call = state.invocations.find(
-                (c) => c.attemptId === state.nodeStates[n.id].currentAttemptId
-              )
-              return (
+            failed.every(
+              (n, i) =>
                 n.writeScope.length &&
-                call?.status === 'failed' &&
-                ['INVALID_FILE_BLOCKS', 'OUTPUT_LIMIT', 'TOOL_LIMIT'].includes(call.reason ?? '')
-              )
-            })
+                ['INVALID_FILE_BLOCKS', 'OUTPUT_LIMIT', 'TOOL_LIMIT'].includes(calls[i]?.reason ?? '')
+            )
           )
             return repair(
               state,
               'submission',
-              failed.map((n) => n.id),
+              ids,
               '上次文件未能解析或被截断。只提交分配文件的精简完整实现，保留已通过的接口。',
               now
             )
-          const errors = failed.map(
-            (n) =>
-              state.attempts
-                .find((a) => a.id === state.nodeStates[n.id].currentAttemptId)
-                ?.checks?.find((c: { passed: boolean }) => !c.passed)?.file
-          )
-          if (errors.every(Boolean)) {
-            return repair(
-              state,
-              'syntax',
-              failed.map((n) => n.id),
-              `请修复文件语法错误 ${errors.join('、')}`,
-              now
-            )
-          }
-          if (state.winner)
-            return transition(state, { type: 'fail', reason: state.failureReason || 'AGENT_FAILED' })
+          return repairChecks()
         }
         const repairFailedNodesResult = repairFailedNodes()
         if (repairFailedNodesResult) return repairFailedNodesResult
+        if (state.winner)
+          return transition(state, { type: 'fail', reason: state.failureReason || 'AGENT_FAILED' })
       }
     }
     if (visualNode(state) && !state.blockedReason) return state

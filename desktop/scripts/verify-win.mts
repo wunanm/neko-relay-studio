@@ -1,15 +1,17 @@
 // Exercise a freshly installed build on its own OS. No credentials, CLI, or live models.
-import { createServer } from 'node:http'
-import { pathToFileURL } from 'node:url'
-import { TLSSocket } from 'node:tls'
-import { get as secureGet } from 'node:https'
-import { X509Certificate } from 'node:crypto'
-import { spawn } from 'node:child_process'
-import { readFile, realpath, mkdir, mkdtemp, stat, writeFile } from 'node:fs/promises'
-import { once } from 'node:events'
-import { setTimeout as delay } from 'node:timers/promises'
-import path from 'node:path'
+
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomUUID, X509Certificate } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { get as secureGet } from 'node:https'
+import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { TLSSocket } from 'node:tls'
+import { pathToFileURL } from 'node:url'
+import { standaloneEnvironment, watchInstalledLaunch } from './verifyCrashpad.mts'
 
 if (!process.argv[2]) throw Error('请提供待验证的已安装程序路径')
 const exe = path.resolve(process.argv[2])
@@ -220,11 +222,12 @@ const oldServer = createServer((_req, res) =>
     .writeHead(200, { 'Content-Type': 'application/json' })
     .end(JSON.stringify({ service: 'neko-gpt-relay-backend', revision: 'team-relay-16' }))
 )
-let child: ReturnType<typeof spawn>, base: string, exit: Promise<unknown[]>, sessionKey: string
+let base: string, sessionKey: string
+let stopTestProcess = async () => {}
 async function start() {
   base = ''
   const env: NodeJS.ProcessEnv & { APPDATA: string; LOCALAPPDATA: string } = {
-    ...process.env,
+    ...standaloneEnvironment(process.env),
     NEKO_HOME: profile,
     NEKO_VERIFY_WINDOW: 'hidden',
     NEKO_CODEX_ENABLED: '0',
@@ -237,18 +240,21 @@ async function start() {
     LOCALAPPDATA: path.join(root, 'AppData', 'Local'),
     USERPROFILE: root,
   }
-  for (const key of Object.keys(env))
-    if (/API_KEY|TOKEN|PASSWORD|ELECTRON_RUN_AS_NODE/i.test(key)) delete env[key]
+  for (const key of Object.keys(env)) if (/API_KEY|TOKEN|PASSWORD/i.test(key)) delete env[key]
   sessionKey = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
   Object.assign(env, { NEKO_TEST_SESSION: sessionKey })
   for (const dir of [env.APPDATA, env.LOCALAPPDATA, profile]) await mkdir(dir, { recursive: true })
-  child = spawn(
-    exe,
-    [`--user-data-dir=${profile}`, '--enable-logging=file', `--log-file=${path.join(root, 'chromium.log')}`],
-    { env, cwd: path.dirname(exe), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
-  )
+  // Chromium may truncate its log on every launch, including --resume.
+  const log = path.join(root, `chromium-${randomUUID()}.log`)
+  const child = spawn(exe, [`--user-data-dir=${profile}`, '--enable-logging=file', `--log-file=${log}`], {
+    env,
+    cwd: path.dirname(exe),
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  stopTestProcess = watchInstalledLaunch(child, log)
+  if (!child.pid) await stopTestProcess()
   console.log('Launched process', child.pid)
-  exit = once(child, 'exit')
   const started = Date.now()
   let output = ''
   for (const stream of [child.stdout, child.stderr])
@@ -260,7 +266,8 @@ async function start() {
   while (!base && child.exitCode == null && Date.now() - started < 120000) await delay(100)
   assert.ok(base, `Startup failed ${child.exitCode} ${output.slice(-900)}`)
   const health = await request('health')
-  assert.equal(health.revision, 'team-relay-36')
+  assert.equal(health.revision, `neko-${installedVersion}`)
+  assert.equal(health.version, installedVersion)
   const page = await (await fetch(`${base}/`)).text()
   assert.match(page, /id="root"/)
   const bundle = page.match(/src="(\/assets\/[^"]+\.js)"/)?.[1] ?? ''
@@ -271,13 +278,6 @@ async function start() {
     )
   )
   console.log('Installed UI and API ready:', health.revision, base)
-}
-async function stopTestProcess() {
-  if (!child || child.exitCode != null || child.signalCode != null) return
-  // Simulate losing the process after delivery. The child owns an isolated profile.
-  // Waiting for exit before relaunch ensures this is an actual cold restart.
-  child.kill()
-  await exit
 }
 async function request(route: string, body?: object) {
   const r = await fetch(`${base}/api/${route}`, {
@@ -524,5 +524,9 @@ try {
 } finally {
   if (oldServer.listening) oldServer.close()
   provider.close()
-  await stopTestProcess()
+  // A failure before the regular stop must keep its original stack trace.
+  await stopTestProcess().catch((error) => {
+    console.error('[verify-win] shutdown check failed', error)
+    process.exitCode ||= 1
+  })
 }

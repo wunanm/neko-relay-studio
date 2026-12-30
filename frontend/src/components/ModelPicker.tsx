@@ -1,11 +1,8 @@
-import { focusOnOpen } from '../viewValues'
+import { Brain, Check, ChevronDown, Search, Sparkles } from 'lucide-react'
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Brain, Check, ChevronDown, Search, Sparkles } from 'lucide-react'
-import { useCatModels } from '../services/useCatModels'
-import { agentGroups } from '../services/models'
-import type { ModelCatalog, ReasoningEffort } from '../types/relay'
 import {
+  agentGroups,
   efforts,
   FISH_EFFORTS,
   fallbackLabel,
@@ -13,12 +10,16 @@ import {
   fit,
   LEVEL_ORDER,
   levels,
-  modelGroups,
-  parseNekoSlug,
   type ModelGroup,
+  modelGroups,
   type ProviderFamily,
+  parseNekoSlug,
   type Row,
 } from '../services/models'
+import { useCatModels } from '../services/useCatModels'
+import type { ModelCatalog, ReasoningEffort } from '../types/relay'
+import { focusOnOpen } from '../viewValues'
+import { popoverHost } from './interaction'
 
 export interface ModelPickerProps {
   catalog: ModelCatalog
@@ -439,7 +440,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 )}
               </div>
             </div>,
-            document.body
+            popoverHost(triggerRef.current)
           )}
 
         {effortOpen &&
@@ -498,7 +499,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 )
               })}
             </div>,
-            document.body
+            popoverHost(effortTriggerRef.current)
           )}
       </div>
     )

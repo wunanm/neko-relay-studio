@@ -112,6 +112,17 @@ function memberOption({
   driver: string
 }) {
   const { model, modelLabel } = adapter
+  const paid =
+    record.priced &&
+    !record.requiresSpendCap &&
+    !agent.acpFiles &&
+    !!agent.connection?.accountKey &&
+    agent.connection.configVersion != null &&
+    !!agent.connection.connectionId &&
+    !!agent.providerId &&
+    !!agent.modelId &&
+    !!agent.current &&
+    agent.capabilities?.tags?.includes('text') !== false
   const contextWindow = agent.contextWindow ?? agent.capabilities?.contextWindow
   return {
     ...(agent.capabilities?.acp && { acp: { ...agent.capabilities.acp } }),
@@ -124,11 +135,15 @@ function memberOption({
     canRelay: entry.relay === true || agent.acpRelay === true,
     canExplore: entry.relay === true,
     nativeExecution: !!agent.runNative,
+    ...(record.acpBinding && { acpBinding: record.acpBinding }),
     ...(record.requiresSpendCap && { requiresSpendCap: true }),
+    ...(paid &&
+      agent.billingRates && {
+        executionPrice: { input: agent.billingRates.input, output: agent.billingRates.output },
+      }),
     canExecute:
       record.dispatchable &&
-      record.canPlan &&
-      !agent.explicit &&
+      ((record.canPlan && (!agent.explicit || (!!record.acpBinding && !!agent.runNative))) || paid) &&
       !entry.reviewOnly &&
       !agent.agentId.startsWith('neko:claude-'),
     modelLabel,

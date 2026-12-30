@@ -61,7 +61,7 @@ export function createWaveScheduler({
       const started = transition(initial, { type: 'start' }, { planHash: planDigest(initial, hash) })
       started.startedAt ??= now
       if (Date.parse(now) - Date.parse(started.startedAt) >= started.policy.budgets.maxWallMs)
-        return { ...started, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED' }
+        return { ...started, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED', budgetReason: 'TIME_LIMIT' }
       return progress(started, now)
     }
     if (initial.status === 'queued' && needsReviewTest(initial)) {
@@ -110,6 +110,7 @@ export function createWaveScheduler({
           ...initial,
           status: 'blocked',
           blockedReason: state?.blockedReason ?? 'NO_ELIGIBLE_MEMBER',
+          budgetReason: state?.blockedReason === 'BUDGET_EXCEEDED' ? state.budgetReason : undefined,
           ...(state?.integrationBudget && { integrationBudget: state.integrationBudget }),
           blockedNodeId: state?.blockedNodeId ?? node.id,
         }
@@ -219,7 +220,12 @@ export function createWaveScheduler({
           current.policy.budgets.maxCalls - countedCalls(current.invocations) <
           planningMinimum(current.planning.team)
         ) {
-          return { ...current, status: 'blocked', blockedReason: 'BUDGET_EXCEEDED' }
+          return {
+            ...current,
+            status: 'blocked',
+            blockedReason: 'BUDGET_EXCEEDED',
+            budgetReason: 'CALL_LIMIT',
+          }
         }
         if (current.planning.native && current.planning.team?.mode === 'fixed') {
           current.planning.checks = current.planning.team.members.map((agentId) => {

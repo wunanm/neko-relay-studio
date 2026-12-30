@@ -48,36 +48,35 @@ export function dropEmptyTraining(db: SqlStore) {
   for (const table of tables) db.exec(`DROP TABLE IF EXISTS ${table}`)
 }
 
-// SQLite builds need not support DELETE ... LIMIT. Claim the day and delete
-// at most one batch together, so a crash rolls both operations back.
-export function collectTaskObjects(db: SqlStore, now = new Date()) {
-  const day = now.toISOString().slice(0, 10)
+// Scan a bounded range of the digest primary key instead of revisiting
+// an ever-growing prefix of live objects. A new connection starts at the head.
+const cursors = new WeakMap<SqlStore, string>()
+export function collectTaskObjects(db: SqlStore, _now = new Date(), end = performance.now() + 50) {
   if (db.isTransaction) throw Error('请在任务事务结束后执行回收。')
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    let removed = 0
-    if (
-      db
-        .prepare(`INSERT INTO core_object_gc VALUES(1,?)
-        ON CONFLICT(id) DO UPDATE SET day=excluded.day WHERE day<excluded.day`)
-        .run(day).changes
-    ) {
-      removed = Number(
-        db
-          .prepare(`DELETE FROM core_task_objects WHERE digest IN (
-        SELECT o.digest FROM core_task_objects o
-        WHERE NOT EXISTS(SELECT 1 FROM core_task_object_refs r WHERE r.digest=o.digest)
-          AND NOT EXISTS(SELECT 1 FROM core_command_object_refs c WHERE c.digest=o.digest)
-        LIMIT 500)`)
-          .run().changes
-      )
+  const page = db.prepare('SELECT digest FROM core_task_objects WHERE digest>? ORDER BY digest LIMIT 500')
+  const sweep = db.prepare(`DELETE FROM core_task_objects WHERE digest>? AND digest<=?
+    AND NOT EXISTS(SELECT 1 FROM core_task_object_refs r WHERE r.digest=core_task_objects.digest)
+    AND NOT EXISTS(SELECT 1 FROM core_command_object_refs c WHERE c.digest=core_task_objects.digest)`)
+  let removed = 0
+  do {
+    const start = cursors.get(db) ?? ''
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const rows = page.all(start)
+      const last = rows.at(-1)?.digest
+      if (typeof last === 'string') removed += Number(sweep.run(start, last).changes)
+      db.exec('COMMIT')
+      if (typeof last !== 'string' || rows.length < 500) {
+        cursors.delete(db)
+        break
+      }
+      cursors.set(db, last)
+    } catch (error) {
+      if (db.isTransaction) db.exec('ROLLBACK')
+      throw error
     }
-    db.exec('COMMIT')
-    return removed
-  } catch (error) {
-    if (db.isTransaction) db.exec('ROLLBACK')
-    throw error
-  }
+  } while (performance.now() < end)
+  return removed
 }
 
 export function verifyReferences(db: SqlStore) {

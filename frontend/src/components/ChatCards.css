@@ -240,3 +240,37 @@
   text-align: left;
   border-bottom: 1px solid var(--line);
 }
+
+.n-summary-card {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  min-width: 0;
+}
+.n-summary-card small {
+  color: var(--fg-1);
+}
+.n-summary-card table {
+  width: 100%;
+  table-layout: fixed;
+  text-align: start;
+}
+.n-summary-card th {
+  text-align: start;
+  color: var(--lav);
+}
+.n-summary-card dl {
+  margin: 0;
+}
+.n-summary-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(4em, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.n-summary-card dt {
+  color: var(--fg-1);
+}
+.n-summary-card dd {
+  margin: 0;
+}

@@ -1,5 +1,4 @@
-import { ExecutionControls } from './ExecutionControls'
-import { Send, Play, X } from 'lucide-react'
+import { Play, Send, X } from 'lucide-react'
 import { useCallback, useEffect, useRef } from 'react'
 import { SpeakerAvatar } from '../components/NekoIcons'
 import { MessageEntry, QuoteStrip } from '../shared/ConversationView'
@@ -7,6 +6,7 @@ import { avatar, channels, detail, option } from './api'
 import { ComposerTools } from './ComposerTools'
 import { insertMention, mentionTrigger, projectQuote } from './composer'
 import { sendLabel, spend, status } from './composerStatus'
+import { ExecutionControls } from './ExecutionControls'
 import type { Chat } from './useChat'
 export function Composer({ chat }: { chat: Chat }) {
   const {
@@ -183,6 +183,14 @@ export function Composer({ chat }: { chat: Chat }) {
         />
       )}
       <ComposerTools chat={chat} />
+      {chat.modelChanged && (
+        <small role="status">
+          已切至新档位，请核对成员和费用后发送。{' '}
+          <button type="button" onClick={chat.confirmModel}>
+            知道了
+          </button>
+        </small>
+      )}
       {executing && <ExecutionControls chat={chat} />}
       {chat.exploration && target && (
         <small className="n-read-warning">
@@ -243,13 +251,8 @@ export function Composer({ chat }: { chat: Chat }) {
         disabled={disabled}
         pending={execution.pending}
         label={executing ? (execution.pending ? '提交中' : '开始执行') : sendLabel(chat)}
-        hint={
-          executing
-            ? execution.problem ||
-              (execution.file ? `仅修改 ${execution.file} · 合并前确认` : '自动规划 · 合并前确认')
-            : status(chat)
-        }
-        details={executing ? '隔离执行，写回项目需要你确认' : spend(chat)}
+        hint={executing ? execution.problem || execution.hint : status(chat)}
+        details={executing ? '所选工友将收到任务范围内的源码，写回前须确认' : spend(chat)}
         send={send}
         icon={executing ? <Play size={14} /> : <Send size={14} />}
         input={{

@@ -1,3 +1,4 @@
+import { summaryNames, summarySchema } from '../../../packages/protocol/readOnlyCards.mts'
 export type Widget = { kind: string; title: string; items: string[] }
 export type Part = { text: string; widget?: Widget; legacy?: boolean; pending?: boolean; invalid?: boolean }
 const encoder = new TextEncoder()
@@ -6,6 +7,7 @@ const sensitive =
 const forms = ['single', 'multi', 'form', 'review']
 const kinds = [
   ...forms,
+  ...summaryNames,
   'Stack',
   'Text',
   'Metric',
@@ -67,6 +69,11 @@ function widget(source: string, legacy: boolean): Widget | undefined {
     if (
       ['Metric', 'Compare', 'Table', 'Tabs'].includes(kind) &&
       items.some((s: string) => s.split('|').length > 8 || !s.includes('|'))
+    )
+      return
+    if (
+      summaryNames.some((name) => name === kind) &&
+      !summarySchema.safeParse({ kind, title, items }).success
     )
       return
     return { kind, title: title.trim(), items }

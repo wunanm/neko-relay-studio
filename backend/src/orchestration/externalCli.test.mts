@@ -1,12 +1,12 @@
-import { stateFixture } from './sparseFixture.mts'
-import { required } from '../required.mts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { required } from '../required.mts'
+import { createCatTeam } from './drivers/antigravity/agent.mts'
+import { cliCapabilities, interruptReceipt, isLocalCli } from './drivers/cliContract.mts'
+import { codexAgent } from './drivers/codex/agent.mts'
 import { externalCliAgents } from './externalCli.mts'
-import { cliCapabilities, isLocalCli, interruptReceipt } from './cliContract.mts'
 import { command } from './projectProcess.mts'
-import { createCatTeam } from './catAgents.mts'
-import { codexAgent } from './codexAgent.mts'
+import { stateFixture } from './sparseFixture.mts'
 import { transition } from './workflow.mts'
 
 const registrations = {

@@ -1,17 +1,16 @@
-import { stepFixture, stateFixture } from './sparseFixture.mts'
-
-import { required } from '../required.mts'
-import type { JobRecord } from '../contracts.mjs'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { test } from 'node:test'
+import type { JobRecord } from '../contracts.mjs'
+import { required } from '../required.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
-import { fishTurn, fishTools, fishExchange } from './fishTools.mts'
-import { nativeKey } from './native.mts'
 import { quote, toolQuote } from './ledger.mts'
+import { nativeKey } from './native.mts'
 import { testFailure } from './repair.mts'
+import { stateFixture, stepFixture } from './sparseFixture.mts'
+import { fishTools, toolExchange, toolTurn } from './toolExchange.mts'
 
 test('fish / replace stale reads only after a successful edit and never trim a pending multi-tool response', () => {
   const node = stepFixture({ id: 'n', writeScope: ['a.ts'] }),
@@ -42,11 +41,11 @@ test('fish / replace stale reads only after a successful edit and never trim a p
     ...group.map((c) => answer(c.id, { text: 'current'.repeat(170) })),
   ]
   const messages = state.functionHistory.n.messages
-  const before = fishExchange(state, stepFixture(node), 'work', key)
+  const before = toolExchange(state, stepFixture(node), 'work', key)
   assert.deepEqual(before.messages, messages)
   assert(!before.tools.some((t) => t.function.name === 'check_js'))
   messages[5] = answer('edit', { saved: 'a.ts', bytes: 22 })
-  const after = fishExchange(state, stepFixture(node), 'work', key)
+  const after = toolExchange(state, stepFixture(node), 'work', key)
   assert.equal(after.messages.length, messages.length)
   const receipt = after.messages[3]
   assert('tool_call_id' in receipt)
@@ -54,7 +53,7 @@ test('fish / replace stale reads only after a successful edit and never trim a p
   assert(JSON.parse(after.messages[3].content).beforeEdit)
   assert.deepEqual(after.messages.slice(4), messages.slice(4))
   assert.match(required(messages[3].content, 'value'), /stale/)
-  const repair = fishExchange(
+  const repair = toolExchange(
     stateFixture({ ...state, nodeStates: { n: { repairRound: 1 } } }),
     stepFixture(node),
     'fix',
@@ -87,15 +86,15 @@ test('repair / keep complete approval and owner files, discard only closed conve
   })
   const prompt = 'full contract with test failure',
     budget = { maxCost: { amount: 0.05, currency: 'CNY' } }
-  const normal = fishExchange(stateFixture({ ...state, nodeStates: {} }), stepFixture(node), prompt, key)
+  const normal = toolExchange(stateFixture({ ...state, nodeStates: {} }), stepFixture(node), prompt, key)
   assert(!normal.tools.some((t) => t.function.name === 'submit_replace'))
   assert(!toolQuote(JSON.stringify(normal), budget, 2))
-  const exchange = fishExchange(state, stepFixture(node), prompt, key)
+  const exchange = toolExchange(state, stepFixture(node), prompt, key)
   assert.equal(exchange.messages.length, 1)
   assert(exchange.messages[0].content.includes(prompt))
   assert(exchange.messages[0].content.includes('let x=1'))
   assert(!exchange.messages[0].content.includes('SECRET'))
-  assert(!fishExchange(state, stepFixture(node), prompt, 'new').messages[0].content.includes('let x=1'))
+  assert(!toolExchange(state, stepFixture(node), prompt, 'new').messages[0].content.includes('let x=1'))
   assert.equal(state.functionHistory.n.messages[0].content, old)
   await writeFile(path.join(root, file), source)
   const req = {
@@ -106,8 +105,22 @@ test('repair / keep complete approval and owner files, discard only closed conve
     quote: toolQuote(JSON.stringify(exchange), budget, 2),
   }
   assert(req.quote && req.quote.reservedMicros <= 50000)
+  const editPaths = exchange.tools.filter((t) => ['replace', 'write_file'].includes(t.function.name))
+  assert.equal(editPaths.length, 2)
+  for (const t of editPaths)
+    assert.deepEqual(Reflect.get(t.function.parameters.properties.path, 'enum'), node.writeScope)
+  assert(!JSON.stringify(fishTools).includes('huge.js'))
+  const bad = await toolTurn(
+    async () => ({ toolCalls: [fn('out', 'replace', { path: 'true', before: '1', after: '7' })] }),
+    req
+  )
+  assert(bad.continueTools)
+  const reply = JSON.parse(required(bad.history?.at(-1), 'history').content)
+  assert.equal(reply.error, 'WRITE_OUT_OF_SCOPE')
+  assert.deepEqual(reply.allowedPaths, node.writeScope)
+  assert.equal(await readFile(path.join(root, file), 'utf8'), source)
   const send = (path: string, before: string, ...more: ReturnType<typeof fn>[]) =>
-    fishTurn(
+    toolTurn(
       async () => ({ toolCalls: [fn('a', 'submit_replace', { path, before, after: '7' }), ...more] }),
       req
     )
@@ -117,7 +130,7 @@ test('repair / keep complete approval and owner files, discard only closed conve
     await send(file, '1', fn('b', 'list_files', {})),
   ]) {
     assert(result.continueTools)
-    const pending = fishExchange(
+    const pending = toolExchange(
       stateFixture({ ...state, functionHistory: { n: { key, messages: result.history } } }),
       stepFixture(node),
       prompt,
@@ -130,7 +143,7 @@ test('repair / keep complete approval and owner files, discard only closed conve
   assert.equal(result.status, 'succeeded')
   assert(!result.continueTools)
   assert.equal(await readFile(path.join(root, file), 'utf8'), 'let x=7;\n')
-  const next = fishExchange(
+  const next = toolExchange(
     stateFixture({ ...state, functionHistory: { n: { key, messages: result.history } } }),
     stepFixture(node),
     'second feedback',
@@ -171,7 +184,7 @@ test('fish / changed upstream, account or plan cannot inherit previous tool resu
     dev: { key: nativeKey(stateFixture(s), node, agent), messages: [{ role: 'tool', content: 'old' }] },
   }
   const role = () =>
-    fishExchange(stateFixture(s), stepFixture(node), 'new', nativeKey(stateFixture(s), node, agent))
+    toolExchange(stateFixture(s), stepFixture(node), 'new', nativeKey(stateFixture(s), node, agent))
       .messages[0].role
   assert.equal(role(), 'tool')
   s.planVersion = 2
@@ -368,7 +381,7 @@ test('fish / invalid tool input, protected paths, unauthorized writes, budget an
     toolContext: { assigned: ['a.js'], policy: { includeOutputs: [], protectedPaths: [] } },
     quote: quote(JSON.stringify(exchange), { maxCost: { amount: 1, currency: 'CNY' } }),
   }
-  const result = await fishTurn(
+  const result = await toolTurn(
     async () => ({
       toolCalls: [
         fn('a', 'read_file', { path: '.env' }),
@@ -391,8 +404,8 @@ test('fish / invalid tool input, protected paths, unauthorized writes, budget an
     calls++
     throw Error('disconnected')
   }
-  assert.equal((await fishTurn(lost, { ...request, quote: null })).status, 'not_started')
-  assert.equal((await fishTurn(lost, request)).status, 'unknown')
+  assert.equal((await toolTurn(lost, { ...request, quote: null })).status, 'not_started')
+  assert.equal((await toolTurn(lost, request)).status, 'unknown')
   assert.equal(calls, 1)
 })
 
@@ -404,7 +417,7 @@ test('generated tests stay on the host and approved small dependencies reach a n
     source: { 'lib.js': 'EXAMPLE_LIBRARY', 'other.js': 'PRIVATE_FILE' },
     suite: { cases: [{ kind: 'call', file: 'result.mjs' }] },
   }
-  const turn = () => fishExchange(stateFixture({ project }), stepFixture(node), 'implement', 'key')
+  const turn = () => toolExchange(stateFixture({ project }), stepFixture(node), 'implement', 'key')
   assert.ok(!turn().tools.some((t) => t.function.name === 'run_test'))
   assert.match(turn().messages[0].content, /EXAMPLE_LIBRARY/)
   assert.doesNotMatch(turn().messages[0].content, /PRIVATE_FILE/)
@@ -426,7 +439,7 @@ test('fish / explicit single-file submission ends the tool loop but keeps feedba
     live: {},
     suite: { cases: [{ kind: 'browser' }] },
   }
-  const exchange = fishExchange(stateFixture({ project }), stepFixture(node), 'build', 'k')
+  const exchange = toolExchange(stateFixture({ project }), stepFixture(node), 'build', 'k')
   assert.match(exchange.messages[0].content, /REFERENCE/)
   const request = {
     exchange,
@@ -436,7 +449,7 @@ test('fish / explicit single-file submission ends the tool loop but keeps feedba
     quote: quote(JSON.stringify(exchange), { maxCost: { amount: 1, currency: 'CNY' } }),
   }
   const send = (path: string, content: string, ...more: ReturnType<typeof fn>[]) =>
-    fishTurn(async () => ({ toolCalls: [fn('1', 'submit_file', { path, content }), ...more] }), request)
+    toolTurn(async () => ({ toolCalls: [fn('1', 'submit_file', { path, content }), ...more] }), request)
   for (const result of [
     await send('other.js', 'a'),
     await send(file, ' '),
@@ -448,7 +461,7 @@ test('fish / explicit single-file submission ends the tool loop but keeps feedba
   assert.equal(result.status, 'succeeded')
   assert.ok(!result.continueTools)
   assert.equal(await readFile(path.join(root, file), 'utf8'), 'export const n=3;')
-  const follow = fishExchange(
+  const follow = toolExchange(
     stateFixture({ project, functionHistory: { leaf: { key: 'k', messages: result.history } } }),
     stepFixture(node),
     'feedback',
@@ -460,7 +473,7 @@ test('fish / explicit single-file submission ends the tool loop but keeps feedba
     { ...project, suite: null },
   ])
     assert(
-      !fishExchange(stateFixture({ project: p }), stepFixture(node), 'build', 'k').tools.some(
+      !toolExchange(stateFixture({ project: p }), stepFixture(node), 'build', 'k').tools.some(
         (t) => t.function.name === 'submit_file'
       )
     )
@@ -472,7 +485,7 @@ test('fish / bounded edge insertions retain the source, BOM and CRLF, with scope
   const file = 'mod.ts',
     src = '\uFEFFexport const x=1;\r\n'
   await writeFile(path.join(root, file), src)
-  const exchange = fishExchange(
+  const exchange = toolExchange(
     stateFixture({ project: { baseline: { [file]: 'hash' } } }),
     stepFixture({ writeScope: [file] }),
     'task',
@@ -487,7 +500,7 @@ test('fish / bounded edge insertions retain the source, BOM and CRLF, with scope
   }
   const edit = (id: string, position: string, content: string, p = file) =>
     fn(id, 'insert_edge', { path: p, position, content })
-  const response = await fishTurn(
+  const response = await toolTurn(
     async () => ({
       toolCalls: [
         edit('a', 'start', '// notice\n'),

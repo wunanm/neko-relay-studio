@@ -1,3 +1,4 @@
+import { Button } from '../../shared/Button'
 import { focusOnOpen } from '../../viewValues'
 
 import type { DeskModel } from './useDesk'
@@ -46,10 +47,12 @@ export function RevisionEditor({ model }: { model: DeskModel }) {
           调用上限 {state.policy.budgets.maxCalls} → {nextCap}{' '}
           次，保留费用上限。确认新计划后才会重新调用并计费。
         </p>
-        <button type="button" disabled={busy} onClick={() => setEditing('')}>
+        <Button variant="ghost" type="button" disabled={busy} onClick={() => setEditing('')}>
           取消修改
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="primary"
+          busy={busy}
           type="button"
           disabled={busy || !online || !change.trim()}
           onClick={() =>
@@ -62,7 +65,7 @@ export function RevisionEditor({ model }: { model: DeskModel }) {
           }
         >
           生成修订计划
-        </button>
+        </Button>
       </div>
     )
   )

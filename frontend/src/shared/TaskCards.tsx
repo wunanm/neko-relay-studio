@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react'
+import type { SummaryCard } from '../../../packages/protocol/readOnlyCards.mts'
+import { keyedRows } from '../viewValues'
+import { Button } from './Button'
 
 type ApprovalProps = {
   plan: boolean
@@ -43,15 +46,16 @@ export function ApprovalAction({
   icon?: ReactNode
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant={accept ? 'primary' : 'danger'}
       disabled={disabled}
       className={accept ? (compact ? 'primary' : 'core-primary') : undefined}
       onClick={onClick}
     >
       {icon}
       {label}
-    </button>
+    </Button>
   )
 }
 
@@ -101,5 +105,46 @@ export function StepProgress({
     <div role="progressbar" aria-label="完成步骤" aria-valuenow={done} aria-valuemax={total}>
       {children}
     </div>
+  )
+}
+
+// Read-only model output is separate from the live approval and delivery controls.
+export function TaskSummaryCard({ card }: { card: SummaryCard }) {
+  const { kind, title, items } = card
+  const comparison = kind === 'RoundResult'
+  return (
+    <section className="neko-interactive nd-data n-summary-card" data-summary={kind} aria-label={title}>
+      <small>{comparison ? '方案对比' : kind === 'Diagnostics' ? '诊断建议' : '任务摘要'} · 仅供参考</small>
+      <strong>{title}</strong>
+      {comparison ? (
+        <table aria-label={title}>
+          <tbody>
+            {keyedRows(items).map(({ item, rowKey }) => {
+              const [name, ...values] = item.split('|')
+              return (
+                <tr key={rowKey}>
+                  <th scope="row">{name}</th>
+                  {keyedRows(values).map(({ item: value, rowKey: key }) => (
+                    <td key={key}>{value}</td>
+                  ))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <dl>
+          {keyedRows(items).map(({ item, rowKey }) => {
+            const [key, value] = item.split('|')
+            return (
+              <div key={rowKey}>
+                <dt>{key}</dt>
+                <dd>{value}</dd>
+              </div>
+            )
+          })}
+        </dl>
+      )}
+    </section>
   )
 }

@@ -1,3 +1,4 @@
+import { targetedOnly } from './acceptance.mts'
 import { required } from '../required.mts'
 import type { JobState, RecordedCall } from '../contracts.mjs'
 import { includeExtras } from './reviewedChanges.mts'
@@ -127,7 +128,7 @@ export function advance(state: JobState) {
   if (matchesStatePlanStrategy()) {
     applyStatePlanStrategy()
   }
-  if (state.project?.engineering && !state.buildResult && !state.project.test)
+  if (!targetedOnly(state) && state.project?.engineering && !state.buildResult && !state.project.test)
     return { ...state, status: 'testing' }
   if (state.project?.test && !state.testResult) {
     return { ...state, status: state.policy.automation ? 'testing' : 'awaiting_test' }

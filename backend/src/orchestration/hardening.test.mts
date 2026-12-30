@@ -1,20 +1,20 @@
-import { stateFixture, taskFixture } from './sparseFixture.mts'
-import { required } from '../required.mts'
-import { test } from 'node:test'
-import { tcpPort } from '../tcpPort.mts'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import { tmpdir } from 'node:os'
 import { createHmac, randomBytes } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { createRelayServer } from '../server.mts'
-import { childEnv, gitArgs, localWorkspace, redact } from '../runtimeSafety.mts'
+import { test } from 'node:test'
+import { fileTypes, trainDecision } from '../../scripts/experiments/decisionNetwork.mts'
 import { writeWorkspaceText } from '../handoffBuilder.mts'
+import { required } from '../required.mts'
+import { childEnv, gitArgs, localWorkspace, redact } from '../runtimeSafety.mts'
+import { createRelayServer } from '../server.mts'
+import { tcpPort } from '../tcpPort.mts'
 import { createApiStore } from './apiStore.mts'
-import { trainDecision, fileTypes } from '../../scripts/experiments/decisionNetwork.mts'
-import { installSemanticMemory } from './semanticMemory.mts'
 import { testCandidate } from './project.mts'
+import { installSemanticMemory } from './semanticMemory.mts'
+import { stateFixture, taskFixture } from './sparseFixture.mts'
 
 async function scratch(t: import('node:test').TestContext) {
   const dir = await mkdtemp(path.join(tmpdir(), 'neko-safe-'))
@@ -208,11 +208,11 @@ test('semantic retry reuses committed batches after an interrupted batch', async
 test('native snapshot runner blocks ordinary network APIs', async () => {
   const file = 'offline.test.mjs'
   const source =
-    "import test from 'node:test';import assert from 'node:assert/strict';test('offline',async()=>{assert.equal(typeof fetch,'undefined');await assert.rejects(import('node:http'),/Offline project test/)})"
+    "import test from 'node:test';import assert from 'node:assert/strict';test('offline',async()=>{assert.throws(()=>fetch(),{code:'NETWORK_BLOCKED'});await assert.rejects(import('node:http'),{code:'NETWORK_BLOCKED'})})"
   const { result } = await testCandidate(
     stateFixture({
       policy: {},
-      project: { test: file, baseline: { [file]: 'snapshot' }, source: { [file]: source } },
+      project: { files: [], test: file, baseline: { [file]: 'snapshot' }, source: { [file]: source } },
       documents: {},
     })
   )
@@ -238,7 +238,7 @@ test('写回所有权与进程号解耦，存活的持有者禁止接管，已�
 })
 
 test('旧版归档只提供快照，读取与修改副本都不会覆盖磁盘或其他实例', async (t) => {
-  const { readTaskArchive } = await import('../archiveReader.mts')
+  const { readTaskArchive } = await import('../legacy/archiveReader.mts')
   const { archiveFixture } = await import('../archiveFixture.mts')
   const root = await scratch(t)
   const dataFile = path.join(root, 'tasks.json')

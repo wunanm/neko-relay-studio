@@ -15,6 +15,9 @@ function connectionFor(call: CliSource) {
   const entry = call.providerId ? connections.get(call.providerId) : undefined
   return entry && entry.connection === call.connection?.connectionId ? entry : undefined
 }
+export function awaitStopReceipt(call: CliSource) {
+  return connectionFor(call)?.interrupt === antigravity.interrupt
+}
 export function isLocalCli(call: CliSource) {
   return !!connectionFor(call)
 }

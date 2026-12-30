@@ -1,8 +1,9 @@
-import { required } from '../required.mts'
-import type { JobState } from '../contracts.mjs'
 import { canTransition } from '../../../packages/protocol/index.mts'
-import { interruptReceipt } from './cliContract.mts'
+import type { JobState } from '../contracts.mjs'
+import { required } from '../required.mts'
 import { checkAcceptance } from './acceptance.mts'
+import { hasProjectDiff } from './candidateFailure.mts'
+import { interruptReceipt } from './drivers/cliContract.mts'
 import { validatePlan } from './planValidator.mts'
 import { confirmStopped } from './recovery.mts'
 
@@ -81,6 +82,8 @@ export function transition(
 ): JobState {
   const { status, policy } = state
   const next = (status: string, patch?: object) => ({ ...state, ...patch, status })
+  const unchanged = () =>
+    state.planning?.conversationExecution && state.project && !hasProjectDiff(state.project, state.documents)
   const invalid = () => reject('INVALID_TRANSITION', `${status} / ${event.type}`)
   if (!canTransition(status, event.type)) invalid()
   if (status === 'cancelling') {
@@ -168,6 +171,7 @@ export function transition(
       )
     }
     if (matchesContextActorEngine()) invalid()
+    if (!plan && unchanged()) reject('GATE_PENDING', '未检测到项目文件改动')
     if (!plan) checkAcceptance(state, context)
     return next(plan ? 'queued' : 'completed', { approvals })
   }
@@ -208,6 +212,9 @@ export function transition(
       }
       return next('verifying')
     case 'verified':
+      // Integration can cancel out individual edits. Recheck the actual
+      // delivery here and again on merge for tasks persisted by older builds.
+      if (unchanged()) return next('needs_revision', { failureReason: 'DRAFT_CHECK_FAILED' })
       checkAcceptance(state, context)
       if (
         state.launch?.startedAt &&

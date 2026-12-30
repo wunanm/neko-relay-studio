@@ -1,7 +1,7 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { mkdir } from 'node:fs/promises'
+import path from 'node:path'
+import { test } from 'node:test'
 import { fixture, tasks, waitFor } from './fixture.mts'
 
 const endpoint = 'orchestration/experience'
@@ -207,10 +207,16 @@ test('独立复审的重复退回改变下一份初稿，隔离项目、暂停�
   assert.equal(restored.lessons.find((l: { id: string }) => l.id === tip.id).status, 'muted')
   assert.equal((await run()).invocations.length, 4)
   await change('unmute', tip.id)
+  await change('refine', tip.id)
+  await restart()
   const next = await run()
   assert.equal(next.invocations.length, 2)
   assert.equal(next.attempts[0].lesson.id, tip.id)
   assert.match(drafts[0], /先后顺序/)
+  assert.equal(next.attempts[0].lesson.text, tip.alternative)
+  assert.ok(drafts[0].includes(tip.alternative))
+  const reverted = await change('restoreLesson', tip.id)
+  assert.equal(reverted.lessons.find((l: { id: string }) => l.id === tip.id).text, tip.text)
   await run()
   await run()
   const learned = (await change('rebuild')).lessons.find((l: { id: string }) => l.id === tip.id)

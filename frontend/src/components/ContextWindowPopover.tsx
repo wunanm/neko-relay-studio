@@ -1,10 +1,11 @@
-import { keyedRows } from '../viewValues'
+import { ChevronRight, X } from 'lucide-react'
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { friendlyModelName } from '../services/models'
-import { ChevronRight, X } from 'lucide-react'
-import type { ModelCatalog, Usage } from '../types/relay'
 import { estimateHarnessOverhead, resolveContextWindow } from '../services/context'
+import { friendlyModelName } from '../services/models'
+import type { ModelCatalog, Usage } from '../types/relay'
+import { keyedRows } from '../viewValues'
+import { popoverHost } from './interaction'
 
 export interface ContextWindowProps {
   catalog: ModelCatalog
@@ -214,7 +215,8 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
       }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault()
         e.stopPropagation()
         setOpen(false)
         triggerRef.current?.focus()
@@ -451,7 +453,7 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
               容量来自模型配置或预设。系统开销、资料摘录和图片按本地信息估算。回执可能包含多轮调用。
             </small>
           </div>,
-          document.body
+          popoverHost(triggerRef.current)
         )}
     </div>
   )

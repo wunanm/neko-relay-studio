@@ -3,13 +3,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { errorInfo } from './errorInfo.mts'
 import { readWorkspaceText } from './handoffBuilder.mts'
-import { httpError } from './store.mts'
+import { family, personalRulePath } from './orchestration/drivers/legacyModels.mts'
+import { httpError } from './storage.mts'
 
-export function family(model: string) {
-  if (model.startsWith('neko:claude')) return 'claude'
-  if (model.startsWith('neko')) return 'neko'
-  return ['dsh', 'kimi', 'acp'].includes(model) ? model : 'gpt'
-}
+export { family }
 
 export async function projectRules(
   root: string,
@@ -53,17 +50,8 @@ export function memberPrompt(rules: Record<string, string> | undefined, model: s
   ].join('\n')
 }
 
-const personalNames: Record<string, string[]> = {
-  gpt: ['.codex', 'AGENTS.md'],
-  neko: ['.gemini', 'config', 'GEMINI.md'],
-  claude: ['.claude', 'CLAUDE.md'],
-  dsh: ['.dsh', 'AGENTS.md'],
-  kimi: ['.kimi', 'AGENTS.md'],
-}
 export async function personalText(model: string, home = os.homedir()) {
-  const name = family(model)
-  if (name === 'gpt' && !/^gpt-/i.test(model)) return ''
-  const segments = personalNames[name]
+  const segments = personalRulePath(model)
   if (!segments) return ''
   let file = home
   try {

@@ -134,6 +134,7 @@ function startScript(
     VITE_API_BASE_URL: apiUrl,
     REACT_APP_API_URL: apiUrl,
   }
+  const launched = Date.now()
   const child = spawn(node, args, {
     cwd: path.join(stage, script.dir),
     env,
@@ -175,6 +176,49 @@ function startScript(
               (error) => resolve(!error || ended)
             )
           )
+          // Some Windows accounts can close their children but cannot enumerate
+          // the process tree through taskkill. Only handle our own live npm host.
+          if (!confirmed && !ended && where.pwsh) {
+            const pwsh = where.pwsh
+            const before = Date.now()
+            const script = [
+              "$ErrorActionPreference='Stop'",
+              '$p = Get-Process -Id ([int]$env:NEKO_CHILD)',
+              '$t = ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds()',
+              'if ($p.Path -ne $env:NEKO_NODE -or $t -lt [long]$env:NEKO_FROM -or $t -gt [long]$env:NEKO_TO) {exit 1}',
+              // npm → cmd → node can lose its parent link as cmd exits.
+              // Pin the exact server process before closing the npm tree.
+              '$servers = @(Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $p.StartTime -and $_.Path -eq $env:NEKO_NODE -and $_.Parent.ProcessName -eq "cmd" -and $_.Parent.Parent.Id -eq $p.Id })',
+              'foreach ($server in $servers) { $null = $server.Handle }',
+              '$p.Kill($true)',
+              'foreach ($server in $servers) { if (!$server.WaitForExit(300)) { $server.Kill($true) } }',
+              'if (!$p.WaitForExit(2500)) {exit 1}',
+            ].join('; ')
+            confirmed = await new Promise((resolve) =>
+              execFile(
+                pwsh,
+                ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
+                {
+                  windowsHide: true,
+                  timeout: 12000,
+                  cwd: path.dirname(node),
+                  env: {
+                    ...base,
+                    PATH: where.path,
+                    TEMP: home,
+                    TMP: home,
+                    POWERSHELL_TELEMETRY_OPTOUT: '1',
+                    POWERSHELL_UPDATECHECK: 'Off',
+                    NEKO_CHILD: String(child.pid),
+                    NEKO_NODE: node,
+                    NEKO_FROM: String(launched - 20),
+                    NEKO_TO: String(before),
+                  },
+                },
+                (error) => resolve(!error || ended)
+              )
+            )
+          }
         } else {
           try {
             process.kill(-child.pid, 'SIGKILL')

@@ -1,49 +1,53 @@
-import { uiPreferences } from '../services/uiPreferences'
-import { ChannelTask, type ChannelTaskDraft } from './ChannelTask'
-import type { PhoneScope } from '../types/phone'
-import { useRelayState } from '../services/relayState'
-import { migratePreferences } from './migratePreferences'
-import { ChannelSidebar, Portrait } from './ChannelSidebar'
-import { TaskList } from './TaskList'
-import type { Bin } from './RecycleBin'
-import { Pin, PinOff } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { rememberTerminal } from '../services/terminalPosition'
-import { useProjectNavigation } from './useProjectNavigation'
-import type { Workspace } from '../workbench/useWorkspace'
-import { channelSessionStore } from './channelSessionStore'
-import { workbenchPaneStore } from './workbenchPaneStore'
 import {
   AtSign,
   ChevronRight,
   Files,
   LayoutPanelLeft,
   MessagesSquare,
+  Pin,
+  PinOff,
   Plus,
   RefreshCw,
   Search,
   Users,
   X,
 } from 'lucide-react'
-import { SpeakerAvatar, SceneArt } from '../components/NekoIcons'
-import { coreLabel, taskSummary, type Summary } from '../services/core'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { SceneArt } from '../components/NekoIcons'
+import { appEvents } from '../services/appEvents'
+import { coreLabel, type Summary, taskSummary } from '../services/core'
+import { useRelayState } from '../services/relayState'
+import { rememberTerminal } from '../services/terminalPosition'
+import { readPaneWidth, uiPreferences } from '../services/uiPreferences'
+import type { PhoneScope } from '../types/phone'
+import type { Workspace } from '../workbench/useWorkspace'
 import {
-  channels,
-  memberName,
-  avatar,
-  option,
-  seat,
   type Channel,
-  type Person,
-  type Hit,
+  channels,
   type Desk,
-  type Seat,
+  type Hit,
+  memberName,
   type Panel,
+  type Person,
+  type Seat,
+  seat,
 } from './api'
-import { ExperimentalBadge, Members } from './Members'
-import { Conversation, type Consultations } from './Conversation'
+import { ChannelArt } from './ChannelArt'
+import { ChannelSidebar, Portrait } from './ChannelSidebar'
+import type { ChannelTaskDraft } from './ChannelTask'
+import type { Consultations } from './Conversation'
+import { channelSessionStore } from './channelSessionStore'
+import { ExperimentalBadge } from './ExperimentalBadge'
+import { migratePreferences } from './migratePreferences'
+import type { Bin } from './RecycleBin'
+import { useProjectNavigation } from './useProjectNavigation'
+import { workbenchPaneStore } from './workbenchPaneStore'
 import './shell.css'
 
+const Conversation = lazy(() => import('./Conversation').then((m) => ({ default: m.Conversation })))
+const ChannelTask = lazy(() => import('./ChannelTask').then((m) => ({ default: m.ChannelTask })))
+const Members = lazy(() => import('./Members').then((m) => ({ default: m.Members })))
+const TaskList = lazy(() => import('./TaskList').then((m) => ({ default: m.TaskList })))
 const ProjectIndex = lazy(() => import('../workbench/TaskSidebar').then((m) => ({ default: m.TaskSidebar })))
 const ProjectRecord = lazy(() => import('../workbench/TaskPanel').then((m) => ({ default: m.TaskPanel })))
 
@@ -63,36 +67,6 @@ const sort = (rows: Channel[]) =>
 function remember(id: string) {
   uiPreferences.setItem('neko:last-channel', id)
 }
-function last() {
-  return uiPreferences.getItem('neko:last-channel') || ''
-}
-function ChannelArt({ channel: roomChannel, people }: { channel: Channel; people: Person[] }) {
-  const group = roomChannel.members.length > 1
-  return (
-    <span className={`n-avatars${group ? ' n-many' : ''}`}>
-      {roomChannel.members.length ? (
-        roomChannel.members.slice(0, 4).map((member) => (
-          <span key={member.id}>
-            <SpeakerAvatar
-              speaker={avatar(
-                member.id,
-                option(
-                  people.find((person) => person.id === member.id),
-                  member
-                )
-              )}
-              size={group ? 18 : 38}
-              interactive={false}
-              ring={false}
-            />
-          </span>
-        ))
-      ) : (
-        <Files size={19} />
-      )}
-    </span>
-  )
-}
 export default function AppShell({
   onPhoneScope,
   progressPanel,
@@ -104,14 +78,12 @@ export default function AppShell({
   online,
   created,
 }: Props) {
-  const { inbox, startGroup, linkedTask, collapse, setInbox, setSelectedId } = workspace
+  const { inbox, linkedTask, collapse, setInbox, setSelectedId } = workspace
   const catalog = !inbox
-  const [sessions] = useState(() => channelSessionStore(last()))
+  const [sessions] = useState(() => channelSessionStore(uiPreferences.getItem('neko:last-channel') || ''))
   const { list, team, select, setGuides } = sessions
   const { stored, people, id, guides } = useSyncExternalStore(sessions.subscribe, sessions.read)
-  const [pane] = useState(() =>
-    workbenchPaneStore(linkedTask, Number(uiPreferences.getItem('neko:pane-percent')) || 50)
-  )
+  const [pane] = useState(() => workbenchPaneStore(linkedTask, readPaneWidth()))
   const { openDrawer } = pane
   const { drawer, currentJob, previewJob } = useSyncExternalStore(pane.subscribe, pane.read)
   const [checks, setChecks] = useState<Record<string, string | null>>({})
@@ -125,7 +97,7 @@ export default function AppShell({
     setChecks((old) => ({ ...old, [id]: result }))
   }
   function connections() {
-    if (window.desktopAPI?.members) window.dispatchEvent(new Event('neko:setup-members'))
+    if (window.desktopAPI?.members) appEvents.setup.emit()
     else desk()
   }
   const [summary, report] = useState<Consultations>()
@@ -135,19 +107,11 @@ export default function AppShell({
   const [mobile, show] = useState(false),
     [hits, found] = useState<Hit[]>([]),
     [hit, jump] = useState<Hit>()
-  const [editor, edit] = useState<{ channel?: Channel; initial?: string } | undefined>(
-      startGroup ? {} : undefined
-    ),
+  const [editor, edit] = useState<{ channel?: Channel; initial?: string } | undefined>(),
     [draft, compose] = useState<ChannelTaskDraft>()
   const [error, warn] = useState(''),
     [loading, spin] = useState(true)
   const version = useRef(0)
-  useEffect(() => {
-    if (startGroup) {
-      edit({})
-      show(false)
-    }
-  }, [startGroup])
   // Task updates already arrive over the workbench event stream.
   const current = new Map(history.map((task) => [task.id, task]))
   const desk: Desk = (taskId, view) => {
@@ -267,9 +231,9 @@ export default function AppShell({
       if (online) void refresh()
     }
     refreshMembers()
-    window.addEventListener('neko:members-changed', refreshMembers)
+    const unsubscribe = appEvents.members.subscribe(refreshMembers)
     return () => {
-      window.removeEventListener('neko:members-changed', refreshMembers)
+      unsubscribe()
       version.current++
     }
   }, [online, refresh])
@@ -294,7 +258,9 @@ export default function AppShell({
   useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
       if (
-        event.ctrlKey &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.isComposing &&
+        !event.altKey &&
         event.key.toLowerCase() === 'k' &&
         !document.querySelector('dialog[open],[role=dialog]')
       ) {
@@ -488,9 +454,9 @@ export default function AppShell({
             type="button"
             className="n-primary"
             aria-label={section === 'tasks' ? '新建任务' : '发起群聊'}
-            title="发起群聊或新建任务"
-            disabled={!online || !people.length}
-            onClick={() => edit({})}
+            title={section === 'tasks' ? '新建任务' : '发起群聊'}
+            disabled={!online || (section !== 'tasks' && !people.length)}
+            onClick={() => (section === 'tasks' ? workspace.newTask() : edit({}))}
           >
             <Plus size={17} />
           </button>
@@ -575,7 +541,9 @@ export default function AppShell({
               </button>
             </>
           ) : section === 'tasks' ? (
-            <TaskList {...{ term, rows, projects, bin, library, desk }} />
+            <Suspense fallback={<p role="status">正在打开任务列表…</p>}>
+              <TaskList {...{ term, rows, projects, bin, library, desk }} />
+            </Suspense>
           ) : (
             <>
               {filtered.filter((roomChannel) => !roomChannel.legacy).map(row)}
@@ -618,7 +586,7 @@ export default function AppShell({
   }
   function renderConversation() {
     return (
-      <>
+      <Suspense fallback={<p role="status">正在打开会话…</p>}>
         <Conversation
           progressPanel={progressPanel}
           project={catalog && workspace.activeText?.id === job?.id ? workspace : undefined}
@@ -677,7 +645,7 @@ export default function AppShell({
           openFiles={() => openDrawer('files')}
           {...{ channel, people, past, manage, lookup, job, desk, liveUsage, missing, bin, stored }}
         />
-      </>
+      </Suspense>
     )
   }
   function renderMain() {
@@ -793,23 +761,27 @@ export default function AppShell({
       )}
       {renderMain()}
       {editor && (
-        <Members {...editor} loading={loading} people={people} close={() => edit(undefined)} save={save} />
+        <Suspense fallback={<p role="status">正在打开成员设置…</p>}>
+          <Members {...editor} loading={loading} people={people} close={() => edit(undefined)} save={save} />
+        </Suspense>
       )}
       {draft && channel && channel.id === draft.id && (
-        <ChannelTask
-          channel={channel}
-          people={people}
-          online={online}
-          draft={draft}
-          close={() => compose(undefined)}
-          created={(task) => {
-            created(task)
-            pin(task.id)
-            openDrawer('relay')
-            show(false)
-            void refresh()
-          }}
-        />
+        <Suspense fallback={<p role="status">正在打开任务…</p>}>
+          <ChannelTask
+            channel={channel}
+            people={people}
+            online={online}
+            draft={draft}
+            close={() => compose(undefined)}
+            created={(task) => {
+              created(task)
+              pin(task.id)
+              openDrawer('relay')
+              show(false)
+              void refresh()
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

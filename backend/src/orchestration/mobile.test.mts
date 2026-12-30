@@ -1,4 +1,5 @@
 import type { RoomFrame, Snapshot } from '../../../frontend/src/phone/types.ts'
+import { phoneFrame } from '../../../packages/protocol/phone.mts'
 import type { AgentRun, FixtureRequest, JobRecord } from '../contracts.mjs'
 import { required } from '../required.mts'
 import { tcpPort } from '../tcpPort.mts'
@@ -410,7 +411,9 @@ test('默认关闭，单次配对、来源、只读、过期及撤销隔离', as
   await post('/pair', { code: next.code }, 410)
   await required(desk, 'desk')({ action: 'renew' })
   for (let i = 0; i < 5; i++) await post('/pair', { code: '000000' }, i === 4 ? 429 : 403)
-  await assert.rejects(required(desk, 'desk')({ action: 'renew' }), /冷却/)
+  const rotated = await required(desk, 'desk')({ action: 'renew' })
+  assert.equal(rotated.cooldown, 0)
+  await post('/pair', { code: rotated.code }, 429)
   advance(61000)
   const again = await required(desk, 'desk')({ action: 'renew' })
   await pair({}, again.code)
@@ -498,7 +501,9 @@ function subscribe(
         const frames: PhoneFrame[] = []
         res.on(
           'data',
-          eventParser((event, id, data) => frames.push({ event, id, data }))
+          eventParser((event, id, data) =>
+            frames.push({ event, id, data: event === 'sync' ? {} : phoneFrame.parse(data) })
+          )
         )
         const close = () => res.destroy()
         t.after(() => {
@@ -779,4 +784,49 @@ test('手机交接仅引用本次授权后已收到的群回复，不转发提�
   await request(`${room}/room`, { key, action: 'withdraw', revision: group.revision })
   await forward()
   assert.deepEqual(calls.slice(before), [members[1].id])
+})
+
+test('mobile amendment pins the delivery, cannot exceed scope, and always returns to plan review', async (t) => {
+  const { pair, task, request, file } = await setup(t)
+  const { send } = await pair({ approve: true, amend: true })
+  await send('/approve', {
+    id: task.id,
+    gate: 'plan',
+    version: task.orchestration.planVersion,
+    digest: task.orchestration.planHash,
+    updatedAt: task.updatedAt,
+    decision: 'approve',
+    nonce: randomUUID(),
+  })
+  const original = await waitFor(request, `${tasks}/${task.id}`, 'awaiting_merge_approval')
+  const view = required((await send('/sync')).task, 'view')
+  assert.equal(view.amendFinal, false)
+  assert.equal(view.amend, true)
+  const edit = {
+    id: task.id,
+    version: view.version,
+    digest: view.gate?.digest,
+    updatedAt: view.updatedAt,
+    scope: 'all',
+    note: '只改首页文案',
+    nonce: randomUUID(),
+  }
+  for (const fields of [
+    { digest: 'older' },
+    { version: view.version + 1 },
+    { updatedAt: 'old' },
+    { scope: 'final' },
+  ]) {
+    await send('/amend', { ...edit, ...fields }, 409)
+  }
+  await send('/amend', { ...edit, scope: 'foreign' }, 400)
+  await send('/amend', { ...edit, note: ' ' }, 400)
+  await send('/amend', edit)
+  await send('/amend', edit, 409)
+  const next = (await request(`${tasks}/${task.id}`)).task as JobRecord
+  assert.equal(next.orchestration.status, 'awaiting_approval')
+  assert.equal(next.orchestration.planVersion, view.version + 1)
+  assert.equal(next.orchestration.policy.budgets.maxCalls, original.orchestration.policy.budgets.maxCalls)
+  assert.equal(next.orchestration.approvals.at(-1)?.decision, 'request_changes')
+  assert.equal(await readFile(file, 'utf8'), 'export default 1;')
 })

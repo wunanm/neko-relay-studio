@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { SqlStore } from './contracts.mjs'
 import { profileKey, readLegacy, withSettingsDatabase } from './settings.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 function install(db: SqlStore) {
   db.exec(`CREATE TABLE IF NOT EXISTS core_project_sources(

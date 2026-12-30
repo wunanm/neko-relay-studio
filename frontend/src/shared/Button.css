@@ -1,0 +1,56 @@
+.neko-button,
+.diff-pane .n-merge-actions .neko-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 10px;
+  color: var(--fg-0);
+  font-size: 12px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.neko-button[data-variant="primary"],
+.diff-pane .n-merge-actions .neko-button[data-variant="primary"] {
+  background: var(--neko-grad, #cfb6ff);
+  border-color: transparent;
+  color: #221431;
+  font-weight: 650;
+}
+.neko-button[data-variant="ghost"],
+.diff-pane .n-merge-actions .neko-button[data-variant="ghost"] {
+  border-color: transparent;
+  background: transparent;
+}
+.neko-button[data-variant="danger"],
+.diff-pane .n-merge-actions .neko-button[data-variant="danger"] {
+  color: var(--neko-danger, #ffb6c9);
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+  background: color-mix(in srgb, currentColor 8%, var(--bg-1));
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .neko-button,
+  .diff-pane .n-merge-actions .neko-button {
+    min-height: 40px;
+  }
+}
+.neko-button:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.neko-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.neko-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .neko-button:focus-visible {
+    outline-color: Highlight;
+  }
+}

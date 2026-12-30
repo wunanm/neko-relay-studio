@@ -1,12 +1,12 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { test } from 'node:test'
 import { maintenance } from '../maintenance.mts'
 import { secureVault } from '../memberCenter.mts'
-import { sha, writeJson, readJson } from '../profileStore.mts'
+import { readJson, sha, writeJson } from '../profileStore.mts'
 import { artifactName, parseManifest } from '../updates.mts'
 import { platformTarget } from './package-files.mts'
 import { inspectPackage, matrix, testCounts } from './platform-matrix.mts'
@@ -20,7 +20,9 @@ test('矩阵只声明原生支持的平台，KWallet 与 Secret Service 不降�
     assert.equal(target.esbuild, `@esbuild/${t.id}`)
     assert.ok(artifactName(t.id, '3.6.0').endsWith(`.${t.format}`))
   }
-  assert.throws(() => platformTarget('win32', 'arm64'))
+  assert.equal(platformTarget('win32', 'arm64').id, 'win32-arm64')
+  assert.equal(artifactName('win32-arm64', '7.0.1'), 'Neko-Relay-Studio-7.0.1-win-arm64.exe')
+  assert.throws(() => platformTarget('win32', 'ia32'))
   assert.throws(() => platformTarget('linux', 'ia32'))
   for (const backend of ['basic_text', 'kwallet6', 'gnome_libsecret']) {
     assert.equal(

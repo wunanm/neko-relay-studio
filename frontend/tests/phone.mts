@@ -407,7 +407,9 @@ async function main() {
       await network(true)
       await wait('!navigator.onLine&&!document.querySelector("#offline").hidden')
       assert.equal(
-        await js('document.querySelector("#work").hidden&&!document.querySelector("#confirm").open'),
+        await js(
+          '!document.querySelector("#work").hidden&&!document.querySelector("#confirm").open&&document.querySelector("#offline").classList.contains("retained")&&![...document.querySelectorAll("#approval button, #order button, #leave, #tasks")].some(el=>!el.disabled)'
+        ),
         true
       )
     }
@@ -478,7 +480,9 @@ async function main() {
     assert.equal(await js('document.body.innerText.includes("核对今日交付")'), false)
     await checkLayout()
     await network(false)
-    await wait('!document.querySelector("#work").hidden&&document.querySelector("#approval button.primary")')
+    await wait(
+      'document.querySelector("#offline").hidden && getComputedStyle(document.querySelector("#offline")).display==="none" && document.querySelector("#approval button.primary:enabled")'
+    )
     assert.equal(posts, 0)
     assert.equal(calls, 0)
     await click('[data-page=approval]')

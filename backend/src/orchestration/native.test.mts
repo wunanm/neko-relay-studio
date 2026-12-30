@@ -4,15 +4,15 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { agyEvents } from '../agents.mts'
-import { nativeEvent } from '../codexStream.mts'
 import type { RuntimeMember } from '../contracts.mjs'
 import { required } from '../required.mts'
-import { createCatTeam } from './catAgents.mts'
+import { createCatTeam } from './drivers/antigravity/agent.mts'
+import { agyEvents } from './drivers/antigravity/cli.mts'
+import { nativeEvent } from './drivers/codex/stream.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
+import { hostTools } from './hostTools.mts'
 import { authorizeNative, runNativeStep, verifyNativeProject } from './native.mts'
 import { stepFixture, taskFixture } from './sparseFixture.mts'
-import { hostTools } from './hostTools.mts'
 import { privateGit } from './workspace/gitSandbox.mts'
 import { readRecord } from './workspace/journal.mts'
 import { canUseNativePool } from './workspace/nativePool.mts'
@@ -433,7 +433,7 @@ test('Agy / a parallel author defers the joint build and preserves an invalid fi
     invoke: async ({ handoffPrompt }) => {
       sent = handoffPrompt
       calls++
-      const { parseNeko } = await import('../agents.mts')
+      const { parseNeko } = await import('./drivers/antigravity/cli.mts')
       return parseNeko(
         JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'internal diagnostics' } })
       )

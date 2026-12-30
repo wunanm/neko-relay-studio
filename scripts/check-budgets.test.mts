@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import path from 'node:path'
 import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
 import { assetBytes, dependencyCounts, desktopLimits, initialAssets, violations } from './check-budgets.mts'
-import { median, probeEnvironment } from './sample-desktop.mts'
+import { launchMetrics, median, probeEnvironment, sampleDesktop } from './sample-desktop.mts'
 
 test('budgets / entry imports count once, lazy files only count when opened at startup', async (t) => {
   const web = await mkdtemp(path.join(tmpdir(), 'neko-assets-'))
@@ -67,4 +67,144 @@ test('budgets / application boot samples use a disposable profile and median', (
   assert.equal(median([8000, 1024, 1500]), 1500)
   assert.throws(() => median([]))
   assert.throws(() => median([1234, null, 12]))
+})
+
+test('budgets / count the engine, GPU and every renderer in the same working set sample', async () => {
+  const { workingSets } = await import('../desktop/startupProbe.mts')
+  const row = (pid: number, type: string, workingSetSize: number) => ({
+    pid,
+    type,
+    memory: { workingSetSize },
+  })
+  const rows = [
+    row(1, 'Browser', 120),
+    row(2, 'GPU', 80),
+    row(3, 'Utility', 70),
+    row(4, 'Utility', 30),
+    row(5, 'Tab', 20),
+    row(6, 'Tab', 10),
+  ]
+  const sample = workingSets(rows, 5, 3)
+  assert.equal(sample.total, 330)
+  assert.deepEqual(sample.byRole, { browser: 120, gpu: 80, engine: 70, renderer: 20, other: 40 })
+  const external = { pid: 3, bytes: 70 * 1024 }
+  const withoutEngine = rows.filter((r) => r.pid !== 3)
+  assert.deepEqual(workingSets(withoutEngine, 5, 3, external), sample)
+  assert.deepEqual(workingSets(rows, 5, 3, external), sample)
+  assert.throws(() => workingSets(withoutEngine, 5, 3, { pid: 7, bytes: 71680 }))
+  assert.throws(() => workingSets(withoutEngine, 5, 3, { pid: 3, bytes: 0 }))
+  assert.throws(() => workingSets(withoutEngine, 5, 3, { pid: 3, bytes: NaN }))
+  assert.throws(() => workingSets(rows, 7, 3), /渲染/)
+  assert.throws(() => workingSets(rows, 5, 7), /引擎/)
+  assert.throws(() => workingSets([...rows, row(7, 'Utility', NaN)], 5, 3))
+})
+
+test('budgets / isolated startup never inherits a different Crashpad instance', () => {
+  const key = 'CHROME_CRASHPAD_PIPE_NAME'
+  const previous = process.env[key]
+  try {
+    process.env[key] = 'foreign-pipe'
+    assert.equal(probeEnvironment(tmpdir())[key], undefined)
+    assert.equal(process.env[key], 'foreign-pipe')
+  } finally {
+    if (previous === undefined) delete process.env[key]
+    else process.env[key] = previous
+  }
+})
+
+const parts = { browser: 5, engine: 3, gpu: 0, other: 0, renderer: 2 }
+const milestones = { ready: 1, maintenance: 0, window: 2, engine: 3, loaded: 4 }
+function measurement(overrides: object) {
+  return JSON.stringify({
+    samples: [10, 10, 10, 10, 10],
+    workingSetsKiB: Array(5).fill(parts),
+    milestonesMs: milestones,
+    assets: ['/assets/main.js'],
+    version: 'fixture',
+    ...overrides,
+  })
+}
+function startupFixture(overrides: object, channel = '') {
+  const fixture = `
+    const channel = process.argv[1]
+    const head = '[crashpad] '
+    const tail = 'TransactNamedPipe: (0xE9)'
+    const log = process.argv.find(s => s.startsWith('--log-file=')).slice('--log-file='.length)
+    console.log('[neko-budget] interactive')
+    if (channel === 'log') require('node:fs').writeFileSync(log, head + tail)
+    else if (channel === 'separate') {
+      process.stderr.write(head)
+      require('node:fs').writeFileSync(log, tail)
+      console.log(tail)
+    } else if (channel) {
+      process[channel].write(head)
+      process[channel].write(tail + '\\n')
+    }
+    console.log('[neko-budget] measured ' + process.argv[2])
+  `
+  return sampleDesktop(process.execPath, 'fixture', ['-e', fixture, '--', channel, measurement(overrides)])
+}
+
+function checkMeasurement(overrides: object) {
+  return launchMetrics(10, JSON.parse(measurement(overrides)))
+}
+
+test('budgets / detect Crashpad on each startup channel without combining unrelated fragments', async () => {
+  assert.equal((await startupFixture({}, 'separate')).idleKiB, 10)
+  for (const channel of ['stderr', 'log', 'stdout']) {
+    await assert.rejects(startupFixture({}, channel), /Crashpad TransactNamedPipe \(0xE9\)/, channel)
+  }
+})
+
+test('budgets / each process breakdown must be complete and match its own sample', async () => {
+  await assert.rejects(startupFixture({ workingSetsKiB: undefined }), /进程/)
+  assert.throws(() => checkMeasurement({ workingSetsKiB: Array(4).fill(parts) }), /进程/)
+  for (const changed of [
+    null,
+    { ...parts, other: undefined },
+    { ...parts, unknown: 0 },
+    { ...parts, engine: 0, gpu: 3 },
+    { ...parts, browser: 0, gpu: 5 },
+    { ...parts, renderer: 0, gpu: 2 },
+    { ...parts, other: -1, gpu: 1 },
+    { ...parts, gpu: 0.5, other: 0.5 },
+    { ...parts, gpu: 1 },
+  ]) {
+    const workingSetsKiB = [parts, parts, parts, parts, changed]
+    assert.throws(() => checkMeasurement({ workingSetsKiB }), /进程/, JSON.stringify(changed))
+  }
+})
+
+test('budgets / readiness and maintenance can overlap but must finish before the window', async () => {
+  await assert.rejects(startupFixture({ milestonesMs: null }), /启动阶段/)
+  const readyFirst = { ...milestones, ready: 0, maintenance: 2, engine: 2 }
+  assert.equal(checkMeasurement({ milestonesMs: readyFirst }).idleKiB, 10)
+  for (const milestonesMs of [
+    { ...milestones, ready: undefined },
+    { ...milestones, ready: 3 },
+    { ...milestones, maintenance: 3 },
+    { ...milestones, maintenance: -1 },
+    { ...milestones, window: 1.5 },
+    { ...milestones, engine: 1 },
+    { ...milestones, loaded: 2 },
+    { ...milestones, loaded: 11 },
+  ]) {
+    assert.throws(() => checkMeasurement({ milestonesMs }), /启动阶段/, JSON.stringify(milestonesMs))
+  }
+})
+
+test('budgets / new modules are capped and retired paths get no transferable waiver', async (t) => {
+  const { sourceBudgets, moduleLimit } = await import('./source-budgets.mts')
+  const fs = await import('node:fs/promises')
+  const os = await import('node:os')
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'neko-modules-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  for (const dir of ['backend/src', 'frontend/src', 'desktop', 'packages/protocol'])
+    await fs.mkdir(path.join(root, dir), { recursive: true })
+  const file = 'frontend/src/AppShell.tsx'
+  assert.equal(moduleLimit(file), 500)
+  await fs.writeFile(path.join(root, file), 'export {}\r\n'.repeat(500))
+  assert.deepEqual((await sourceBudgets(root)).over, [])
+  await fs.appendFile(path.join(root, file), 'export {}')
+  assert.deepEqual((await sourceBudgets(root)).over, [`${file} 501 > 500`])
 })

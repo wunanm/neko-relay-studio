@@ -1,10 +1,13 @@
-import type { Receipt, Room, Activity } from './api'
+import type { Activity, Receipt, Room } from './api'
 
-const money = new Intl.NumberFormat('zh-CN', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 6,
-})
-const yuan = (micros: number) => `¥${money.format(micros / 1e6)}`
+let money: Intl.NumberFormat | undefined
+function yuan(micros: number) {
+  money ??= new Intl.NumberFormat('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  })
+  return `¥${money.format(micros / 1e6)}`
+}
 const reference = (micros: number) => `约 ${yuan(micros)}（参考估算，非最终账单）`
 
 export function receiptCost(receipt: Receipt) {

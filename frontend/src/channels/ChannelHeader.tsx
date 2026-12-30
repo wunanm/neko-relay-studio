@@ -1,8 +1,9 @@
-import { tableStage } from './collaboration'
-import { Menu, PanelRightOpen, Users, Square, ArrowLeft } from 'lucide-react'
-import { TaskExecution } from './TaskExecution'
-import type { Chat } from './useChat'
+import { ArrowLeft, Menu, PanelRightOpen, Square, Users } from 'lucide-react'
 import type { Activity } from './api'
+import { tableStage } from './collaboration'
+import { TaskExecution } from './TaskExecution'
+import { UsageSummaryBar } from './UsageSummaryBar'
+import type { Chat } from './useChat'
 export const stage = (job: Activity) =>
   job.phase === 'stopping'
     ? '正在停止'
@@ -51,6 +52,7 @@ export function ChannelHeader({ chat }: { chat: Chat }) {
             · {roomChannel.tasks.length ? `${roomChannel.tasks.length} 个任务` : '自由讨论'}
           </small>
         </div>
+        <UsageSummaryBar compact summary={chat.usage} />
         <button type="button" className="n-btn" onClick={() => manage()}>
           <Users size={15} />
           {direct ? '私聊设置' : '群成员'}

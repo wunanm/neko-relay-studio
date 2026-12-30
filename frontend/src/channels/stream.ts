@@ -1,7 +1,9 @@
 import { validChannelFrame } from '../../../packages/protocol/index.mts'
 import { relayApi } from '../services/api'
-import type { Room, Activity, Channel, Message, Receipt } from './api'
+import type { Activity, Channel, Message, Receipt, Room } from './api'
+
 type Frame = {
+  invalidate?: boolean
   resumed?: boolean
   snapshot?: Room
   channel?: Channel
@@ -50,35 +52,50 @@ export function mergeFrame(room: Room | undefined, frame: Frame): Room {
 export function watchRoom(
   id: string,
   receive: (room: Room, metadata: boolean) => void,
-  disconnected: () => void
+  disconnected: (paused?: boolean) => void
 ) {
   let source: EventSource
   let current: Room | undefined
   let retry: number | undefined
   let painting: number | undefined
   let disposed = false
+  let failures = 0
   function cancelPaint() {
     if (painting !== undefined) cancelAnimationFrame(painting)
     painting = undefined
   }
+  function resync(stream: EventSource) {
+    if (disposed || stream !== source) return
+    cancelPaint()
+    stream.onerror = null
+    stream.onmessage = null
+    stream.close()
+    current = undefined
+    clearTimeout(retry)
+    const paused = ++failures >= 5
+    disconnected(paused)
+    if (!paused)
+      retry = window.setTimeout(
+        connect,
+        Math.min(30000, 1000 * 2 ** (failures - 1)) + Math.floor(Math.random() * 500)
+      )
+  }
   function connect() {
-    source = new EventSource(
+    if (disposed) return
+    const stream = new EventSource(
       `${relayApi.apiBase}/api/orchestration/channels/${encodeURIComponent(id)}/events`
     )
-    source.onerror = () => {
-      if (disposed) return
-      cancelPaint()
-      disconnected()
-      if (source.readyState === EventSource.CLOSED) {
-        clearTimeout(retry)
-        retry = window.setTimeout(connect, 3000)
-      }
-    }
-    source.onmessage = (event) => {
-      if (disposed) return
+    source = stream
+    stream.onerror = () => resync(stream)
+    stream.onmessage = (event) => {
+      if (disposed || source !== stream) return
       try {
         const frame: Frame = JSON.parse(event.data)
         if (!validChannelFrame(frame)) throw Error('群消息数据异常，正在重新同步。')
+        if (frame.invalidate) {
+          resync(stream)
+          return
+        }
         current = mergeFrame(current, frame)
         // Merge every delta synchronously for offset validation. Render bursty
         // model output at most once per paint, but never delay a final receipt.
@@ -91,11 +108,9 @@ export function watchRoom(
           cancelPaint()
           receive(current, !!(frame.snapshot || frame.channel))
         }
+        failures = 0
       } catch {
-        cancelPaint()
-        source.close()
-        current = undefined
-        connect()
+        resync(stream)
       }
     }
   }

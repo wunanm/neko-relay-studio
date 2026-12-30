@@ -1,7 +1,8 @@
-import { required } from '../required.mts'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import { eventParser, phoneEvents, phoneRequests } from '../../../frontend/src/phone/phoneStream.ts'
+import { phoneFrame, phoneSync } from '../../../packages/protocol/phone.mts'
+import { required } from '../required.mts'
 
 function stream(text: string) {
   const bytes = new TextEncoder().encode(text)
@@ -58,7 +59,7 @@ test('split UTF-8 resumes the last applied cursor only in the same channel and p
       credentials: options.credentials,
     })
     return stream(
-      ': keepalive\n\nid: 8.5\ndata: {"text":"多字节喵~"}\n\nevent: sync\ndata: {}\n\nid: 8.6\ndata: {"text":"incomplete"}'
+      ': keepalive\n\nid: 8.5\ndata: {"chunk":{"offset":0,"key":"m","text":"多字节喵~"}}\n\nevent: sync\ndata: {}\n\nid: 8.6\ndata: {"text":"incomplete"}'
     )
   })
   await events.watch('tab-a', 'a')
@@ -68,7 +69,7 @@ test('split UTF-8 resumes the last applied cursor only in the same channel and p
   await events.watch('tab-b', 'b')
   assert.equal(state.interrupted, 4)
   assert.equal(state.synced, 4)
-  assert.deepEqual(state.frames, Array(4).fill({ text: '多字节喵~' }))
+  assert.deepEqual(state.frames, Array(4).fill({ chunk: { offset: 0, key: 'm', text: '多字节喵~' } }))
   assert.deepEqual(
     calls.map((call) => call.headers['Last-Event-ID']),
     [undefined, '8.5', undefined, undefined]
@@ -112,7 +113,9 @@ test('a failed chunk application requires a new snapshot and never retries an ac
     async (url, options) => {
       assert.equal(url, '/events')
       cursors.push(new Headers(required(options.headers, 'headers')).get('Last-Event-ID') ?? undefined)
-      return stream('id: a.1\ndata: {"snapshot":{}}\n\nid: a.2\ndata: {"chunk":{"offset":8}}\n\n')
+      return stream(
+        'id: a.1\ndata: {"snapshot":{}}\n\nid: a.2\ndata: {"chunk":{"offset":8,"key":"m","text":"x"}}\n\n'
+      )
     }
   )
   await events.watch('tab', 'a')
@@ -138,4 +141,31 @@ test('disconnect cancels stale sync and approval bodies without replay or invali
   await assert.rejects(approval, { name: 'AbortError' })
   assert.deepEqual((await fresh).result, { revision: 2 })
   assert.deepEqual(calls, ['/sync', '/approve', '/sync'])
+})
+
+test('phone boundary rejects malformed snapshots and chunks, strips desktop-only fields', () => {
+  const snapshot = { revision: 'v1', until: 42, rights: { chat: false }, tasks: [] }
+  assert.deepEqual(phoneSync.parse(snapshot), snapshot)
+  for (const invalid of [
+    { ...snapshot, rights: { chat: 'true' } },
+    { ...snapshot, unchanged: true },
+    { ...snapshot, rights: { write: true, unknown: true } },
+  ])
+    assert.equal(phoneSync.safeParse(invalid).success, false)
+  const visible = {
+    id: 'm',
+    kind: 'delivery',
+    at: 'today',
+    text: 'ok',
+    delivery: { title: '选择', files: 1 },
+  }
+  assert.deepEqual(phoneFrame.parse({ messages: [{ ...visible, profile: { private: true } }] }), {
+    messages: [visible],
+  })
+  for (const invalid of [
+    { chunk: { offset: -1, text: 'x', key: 'k' } },
+    { snapshot: {}, resumed: true },
+    { messages: [{ ...visible, delivery: { title: '选择', files: ['secret.md'] } }] },
+  ])
+    assert.equal(phoneFrame.safeParse(invalid).success, false)
 })

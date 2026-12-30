@@ -1,15 +1,15 @@
-import { Delivery } from '../shared/TaskCards'
 import { useRef, useState } from 'react'
-import type { Chat } from './useChat'
+import { Delivery } from '../shared/TaskCards'
 import type { Message } from './api'
 import { Sheet } from './Members'
+import type { StreamModel } from './useStreamModel'
 
 export function MessageActions({
   chat,
   message,
   paired,
 }: {
-  chat: Chat
+  chat: StreamModel
   message: Message
   paired?: Message[]
 }) {
@@ -97,7 +97,7 @@ export function MessageActions({
     </>
   )
 }
-export function DeliveryCard({ chat, message }: { chat: Chat; message: Message }) {
+export function DeliveryCard({ chat, message }: { chat: StreamModel; message: Message }) {
   const delivery = message.delivery
   if (!delivery) return null
   const available = chat.channel.tasks.some((job) => job.id === delivery.id)

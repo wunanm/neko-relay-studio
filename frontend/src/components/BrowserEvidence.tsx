@@ -1,7 +1,8 @@
-import { ensureValue, keyedRows } from '../viewValues'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Camera, Maximize2, Monitor, Smartphone, X } from 'lucide-react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { core, coreLabel, nameOf, type PageShot, type Task } from '../services/core'
+import { DialogShell } from '../shared/DialogShell'
+import { ensureValue, keyedRows } from '../viewValues'
 
 const Evidence = createContext<Task | null>(null)
 
@@ -9,7 +10,7 @@ function Capture({ shot, title, note }: { shot: PageShot; title: string; note?: 
   const { id } = ensureValue(useContext(Evidence), 'Evidence')
   const [image, setImage] = useState('')
   const [error, setError] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [expanded, expand] = useState(false)
   useEffect(() => {
     let stale = false
     if (shot.imageId)
@@ -39,23 +40,22 @@ function Capture({ shot, title, note }: { shot: PageShot; title: string; note?: 
             type="button"
             aria-label={`放大${caption}`}
             className="capture-thumb"
-            onClick={() => dialog.current?.showModal()}
+            onClick={() => expand(true)}
           >
             <img alt={caption} src={image} />
             <Maximize2 size={15} />
           </button>
-          <dialog
-            ref={dialog}
+          <DialogShell
+            shown={expanded}
+            onDismiss={() => expand(false)}
             aria-label={caption}
-            onPointerUp={(e) => {
-              if (e.target === dialog.current) dialog.current?.close()
-            }}
+            dismissOnBackdrop
           >
-            <button type="button" onClick={() => dialog.current?.close()} aria-label="关闭截图">
+            <button type="button" onClick={() => expand(false)} aria-label="关闭截图">
               <X size={20} />
             </button>
             <img src={image} alt={caption} />
-          </dialog>
+          </DialogShell>
         </>
       ) : (
         <small>{error || !shot.imageId ? '没有可用截图' : '正在读取截图…'}</small>

@@ -103,6 +103,20 @@ export function CoreDesk(props: DeskProps) {
         observation,
         task: current,
         writeback: model.writeback.view,
+        mergeActions:
+          current.orchestration.planning?.conversationExecution &&
+          current.orchestration.status === 'awaiting_merge_approval' &&
+          model.writeback.view &&
+          !model.writeback.view.review &&
+          !model.writeback.blocked &&
+          !model.writeback.error &&
+          !model.conflict &&
+          !model.needsBatches &&
+          !model.needsExtras &&
+          !model.needsConsent &&
+          !current.writebackIssue ? (
+            <DeskActions model={model} inline />
+          ) : undefined,
         focusNode: (node) => {
           if (!current.orchestration.plan?.nodes.some((n) => n.id === node)) return
           camera.current = { version: current.orchestration.planVersion, selected: node }

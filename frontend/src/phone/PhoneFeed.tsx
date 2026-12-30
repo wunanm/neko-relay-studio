@@ -1,9 +1,11 @@
 import { memo, useState } from 'react'
+import { ChatText } from '../components/ChatText'
 import { AvatarFrame, MoonBadge } from '../shared/Avatar'
 import { Bubble, DecisionOptions, TransferAction } from '../shared/ConversationView'
-import { ChatText } from '../components/ChatText'
-import { Delivery } from '../shared/TaskCards'
-import type { Message, Seat, Channel, Clock, Activity } from './types'
+import { StatusBadge } from '../shared/StatusBadge'
+import { Delivery, StepProgress } from '../shared/TaskCards'
+import { label as statusLabel } from './phoneValues'
+import type { Activity, Channel, Clock, Message, Seat, TaskRef } from './types'
 
 const portraits = new Set(['gpt', 'claude', 'carbon', 'neon', 'hydrogen', 'helium', 'fish', 'star'])
 const initial = (text: string) => Array.from(text)[0] || '✦'
@@ -56,7 +58,15 @@ export const ChannelIcon = memo(function ChannelIcon({ channel }: { channel: Cha
     </span>
   )
 })
-export function ChannelList({ channels, open }: { channels: Channel[]; open: (channel: Channel) => void }) {
+export function ChannelList({
+  channels,
+  open,
+  readOnly = false,
+}: {
+  readOnly?: boolean
+  channels: Channel[]
+  open: (channel: Channel) => void
+}) {
   return (
     <div id="channelIndex">
       <p className="kicker">同桌面实时同步</p>
@@ -69,6 +79,7 @@ export function ChannelList({ channels, open }: { channels: Channel[]; open: (ch
           <button
             type="button"
             key={channel.id}
+            disabled={readOnly}
             className="channel-link"
             data-id={channel.id}
             data-pin={String(!!channel.pin)}
@@ -97,6 +108,8 @@ export type FeedActions = {
   transfer: (message: Message) => void
 }
 type LineProps = {
+  offline: boolean
+  task?: TaskRef
   message: Message
   actions: FeedActions
   member?: Seat
@@ -108,7 +121,7 @@ type LineProps = {
   disabled: boolean
   canTransfer: boolean
 }
-function MessageBody({ message, ended, writable, actions, disabled }: LineProps) {
+function MessageBody({ message, ended, writable, actions, disabled, task, offline }: LineProps) {
   const { relay, delivery } = message
   if (message.collapsed) return <p>已隐藏这条回复</p>
   if (delivery) {
@@ -118,8 +131,21 @@ function MessageBody({ message, ended, writable, actions, disabled }: LineProps)
         compact
         title={delivery.title}
         files={delivery.files}
-        open={id ? () => actions.openTask(id) : undefined}
+        open={id && task?.id === id && !offline ? () => actions.openTask(id) : undefined}
       >
+        {task && task.id === id && (
+          <div className="phone-delivery-progress">
+            <StatusBadge className="badge" status={task.status} label={statusLabel(task.status)} />
+            {task.progress && (
+              <>
+                <StepProgress compact done={task.progress.done} total={task.progress.total} />
+                <small>
+                  {task.progress.done} / {task.progress.total} 步
+                </small>
+              </>
+            )}
+          </div>
+        )}
         <ChatText text={message.text} />
       </Delivery>
     )
@@ -179,13 +205,24 @@ const Line = memo(function Line(props: LineProps) {
 
 export type ConversationData = { messages: Message[]; ended: Set<string> }
 type Props = {
+  offline?: boolean
+  tasks?: TaskRef[]
   conversation: ConversationData
   channel: Channel
   writable: boolean
   disabled: boolean
   actions: FeedActions
 }
-export const History = memo(function History({ conversation, channel, writable, disabled, actions }: Props) {
+export const History = memo(function History({
+  conversation,
+  channel,
+  writable,
+  disabled,
+  actions,
+  tasks,
+  offline = false,
+}: Props) {
+  const shared = new Map(tasks?.map((item) => [item.id, item]))
   const byMessage = new Map(conversation.messages.map((row) => [row.id, row]))
   const byId = new Map(channel.members.map((member) => [member.id, member]))
   const label = (id?: string) =>
@@ -195,6 +232,8 @@ export const History = memo(function History({ conversation, channel, writable, 
       {conversation.messages.map((message) => (
         <Line
           key={message.id}
+          offline={offline}
+          task={message.delivery?.id ? shared.get(message.delivery.id) : undefined}
           actions={actions}
           message={message}
           member={message.sender ? byId.get(message.sender) : undefined}

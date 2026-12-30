@@ -1,23 +1,28 @@
-import { useCommittedCallback } from '../services/useCommittedCallback'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
-  UsersRound,
-  ChevronRight,
-  X,
-  Plus,
-  PlugZap,
-  Check,
-  Settings2,
   ArrowRight,
+  Check,
+  ChevronRight,
+  PlugZap,
+  Plus,
   RefreshCw,
+  Settings2,
+  UsersRound,
 } from 'lucide-react'
-import { catSeat } from '../services/models'
-import { DEFAULT_MODEL_CATALOG } from '../types/relay'
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { appEvents } from '../services/appEvents'
 import { reasons, registerNames } from '../services/core'
+import { catSeat } from '../services/models'
+import { useCommittedCallback } from '../services/useCommittedCallback'
+import { DialogHeader } from '../shared/DialogHeader'
+import { DialogShell } from '../shared/DialogShell'
+import { DEFAULT_MODEL_CATALOG } from '../types/relay'
+import type { DriverBinding, DriverChoice, DriverDiscovery } from './DriverSetup'
+import { labels, levels, profiles } from './memberSetup'
 import { SpeakerAvatar } from './NekoIcons'
-import { DriverSetup, type DriverChoice, type DriverDiscovery, type DriverBinding } from './DriverSetup'
 import './MemberCenter.css'
+
+const DriverSetup = lazy(() => import('./DriverSetup').then((m) => ({ default: m.DriverSetup })))
 
 type Member = {
   cli?: { stream: boolean; resume: boolean; workspace: boolean; tools: boolean; receipt: string }
@@ -45,26 +50,12 @@ type Info = {
   unreadable: boolean
 }
 type Environment = { node: string; git?: string; codex: boolean; agy: boolean; shell: string }
-const profiles: Record<string, [string, string, string]> = {
-  compatible: ['', '', ''],
-  local: ['本机模型', 'http://127.0.0.1:11434/v1', ''],
-  moonshot: ['Kimi', 'https://api.moonshot.cn/v1', ''],
-  bailian: ['百炼', 'https://dashscope.aliyuncs.com/compatible-mode/v1', ''],
-}
 const isCat = (m: Member) => m.provider === 'antigravity'
 // Each Gemini tier has a dispatch ID, but the CLI session is shared.
 function connections(members: Member[]) {
   const firstCat = members.find(isCat)
   return members.filter((m) => !isCat(m) || m === firstCat)
 }
-const labels: Record<string, string> = {
-  available: '已连接',
-  unavailable: '不可用',
-  configured: '已配置',
-  unknown: '待验证',
-  checking: '检查中',
-}
-const levels: Record<string, string> = { low: '低', medium: '中', high: '高', xhigh: '超高' }
 const catAvatars = DEFAULT_MODEL_CATALOG.nekoModels.map((m) => `neko:${m.id}`)
 const defaultForm = { id: '', name: '', base: '', model: '', effort: '', key: '' }
 const Env = createContext<Environment | undefined>(undefined)
@@ -222,7 +213,6 @@ export function MemberCenter({
   ready: boolean
   start: (id?: string, page?: boolean) => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const api = window.desktopAPI?.members
   const [info, update] = useState<Info>()
   const [env, describe] = useState<Environment>()
@@ -252,10 +242,9 @@ export function MemberCenter({
     lock(action === 'test' ? String(data.id) : action)
     fail('')
     try {
-      const next = (await api({ action, ...data })) as Info
+      const next = await api({ action, ...data })
       if (next) apply(next)
-      if (['toggle', 'configure', 'save', 'remove', 'test'].includes(action))
-        window.dispatchEvent(new Event('neko:members-changed'))
+      if (['toggle', 'configure', 'save', 'remove', 'test'].includes(action)) appEvents.members.emit()
       if (action === 'save' || action === 'configure' || action === 'remove') {
         edit(undefined)
         remove('')
@@ -270,7 +259,7 @@ export function MemberCenter({
   }
   function scan() {
     api?.({ action: 'environment' })
-      .then((data) => describe(data as Environment))
+      .then((data) => describe(data))
       .catch(() => fail('本机检测失败，请重试。'))
   }
   function open(firstRun = false) {
@@ -295,7 +284,7 @@ export function MemberCenter({
     first.current = true
     api({ action: 'list' })
       .then((result) => {
-        const data = result as Info
+        const data = result
         applyEvent(data)
         if (empty && !data.done && !data.unreadable) openEvent(true)
       })
@@ -305,17 +294,13 @@ export function MemberCenter({
   }, [openEvent, applyEvent, api, ready, empty])
   useEffect(() => {
     const launch = () => open()
-    window.addEventListener('neko:setup-members', launch)
-    return () => window.removeEventListener('neko:setup-members', launch)
+    const unsubscribe = appEvents.setup.subscribe(launch)
+    return () => unsubscribe()
   })
-  useEffect(() => {
-    if (active) dialog.current?.showModal()
-  }, [active])
   if (!api) return null
   async function close(create = false, demo = false, page = false) {
     if (wizard && !(await run('finish'))) return
     edit(undefined)
-    dialog.current?.close()
     show(false)
     if (create) start(demo ? chosen?.id : undefined, page)
   }
@@ -376,30 +361,22 @@ export function MemberCenter({
       )}
       {active &&
         createPortal(
-          <dialog
+          <DialogShell
             className="ext-dialog mc"
-            ref={dialog}
             aria-labelledby="mc-title"
-            onCancel={(e) => {
-              e.preventDefault()
+            onDismiss={() => {
               if (!busy) form ? edit(undefined) : void close()
             }}
           >
-            <header>
-              <h2 id="mc-title">
-                <UsersRound size={19} />
-                {wizard ? '欢迎使用 Neko' : 'Agent 接入中心'}
-              </h2>
-              <button
-                type="button"
-                className="icon-tiny"
-                aria-label="关闭接入中心"
-                disabled={!!busy}
-                onClick={() => void close()}
-              >
-                <X size={17} />
-              </button>
-            </header>
+            <DialogHeader
+              titleId="mc-title"
+              closeLabel="关闭接入中心"
+              disabled={!!busy}
+              onClose={() => void close()}
+            >
+              <UsersRound size={19} />
+              {wizard ? '欢迎使用 Neko' : 'Agent 接入中心'}
+            </DialogHeader>
             {wizard && (
               <div className="mc-steps">
                 {['检查环境', '组建团队', '验证连接'].map((s, i) => (
@@ -429,9 +406,8 @@ export function MemberCenter({
                       type="button"
                       className="btn-orca"
                       onClick={() => {
-                        dialog.current?.close()
                         show(false)
-                        window.dispatchEvent(new Event('neko:migrate'))
+                        appEvents.migrate.emit()
                       }}
                     >
                       迁移旧版任务
@@ -466,18 +442,20 @@ export function MemberCenter({
                   启用后可参与选人。已验证按连接检查结果统计，实际执行还受登录、额度和任务权限限制。若调用失败，请先测试连接。
                 </small>
                 {step !== 3 && !!info?.drivers?.length && (
-                  <DriverSetup
-                    rows={info.drivers}
-                    members={members}
-                    busy={!!busy}
-                    encryption={info.encryption}
-                    lock={lock}
-                    invoke={async (body) => {
-                      const result = (await api(body)) as Info
-                      apply(result)
-                      return result
-                    }}
-                  />
+                  <Suspense fallback={<p role="status">正在打开接入设置…</p>}>
+                    <DriverSetup
+                      rows={info.drivers}
+                      members={members}
+                      busy={!!busy}
+                      encryption={info.encryption}
+                      lock={lock}
+                      invoke={async (body) => {
+                        const result = await api(body)
+                        apply(result)
+                        return result
+                      }}
+                    />
+                  </Suspense>
                 )}
                 <div className="mc-roster">
                   {connections(members).map((m) => {
@@ -738,7 +716,7 @@ export function MemberCenter({
             )}
             {error && <p role="alert">{error}</p>}
             {!form && renderBtnOrca()}
-          </dialog>,
+          </DialogShell>,
           document.body
         )}
     </>

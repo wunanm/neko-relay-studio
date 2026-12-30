@@ -4,28 +4,42 @@ import path from 'node:path'
 import { runtimePaths } from '../../localPaths.mts'
 
 const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
-const dirs = (process.env.PATH || '')
-  .split(path.delimiter)
-  .filter((x) => path.isAbsolute(x) && !x.startsWith('\\\\'))
-async function find(names: string[], extra: string[] = []) {
-  for (const file of [...extra, ...dirs.flatMap((d) => names.map((n) => path.join(d, n)))])
-    if ((await stat(file).catch(() => null))?.isFile()) return file
+const dirs = new Set(
+  (process.env.PATH || '').split(path.delimiter).filter((x) => path.isAbsolute(x) && !x.startsWith('\\\\'))
+)
+
+async function isFile(file: string) {
+  return (await stat(file).catch(() => null))?.isFile() ?? false
 }
+
+async function available(names: string[], extra?: string) {
+  if (extra && (await isFile(extra))) return true
+  for (const dir of dirs) {
+    for (const name of names) if (await isFile(path.join(dir, name))) return true
+  }
+  return false
+}
+
+export async function desktopCliStatus() {
+  const codex = await available(process.platform === 'win32' ? ['codex.exe', 'codex.cmd'] : ['codex'])
+  return { codex, neko: !!runtimePaths.agy }
+}
+
 export async function agents() {
-  const [codex, neko, desktop, others] = await Promise.all([
-    find(process.platform === 'win32' ? ['codex.exe', 'codex.cmd'] : ['codex']),
-    runtimePaths.agy,
-    find([], [path.join(local, 'Programs/antigravity/resources/bin/language_server.exe')]),
+  const [cli, desktop, others] = await Promise.all([
+    desktopCliStatus(),
+    isFile(path.join(local, 'Programs/antigravity/resources/bin/language_server.exe')),
     Promise.all(
       ['claude', 'gemini', 'opencode', 'ollama', 'qwen', 'aider', 'cursor-agent', 'kiro-cli', 'copilot'].map(
         async (n) =>
-          (await find(process.platform === 'win32' ? [`${n}.exe`, `${n}.cmd`, `${n}.bat`] : [n], [
-            path.join(os.homedir(), '.local/bin', process.platform === 'win32' ? `${n}.exe` : n),
-          ]))
+          (await available(
+            process.platform === 'win32' ? [`${n}.exe`, `${n}.cmd`, `${n}.bat`] : [n],
+            path.join(os.homedir(), '.local/bin', process.platform === 'win32' ? `${n}.exe` : n)
+          ))
             ? n
             : null
       )
     ),
   ])
-  return { codex: !!codex, neko: !!neko, desktop: !!desktop, others: others.filter(Boolean) }
+  return { ...cli, desktop, others: others.filter(Boolean) }
 }

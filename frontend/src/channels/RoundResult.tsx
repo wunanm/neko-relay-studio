@@ -1,10 +1,12 @@
-import { DecisionOptions } from '../shared/ConversationView'
 import { useState } from 'react'
+import { ReadOnlyCard } from '../components/ChatCards'
+import { DecisionOptions } from '../shared/ConversationView'
+import type { Message, Round } from './api'
 import { Sheet } from './Members'
-import type { Round, Message } from './api'
 
 export function RoundResult({
   round,
+  cards = false,
   find,
   name,
   locate,
@@ -14,6 +16,7 @@ export function RoundResult({
   bills,
 }: {
   round: Round
+  cards?: boolean
   find: (id: string) => Message | undefined
   name: (id: string) => string
   locate: (measure: Message) => void
@@ -41,6 +44,22 @@ export function RoundResult({
       {decision && (
         <>
           <p>{question}</p>
+          {cards && options.length > 1 ? (
+            <ReadOnlyCard
+              card={{
+                kind: 'RoundResult',
+                title: '可选方案',
+                items: options.map((text, i) => [String(i + 1), text].join('|')),
+              }}
+              fallback={
+                <ul>
+                  {options.map((option) => (
+                    <li key={option}>{option}</li>
+                  ))}
+                </ul>
+              }
+            />
+          ) : null}
           {measures}
           {!finished && options.length > 0 && (
             <div className="n-row n-decisions">

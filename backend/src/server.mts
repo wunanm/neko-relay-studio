@@ -1,7 +1,7 @@
+import { existsSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { existsSync } from 'node:fs'
 import { getBridgeHealth } from './bridges.mts'
 import type { createEcosystem } from './ecosystem.mts'
 import { createExtensions } from './extensions.mts'
@@ -13,7 +13,7 @@ import {
   sendJson,
   validateLocalRequest,
 } from './httpTransport.mts'
-import { localRoutes } from './localRoutes.mts'
+import { localRoutes } from './localApi.mts'
 import type { createMcpManager } from './mcpManager.mts'
 import { createOrchestrationApi } from './orchestration/api.mts'
 import { subscribeChannel } from './orchestration/channelStream.mts'
@@ -23,24 +23,12 @@ import { required } from './required.mts'
 import { sameSecret } from './runtimeSafety.mts'
 import { importLegacySettings, settingsPaths } from './settings.mts'
 import { createSkills } from './skills.mts'
-import { DEFAULT_DATA_FILE, httpError, PROJECT_ROOT } from './store.mts'
+import { DEFAULT_DATA_FILE, httpError, PROJECT_ROOT } from './storage.mts'
 import { tcpPort } from './tcpPort.mts'
 
 export { BACKEND_REVISION }
 
-function lazyArchive(dataFile: string) {
-  type Archive = Awaited<ReturnType<typeof import('./archiveReader.mts').readTaskArchive>>
-  let pending: Promise<Archive> | undefined
-  const file = path.resolve(dataFile)
-  const load = () => (pending ??= import('./archiveReader.mts').then((m) => m.readTaskArchive(file)))
-  return {
-    dataFile: file,
-    load,
-    get: async (id: string) => (await load()).get(id),
-    list: async () => (await load()).list(),
-    stageCounts: async () => (await load()).stageCounts(),
-  }
-}
+import { lazyArchive } from './archiveAccess.mts'
 
 function lazyMcp(dataFile: string, env: NodeJS.ProcessEnv): ReturnType<typeof createMcpManager> {
   let pending: Promise<ReturnType<typeof createMcpManager>> | undefined
@@ -375,9 +363,8 @@ export async function createRelayServer({
       )
         throw httpError(403, '工友群仅供本机使用。')
       response.setHeader('Cache-Control', 'no-store')
-      if (method === 'POST' && request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
-        throw httpError(415, '编排命令需要 JSON。')
-      }
+      const mime = request.headers['content-type']?.split(';')[0].trim().toLowerCase()
+      if (method === 'POST' && mime !== 'application/json') throw httpError(415, '编排命令需要 JSON。')
       const result = await core.handle(
         method,
         pathname,

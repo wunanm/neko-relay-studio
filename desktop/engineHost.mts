@@ -1,11 +1,35 @@
-import { writeFile } from 'node:fs/promises'
 import { X509Certificate } from 'node:crypto'
-import { Worker } from 'node:worker_threads'
-import { utilityProcess, net, safeStorage, dialog } from 'electron'
+import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { dialog, net, safeStorage, utilityProcess } from 'electron'
+import type { BrowserCase } from './browserAcceptance.mts'
 import { rpcPeer } from './enginePort.mts'
-import { localDirectoryTarget, type DirectoryReply } from './terminalDirectories.mts'
-import { runBrowserCase, type BrowserCase } from './browserAcceptance.mts'
+import { watchHeartbeat } from './engineRecovery.mts'
+import { forkEngine } from './engineTransport.mts'
+import type { EngineSample } from './startupProbe.mts'
+import { type DirectoryReply, localDirectoryTarget } from './terminalDirectories.mts'
+
+const entry = fileURLToPath(new URL('./engineProcess.mts', import.meta.url))
+let prepared: ReturnType<typeof forkEngine> | undefined
+
+// Load the process only after the installed tree and any pending restore were
+// checked. No session token, data file or start command until Electron is ready.
+export function warmEngine() {
+  if (process.platform !== 'win32' || prepared) return
+  prepared = forkEngine(entry)
+}
+
+export function discardWarmEngine() {
+  prepared?.kill()
+  prepared = undefined
+}
+
+function takeEngine() {
+  if (process.platform !== 'win32') return utilityProcess.fork(entry, [], { serviceName: 'Neko Engine' })
+  const child = prepared ?? forkEngine(entry)
+  prepared = undefined
+  return child
+}
 
 type Launch = {
   profile: string
@@ -13,9 +37,11 @@ type Launch = {
   sessionToken: string
   pythonExecutable?: string
   pickAcp: () => Promise<string | undefined>
+  phoneChanged?: () => void
+  stalled: () => void
   failed: () => void
 }
-export type StartOptions = Omit<Launch, 'pickAcp' | 'failed'> & {
+export type StartOptions = Omit<Launch, 'pickAcp' | 'failed' | 'phoneChanged' | 'stalled'> & {
   available: boolean
   backend?: string
   online: boolean
@@ -26,44 +52,27 @@ export async function launchEngine({
   sessionToken,
   pythonExecutable,
   pickAcp,
+  phoneChanged,
+  stalled,
   failed,
 }: Launch) {
-  // Only the trusted host engine moves. Untrusted code, renderers, CLI and tool
-  // processes retain their own isolation. Keep the process host for diagnostics.
-  const entry = new URL('./engineProcess.mts', import.meta.url)
-  const workerEnv = { ...process.env }
-  if (process.platform === 'win32') {
-    // Worker copies on Windows use case-sensitive keys, unlike the main process.
-    for (const name of [
-      'PATH',
-      'SystemRoot',
-      'WINDIR',
-      'COMSPEC',
-      'USERPROFILE',
-      'APPDATA',
-      'LOCALAPPDATA',
-      'TEMP',
-      'TMP',
-    ]) {
-      const value = process.env[name]
-      if (value !== undefined) workerEnv[name] = env[name] = value
-    }
-  }
-  const child =
-    process.platform === 'win32' && process.env.NEKO_ENGINE_PROCESS !== '1'
-      ? new Worker(entry, { env: workerEnv, execArgv: [], name: 'Neko Engine' })
-      : utilityProcess.fork(fileURLToPath(entry), [], { serviceName: 'Neko Engine' })
+  // Until these queries succeed, the preloaded child must remain available
+  // to discardWarmEngine on a failed Electron startup.
+  let online = net.isOnline()
+  const backend = safeStorage.getSelectedStorageBackend?.()
+  const child = takeEngine()
   function stop() {
-    if (child instanceof Worker) void child.terminate()
-    else child.kill()
+    child.kill()
   }
   const peer = rpcPeer<{
+    phoneChanged: []
     pickAcp: []
     certificate: [string]
     encrypt: [string]
     decrypt: [Uint8Array]
     browser: [Omit<BrowserCase, 'signal'>]
   }>((message) => child.postMessage(message), {
+    phoneChanged: () => phoneChanged?.(),
     pickAcp,
     certificate: async ([cert]) => {
       const parsed = new X509Certificate(cert)
@@ -77,15 +86,14 @@ export async function launchEngine({
     },
     encrypt: ([text]) => safeStorage.encryptString(text),
     decrypt: ([cipher]) => safeStorage.decryptString(Buffer.from(cipher)),
-    browser: ([options], signal) => runBrowserCase({ ...options, signal }),
+    browser: async ([options], signal) => {
+      const { runBrowserCase } = await import('./browserAcceptance.mts')
+      return runBrowserCase({ ...options, signal })
+    },
   })
   let stopping = false,
-    started = false,
-    online = net.isOnline()
-  if (child instanceof Worker) {
-    child.on('message', peer.receive)
-    child.once('error', () => peer.close())
-  } else child.on('message', peer.receive)
+    started = false
+  child.on('message', peer.receive)
   const monitor = setInterval(() => {
     const next = net.isOnline()
     if (next === online || stopping) return
@@ -93,17 +101,17 @@ export async function launchEngine({
     void peer.call('online', [online]).catch(() => {})
   }, 2500)
   monitor.unref()
+  let stopHeartbeat: (() => void) | undefined
   const exited = new Promise((resolve) => {
     const onExit = (code: number) => {
       clearInterval(monitor)
+      stopHeartbeat?.()
       peer.close()
       resolve(code)
       if (started && !stopping) failed()
     }
-    if (child instanceof Worker) child.once('exit', onExit)
-    else child.once('exit', onExit)
+    child.once('exit', onExit)
   })
-  const backend = safeStorage.getSelectedStorageBackend?.()
   try {
     const token = AbortSignal.timeout(60000)
     const port = await peer.call<number>(
@@ -122,9 +130,11 @@ export async function launchEngine({
       token
     )
     started = true
+    stopHeartbeat = watchHeartbeat((signal) => peer.call('heartbeat', [], signal), stalled)
     async function shutdown() {
       if (stopping) return exited
       stopping = true
+      stopHeartbeat?.()
       clearInterval(monitor)
       try {
         await peer.call('shutdown', [], AbortSignal.timeout(30000))
@@ -135,6 +145,8 @@ export async function launchEngine({
     }
     return {
       port,
+      enginePid: child.pid,
+      workingSet: () => peer.call<EngineSample>('workingSet', [], AbortSignal.timeout(2000)),
       shutdown,
       workspaceDirectory: async (id: string, callId: string) =>
         localDirectoryTarget(await peer.call<DirectoryReply>('workspaceDirectory', [id, callId]), (token) =>

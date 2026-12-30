@@ -9,6 +9,8 @@ type OrchestrationConfig = {
   writeScopes?: string[]
   requiredGates?: string[]
   nativeHome?: string
+  staticReview?: import('./reviewedChecks.mts').StaticReview
+  candidateReview?: import('./reviewedChecks.mts').LocalReview
   fileOptions?: { includeOutputs?: string[]; protectedPaths?: string[] }
   mcp?: ReturnType<typeof import('../mcpManager.mts').createMcpManager>
   skills?: ReturnType<typeof import('../skills.mts').createSkills>
@@ -58,6 +60,8 @@ export function createOrchestrationApi({
   requiredGates = [],
   onWriteback = undefined,
   nativeHome = path.join(path.dirname(dataFile), 'native'),
+  candidateReview,
+  staticReview,
   fileOptions = {} as { includeOutputs?: string[]; protectedPaths?: string[] },
   mcp = undefined,
   pythonExecutable = undefined,
@@ -266,7 +270,8 @@ export function createOrchestrationApi({
     mcp,
     pythonExecutable,
     pythonWheels,
-    options,
+    options:
+      candidateReview || staticReview ? { ...options, review: candidateReview, staticReview } : options,
     nativeHome,
     models,
     resources,

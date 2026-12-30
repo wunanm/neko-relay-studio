@@ -1,6 +1,6 @@
-import { required } from './required.mts'
 import assert from 'node:assert/strict'
-import { runKimi } from './kimi.mts'
+import { runKimi } from './orchestration/drivers/kimi/cli.mts'
+import { required } from './required.mts'
 import { jsonLines, openStream, outputEvents } from './streams.mts'
 
 const events: {

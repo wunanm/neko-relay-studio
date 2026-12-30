@@ -1,13 +1,15 @@
+import { spawn } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as wait } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import type { SqlStore } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mts'
+import { childEnv } from '../runtimeSafety.mts'
+import { registration } from './drivers/catalog.mts'
 // The receiver owns one provider connection. Only an executor can consume its
 // sealed reply, run local tools and save a checkpoint. Neither role can retry.
-import { recoverReply, rememberLookup } from './codexReceipt.mts'
-import { createHash, randomUUID } from 'node:crypto'
-import { childEnv } from '../runtimeSafety.mts'
-import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { setTimeout as wait } from 'node:timers/promises'
+import { recoverReply, rememberLookup } from './drivers/codex/receipt.mts'
+import { workerEnvironment } from './drivers/legacyModels.mts'
 
 export const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 export function alive(pid: number) {
@@ -32,14 +34,7 @@ export function spawnTurn(
   },
   agentId?: string
 ) {
-  const access =
-    agentId === 'codex'
-      ? ['CODEX_HOME', 'OPENAI_API_KEY']
-      : agentId === 'dsh'
-        ? ['DSH_HOME', 'BAILIAN_API_KEY']
-        : agentId
-          ? ['AGY_CONFIG_DIR', 'NEKO_AGY_ACCOUNT_KEY']
-          : []
+  const access = workerEnvironment(agentId)
   const child = spawn(process.execPath, [fileURLToPath(new URL('./turnWorker.mts', import.meta.url))], {
     stdio: ['pipe', 'ignore', 'ignore'],
     detached: true,
@@ -167,7 +162,7 @@ export function recoverLocal(
     if (r.receiver ? alive(Number(r.receiver)) : Date.now() - Number(r.opened) < 20000) return true
     if (db.prepare('SELECT sealed FROM core_inbox WHERE id=?').get(c.id)?.sealed) return true
     if (
-      c.agentId !== 'codex' ||
+      !registration(c.agentId)?.receiptLookup ||
       !db
         .prepare('SELECT 1 FROM core_lookup WHERE id=? AND queried IS NULL AND contract IS NOT NULL')
         .get(c.id)

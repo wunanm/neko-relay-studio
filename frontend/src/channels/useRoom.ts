@@ -1,16 +1,24 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { type Activity, type Channel, channels, type Room } from './api'
 import { messageStreamStore } from './messageStreamStore'
-import { watchRoom } from './stream'
-import { useCallback, useEffect, useState, useRef, useMemo, useSyncExternalStore } from 'react'
-import { channels, type Channel, type Room, type Activity } from './api'
-import { useSending } from './sending'
 import { callsInRoom, missingReceipts, recentCost } from './receiptCost'
-export type Consultations = { id: string; calls: number; active: number; missing: number; cost: string }
+import { useSending } from './sending'
+import { watchRoom } from './stream'
+export type Consultations = {
+  id: string
+  calls: number
+  active: number
+  missing: number
+  cost: string
+  open?: () => void
+}
 
 export function useRoom(
   channel: Channel,
   online: boolean,
   update: (channel: Channel) => void,
-  report: (summary: Consultations) => void
+  report: (summary: Consultations) => void,
+  open: () => void
 ) {
   const { id, revision } = channel
   const [feed] = useState(messageStreamStore)
@@ -47,9 +55,13 @@ export function useRoom(
         clearTimeout(reconnect)
         accept(data, metadata)
       },
-      () => {
+      (paused) => {
         connected.current = false
         clearTimeout(reconnect)
+        if (paused) {
+          warn('实时同步连续失败，已暂停重试。请刷新或重新打开会话。')
+          return
+        }
         reconnect = window.setTimeout(() => void refresh(), 1000)
       }
     )
@@ -64,23 +76,31 @@ export function useRoom(
     await channels.postMessage(id, body)
     if (!connected.current) await refresh()
   }
-  const running: Activity[] = [
-    ...live,
-    ...pending
-      .filter(
-        (outgoing) =>
-          outgoing.target && !live.some((job) => job.key === outgoing.key || job.relay?.root === outgoing.key)
-      )
-      .map((outgoing) => ({ ...outgoing, target: outgoing.target ?? '', partial: '' })),
-  ]
+  const running = useMemo<Activity[]>(
+    () => [
+      ...live,
+      ...pending
+        .filter(
+          (outgoing) =>
+            outgoing.target &&
+            !live.some((job) => job.key === outgoing.key || job.relay?.root === outgoing.key)
+        )
+        .map((outgoing) => ({ ...outgoing, target: outgoing.target ?? '', partial: '' })),
+    ],
+    [live, pending]
+  )
   const active = running.length > 0
   const calls = callsInRoom(room, running),
     missing = missingReceipts(room, running)
   const loaded = !!room
   const cost = useMemo(() => recentCost(room?.receipts), [room?.receipts])
+  const usage = useMemo(
+    () => ({ id, calls, active: running.length, missing, cost, open }),
+    [id, calls, running.length, missing, cost, open]
+  )
   useEffect(() => {
-    if (loaded) report({ id, calls, active: running.length, missing, cost })
-  }, [id, loaded, calls, missing, running.length, report, cost])
+    if (loaded) report(usage)
+  }, [loaded, report, usage])
   async function stop(key: string) {
     try {
       await postMessage({ action: 'cancel', key })
@@ -102,6 +122,7 @@ export function useRoom(
     wait,
     running,
     calls,
+    usage,
     active,
   }
 }

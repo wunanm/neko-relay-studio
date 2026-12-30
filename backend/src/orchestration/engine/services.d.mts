@@ -1,11 +1,11 @@
 import type {
   JobRecord,
   JobState,
-  StepSpec,
+  RecordedCall,
   RuntimeMember,
   SqlStore,
+  StepSpec,
   StoreHandle,
-  RecordedCall,
 } from '../../contracts.mjs'
 import type { createGrantChecks } from './grantChecks.mts'
 import type { createRepairFlow } from './repairFlow.mts'
@@ -28,7 +28,12 @@ export interface EngineServices {
   mcp?: ReturnType<typeof import('../../mcpManager.mts').createMcpManager>
   pythonExecutable?: string
   pythonWheels?: string
-  fileOptions: { protectedPaths: string[]; includeOutputs?: string[] }
+  fileOptions: {
+    protectedPaths: string[]
+    includeOutputs?: string[]
+    review?: import('../reviewedChecks.mts').LocalReview
+    staticReview?: import('../reviewedChecks.mts').StaticReview
+  }
   imagesFor: (task: JobRecord, agent: RuntimeMember) => Promise<string[] | undefined>
   skillsFor: (
     task: JobRecord,

@@ -1,10 +1,10 @@
-import { required } from '../required.mts'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import { test } from 'node:test'
+import { required } from '../required.mts'
+import { agyEvents } from './drivers/antigravity/cli.mts'
+import { nativeEvent } from './drivers/codex/stream.mts'
 import { appendTerminal, nativeConsole, publicPath } from './nativeConsole.mts'
-import { nativeEvent } from '../codexStream.mts'
-import { agyEvents } from '../agents.mts'
 
 const create = (structured = false) => {
   const rows: { seq: number; channel: string; text: string; at: string }[] = []

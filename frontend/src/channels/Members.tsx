@@ -1,32 +1,27 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronRight, X, UserPlus } from 'lucide-react'
+import { Check, ChevronRight, UserPlus } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { SpeakerAvatar } from '../components/NekoIcons'
+import { DialogHeader } from '../shared/DialogHeader'
+import { DialogShell } from '../shared/DialogShell'
 import {
-  memberName,
   avatar,
-  detail,
-  modelName,
-  option,
-  seat,
-  strength,
   type Channel,
+  detail,
+  memberName,
+  modelName,
   type Option,
+  option,
   type Person,
   type Seat,
+  seat,
+  strength,
 } from './api'
+import { ExperimentalBadge } from './ExperimentalBadge'
 
 function assignmentNote(route: Option) {
   if (route.requiresSpendCap) return '可用于咨询和接力。桌面端无法核验费用上限，暂不参与任务。'
   if (route.reviewOnly) return '可独立审查，不参与工程写盘或智能编排。'
   return '会话咨询与单人、双人文本任务使用该配置。工程任务按计划分配。'
-}
-
-export function ExperimentalBadge() {
-  return (
-    <span className="n-experimental" title="该接入尚未完成真实账号端到端验证">
-      实验性支持
-    </span>
-  )
 }
 
 export function Sheet({
@@ -40,48 +35,18 @@ export function Sheet({
   close: () => void
   children: ReactNode
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const wide = window.matchMedia('(min-width: 1060px)')
-    function position() {
-      if (!el) return
-      if (el.open) el.close()
-      if (drawer && wide.matches) el.show()
-      else el.showModal()
-    }
-    position()
-    if (drawer) wide.addEventListener('change', position)
-    return () => {
-      el.close()
-      wide.removeEventListener('change', position)
-    }
-  }, [drawer])
   return (
-    <dialog
+    <DialogShell
+      drawer={drawer}
       className={drawer ? 'ns5 ns5-sheet n-drawer' : 'ns5 ns5-sheet'}
-      ref={ref}
       aria-label={title}
-      onCancel={close}
-      onKeyDown={(event) => {
-        if (
-          drawer &&
-          event.key === 'Escape' &&
-          !event.defaultPrevented &&
-          !event.currentTarget.matches(':modal')
-        )
-          close()
-      }}
+      onDismiss={close}
     >
-      <div className="n-row">
-        <h2 className="n-fill">{title}</h2>
-        <button type="button" aria-label="关闭" onClick={close}>
-          <X size={17} />
-        </button>
-      </div>
+      <DialogHeader sheet closeLabel="关闭" onClose={close}>
+        {title}
+      </DialogHeader>
       {children}
-    </dialog>
+    </DialogShell>
   )
 }
 type Props = {

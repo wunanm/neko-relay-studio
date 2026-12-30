@@ -1,26 +1,26 @@
+import assert from 'node:assert/strict'
+import { execFileSync, fork } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { writeFileSync } from 'node:fs'
+import { cp, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as wait } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
+import { baselineBytes } from '../src/orchestration/workspace/baseline.mts'
 import type {
-  Invocation,
-  Reservation,
-  Lease,
   Integration,
-  Repair,
+  Invocation,
+  Lease,
   PlanNode,
+  Repair,
+  Reservation,
 } from './verification-evidence.mts'
 import { unpackTask } from './verification-evidence.mts'
-import { baselineBytes } from '../src/orchestration/workspace/baseline.mts'
 // Fresh isolated copies only. --double additionally faults the dedicated
 // executor bound to the active call of this test host.
 import { verificationRoot } from './verification-temp.mts'
-import { fork, execFileSync } from 'node:child_process'
-import { DatabaseSync } from 'node:sqlite'
-import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, writeFile, readFile, readdir, cp } from 'node:fs/promises'
-import { writeFileSync } from 'node:fs'
-import { setTimeout as wait } from 'node:timers/promises'
-import { once } from 'node:events'
-import assert from 'node:assert/strict'
-import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 const root = path.resolve(import.meta.dirname, '../..'),
   live = process.argv[2] === '--live'
@@ -31,7 +31,7 @@ const triple = process.argv.includes('--triple')
 const track = process.argv.find((s) => s.startsWith('--track='))
 const double = process.argv.includes('--double'),
   generating = double || process.argv.includes('--generating')
-const lifecycle = process.argv[1].endsWith('verify-lifecycle-live.mts'),
+const lifecycle = /verify-lifecycle-live\.m(?:ts|js)$/.test(process.argv[1]),
   prefix = generating ? 'flight-' : lifecycle ? 'life-' : observed ? 'history-' : 'multi-'
 const dir = live ? await mkdtemp(path.join(verificationRoot, prefix)) : path.resolve(process.argv[3])
 assert.equal(path.dirname(dir), verificationRoot)

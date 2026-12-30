@@ -1,10 +1,10 @@
-import { Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { X } from 'lucide-react'
+import { type PointerEvent, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { uiPreferences } from '../services/uiPreferences'
-import { ProjectBinding, ProjectFiles } from './ProjectFiles'
-import type { Channel, Panel, DrawerTab, Job, OpenPane } from './api'
-import type { WorkbenchPaneStore } from './workbenchPaneStore'
+import type { Channel, DrawerTab, Job, OpenPane, Panel } from './api'
 import type { Attachment } from './composer'
+import { ProjectBinding, ProjectFiles } from './ProjectFiles'
+import type { WorkbenchPaneStore } from './workbenchPaneStore'
 import './workbenchPane.css'
 
 type Props = {
@@ -27,6 +27,19 @@ const tabs = [
   ['files', '文件'],
   ['preview', '预览'],
 ] as const
+
+export function PaneSwitch({ pane }: { pane: WorkbenchPaneStore }) {
+  const panel = useSyncExternalStore(pane.subscribePanel, pane.readPanel)
+  return (
+    <fieldset className="n-panel-switch" aria-label="切换聊天和工作台" data-panel={panel}>
+      {(['chat', 'desk'] as const).map((id) => (
+        <button type="button" key={id} aria-pressed={panel === id} onClick={() => pane.switchPanel(id)}>
+          {id === 'chat' ? '聊天' : '工作台'}
+        </button>
+      ))}
+    </fieldset>
+  )
+}
 
 export function WorkbenchPane(props: Props) {
   const { pane, job, tab, go, panel } = props

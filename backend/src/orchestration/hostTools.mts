@@ -73,7 +73,7 @@ export function hostTools(root: string) {
       }
       if (npm) break
     }
-    return { node, npm, path: dirs.join(path.delimiter) }
+    return { node, npm, pwsh: windows ? find('pwsh') : undefined, path: dirs.join(path.delimiter) }
   }
   return { live, find, regular, path: dirs.join(path.delimiter) }
 }

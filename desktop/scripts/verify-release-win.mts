@@ -1,19 +1,20 @@
 // Windows release acceptance. Always use disposable directories. Never run an
 // installer against the user's normal installation, registry or shortcuts.
-import { tcpPort } from '../../backend/src/tcpPort.mts'
+
 import assert from 'node:assert/strict'
-import { sampleProject } from './release-fixture.mts'
-import path from 'node:path'
-import { mkdir, mkdtemp, readFile, writeFile, readdir } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
-import { auditProfile } from './audit-profile.mts'
-import { once } from 'node:events'
 import { execFile, spawn } from 'node:child_process'
-import { promisify } from 'node:util'
-import { setTimeout as wait } from 'node:timers/promises'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import path from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
+import { auditProfile } from './audit-profile.mts'
+import { sampleProject } from './release-fixture.mts'
 
 assert.equal(process.platform, 'win32')
 const desktop = path.resolve(import.meta.dirname, '..')
@@ -62,6 +63,7 @@ const env = {
   ),
   PATH: [sys, path.join(sys, 'System32'), path.join(sys, 'System32/WindowsPowerShell/v1.0')].join(';'),
   HOME: path.join(root, 'User'),
+  NEKO_VERIFICATION_ROOT: verificationRoot,
   USERPROFILE: path.join(root, 'User'),
   APPDATA: path.dirname(profile),
   LOCALAPPDATA: path.join(root, 'User/AppData/Local'),
@@ -301,11 +303,12 @@ async function connect() {
 }
 async function deliver(baseline?: string) {
   const old = baseline === '2.6.2'
+  const legacyDialog = !!baseline && baseline !== '7.0.0'
   const wizard = await connect()
   const example = button(old ? '试用示例任务' : '试做待办网页', wizard)
   await example.focus()
   await currentPage().keyboard.press('Enter')
-  const dialog = currentPage().getByRole('dialog', { name: baseline ? '新建任务' : '高级自定义编排' })
+  const dialog = currentPage().getByRole('dialog', { name: legacyDialog ? '新建任务' : '高级自定义编排' })
   await dialog.locator('.ns-location input').first().fill(site)
   const consent = dialog.getByRole('checkbox', { name: /本次允许将需求/ })
   await consent.waitFor()
@@ -326,7 +329,7 @@ async function deliver(baseline?: string) {
     await capture('candidate')
     await button('预览候选网页').click()
     await preview('preview')
-    if (baseline) await button(/进度$/, currentPage().locator('.pane-tabs')).click()
+    if (legacyDialog) await button(/进度$/, currentPage().locator('.pane-tabs')).click()
     else await button('进度与审批', currentPage().locator('.n-workbench .n-desk-tools')).click()
   }
   await approve.click()
@@ -520,8 +523,9 @@ async function maintenance(action: string, arg = '') {
 async function launchAndCheck(version: string, expected: unknown, phase: string) {
   await start()
   const v = button('版本与数据')
-  await v.waitFor()
-  assert.match(await v.innerText(), new RegExp(version.replaceAll('.', '\\.')))
+  const expectedVersion = new RegExp(version.replaceAll('.', '\\.'))
+  await v.filter({ hasText: expectedVersion }).waitFor()
+  assert.match(await v.innerText(), expectedVersion)
   await capture(phase)
   await close()
   const data = audit()
@@ -535,7 +539,7 @@ async function launchAndCheck(version: string, expected: unknown, phase: string)
 async function upgrade() {
   const old = process.env.NEKO_CHECK_BASELINE ?? '2.6.2'
   assert.ok(
-    ['2.6.2', '3.0.1', '3.6.0', '3.6.1', '6.3.1', '6.4.0'].includes(old) && old !== latest,
+    ['2.6.2', '3.0.1', '3.6.0', '3.6.1', '6.4.0', '7.0.0'].includes(old) && old !== latest,
     'Unsupported installer baseline'
   )
   await install(old)
@@ -574,6 +578,7 @@ async function upgrade() {
   assert.equal(newer.version, latest)
   await install(latest, newer.file)
   const up = await launchAndCheck(latest, initial, 'upgraded')
+  assert.equal(await hash(path.join(profile, 'members.json')), memberHash)
   assert.equal(up.previous, old)
   assert.ok(
     up.backups.some(
@@ -592,6 +597,7 @@ async function upgrade() {
   const baseline = cleanUpgrade ? [] : await fileTree(workspaces)
   const sourceTree = cleanUpgrade ? [] : await fileTree(nativeSite)
   async function unchanged() {
+    assert.equal(await hash(path.join(profile, 'members.json')), memberHash)
     if (old !== '2.6.2') assert.equal(await read(path.join(site, filename)), html)
     if (!cleanUpgrade) assert.deepEqual(await fileTree(workspaces), baseline)
   }

@@ -1,5 +1,6 @@
-import { httpError } from './store.mts'
-export const BACKEND_REVISION = 'team-relay-36'
+import { backendRevision } from './productVersion.mts'
+import { httpError } from './storage.mts'
+export const BACKEND_REVISION = backendRevision
 
 const MAX_BODY_BYTES = 25 * 1024 * 1024
 

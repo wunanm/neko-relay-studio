@@ -1,5 +1,5 @@
 import { codexModels } from './orchestration/drivers/codex/cli.mts'
-import { NEKO_MODEL_CATALOG } from './store.mts'
+import { NEKO_MODEL_CATALOG } from './storage.mts'
 export async function loadAvailableModels() {
   return { nekoModels: NEKO_MODEL_CATALOG, ...(await codexModels()) }
 }

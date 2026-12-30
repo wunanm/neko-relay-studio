@@ -1,6 +1,10 @@
 export const entries = [
   {
     id: 'kimi',
+    bayesFamily: (model: string, provider: string | undefined, connection: string) =>
+      provider === 'moonshot' && connection === 'moonshot-direct'
+        ? model.replace(/^(kimi-k\d+)(?:\.\d+)*(?=-|$)/i, '$1.x')
+        : undefined,
     experimental: true,
     skill: 'self',
     label: 'Kimi',

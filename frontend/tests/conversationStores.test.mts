@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 
 const { outputFiles } = await build({
   stdin: {
@@ -29,6 +29,8 @@ const {
   channelSessionStore,
   workbenchPaneStore,
   composerDraftStore,
+  composerChange,
+  leavesExecutionScope,
   draftRegistry,
 } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
 
@@ -190,10 +192,79 @@ test('timeline remains stable across updates, filters threads and ignores old jo
   ])
   assert.deepEqual(timeline([], jobs, 'm2'), [{ task: jobs[1] }])
 })
+test('delivery stays at the original task position and unanchored history stays readable', () => {
+  const job = { id: 'one', createdAt: '02', status: 'completed', executionThread: '' }
+  const reply = { id: 'r', at: '03' }
+  const receipt = {
+    id: 'delivery-one',
+    sender: 'system',
+    kind: 'delivery',
+    delivery: { id: 'one', files: 1, title: 'task' },
+    at: '04',
+  }
+  const visible = [reply, receipt]
+  assert.deepEqual(timeline(visible, [job], ''), [{ task: job, delivery: receipt }, { message: reply }])
+  for (const other of [
+    { ...job, id: 'two' },
+    { ...job, executionThread: null },
+    { ...job, executionThread: 'topic' },
+    { ...job, status: 'running' },
+  ]) {
+    assert.deepEqual(timeline(visible, [other], '').at(-1), { message: receipt })
+  }
+  assert.deepEqual(timeline([{ ...receipt, kind: 'withdrawn' }], [job], '').at(-1), {
+    message: { ...receipt, kind: 'withdrawn' },
+  })
+})
 test('the work graph groups parallel steps, preserves joins and tolerates incomplete archives', () => {
   const first = { id: 'a', dependsOn: [] },
     second = { id: 'b', dependsOn: [] },
     join = { id: 'result', dependsOn: ['a', 'b'] }
   assert.deepEqual(graphLayers([join, first, second]), [[first, second], [join]])
   assert.deepEqual(graphLayers([join]), [[join]])
+})
+
+test('a model change keeps the composer state, drops old grants and separates recipient removal', () => {
+  const a = { id: 'one', key: 'original' },
+    b = { id: 'two', key: 'other' }
+  const changed = { ...a, key: 'new-model' }
+  assert.equal(composerChange([a, b], [changed, b], [a.id]), 'model')
+  assert.equal(composerChange([a, b], [a], [a.id]), 'same')
+  assert.equal(composerChange([a, b], [a], [b.id]), 'removed')
+  assert.equal(composerChange([a, b], [a], []), 'removed')
+  const composer = composerDraftStore()
+  const files = [{ uploadId: '1', name: 'guide.txt', text: 'draft' }]
+  composer.commands.setExecuting(true)
+  composer.uploads.setFiles(files)
+  composer.commands.approve({ revision: 1 })
+  composer.commands.authorizeRead('one')
+  composer.revoke(true)
+  assert.equal(composer.read().files, files)
+  assert.equal(composer.read().executing, true)
+  assert.equal(composer.read().grant, undefined)
+  assert.equal(composer.read().approval, undefined)
+})
+
+test('switching to chat preserves a narrow workbench target and navigation reveals it again', () => {
+  const pane = workbenchPaneStore('draft')
+  pane.openDrawer('diff', 'a.ts', 'v2', 'earlier')
+  const held = pane.read()
+  pane.switchPanel('chat')
+  assert.equal(pane.readPanel(), 'chat')
+  assert.equal(pane.read(), held)
+  pane.navigate('files', 'b.ts')
+  assert.equal(pane.readPanel(), 'desk')
+  assert.equal(pane.read().previewJob, 'earlier')
+  assert.equal(pane.read().currentJob, 'draft')
+})
+
+test('initial project selection keeps the execution editor, replacing or clearing a binding exits it', () => {
+  const empty = { modeScope: 'room/thread' }
+  const bound = { ...empty, projectId: 'one' }
+  assert.equal(leavesExecutionScope(empty, bound), false)
+  assert.equal(leavesExecutionScope(bound, { ...bound }), false)
+  assert.equal(leavesExecutionScope(bound, empty), true)
+  assert.equal(leavesExecutionScope(bound, { ...bound, projectId: 'two' }), true)
+  assert.equal(leavesExecutionScope(bound, { ...bound, modeScope: 'other/thread' }), true)
+  assert.equal(leavesExecutionScope(empty, { ...bound, modeScope: 'room/other' }), true)
 })

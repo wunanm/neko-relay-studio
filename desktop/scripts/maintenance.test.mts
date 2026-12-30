@@ -1,13 +1,13 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdtemp, rm, mkdir, readFile, writeFile, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { profileStore, sha, readJson, writeJson, exists } from '../profileStore.mts'
+import { test } from 'node:test'
 import { maintenance } from '../maintenance.mts'
-import { updateStore, parseManifest, publishPackage, feedAddress, redirectAddress } from '../updates.mts'
+import { exists, profileStore, readJson, sha, writeJson } from '../profileStore.mts'
+import { feedAddress, parseManifest, publishPackage, redirectAddress, updateStore } from '../updates.mts'
 
 async function temp(t: import('node:test').TestContext) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'neko-version-'))
@@ -353,4 +353,45 @@ test('更新限制来源和重定向，正式通道只信任本机固定的发�
   const raw = { payload, signature: sign(null, Buffer.from(payload), privateKey).toString('base64') }
   assert.throws(() => parseManifest(raw, config), /发布者/)
   assert.equal(parseManifest(raw, { ...config, publisher: 'B'.repeat(40) }).publisher, 'B'.repeat(40))
+})
+
+test('Windows startup validates normal profiles before the first I/O turn and still gates on recovery', {
+  skip: process.platform !== 'win32',
+}, async (t) => {
+  const profile = await temp(t)
+  const open = () =>
+    maintenance({
+      profile,
+      version: '7.0.0',
+      openFolder: async () => assert.fail(),
+      pick: async () => false,
+      confirm: async () => false,
+      idle: async () => {},
+      shutdown: async () => {},
+      quit: () => {},
+      relaunch: () => {},
+    })
+  const folder = path.join(profile, 'maintenance')
+  for (const existing of [false, true]) {
+    if (existing) await writeJson(path.join(folder, 'settings.json'), { version: '7.0.0' })
+    const app = open()
+    const task = app.beforeStart()
+    const phase = await Promise.race([
+      task.then(() => 'maintenance'),
+      new Promise((resolve) => setImmediate(() => resolve('io'))),
+    ])
+    await task
+    assert.equal(phase, 'maintenance')
+    app.close()
+  }
+  const journal = path.join(folder, 'switch.json')
+  await writeJson(journal, { phase: 'ready' })
+  const recovering = open()
+  await recovering.beforeStart()
+  assert.equal((await readJson(journal)).phase, 'booting')
+  await recovering.ready()
+  assert.equal(await exists(journal), false)
+  recovering.close()
+  await writeFile(path.join(folder, 'settings.json'), '{')
+  await assert.rejects(open().beforeStart(), SyntaxError)
 })

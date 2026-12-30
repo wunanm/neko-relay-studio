@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
+import { executionIntent, resolveReviewer } from '../../../../packages/protocol/index.mts'
 import { required } from '../../required.mts'
 import { bindLaunch, checkLaunch } from '../desktopLaunch.mts'
 import { expandDirectories } from '../directoryOps.mts'
@@ -10,6 +11,7 @@ import { requireEnvironment } from '../environment.mts'
 import { discover } from '../exploration.mts'
 import { prepareContext } from '../projectContext.mts'
 import { resolveScripts } from '../projectScripts.mts'
+import { bindLocalChecks } from '../selectedCompanion.mts'
 import { createTask, fail, hash } from '../taskDefinition.mts'
 import { prepareDecision } from '../tieredPlan.mts'
 import { conversationContext } from './conversationLaunch.mts'
@@ -41,8 +43,10 @@ function selectChannelSeats(
   if (!['desktop', 'local-user'].includes(actor) || typeof input.channelId !== 'string')
     fail(403, 'INVALID_CHANNEL', '会话无效')
   const group = store.channel(input.channelId)
-  if (input.channelRevision != null && group.revision !== input.channelRevision)
+  if (input.channelRevision != null && group.revision !== input.channelRevision) {
+    if (input.conversation) fail(409, 'BINDING_CHANGED', '项目或会话成员已经变更，请刷新后重新确认。')
     fail(409, 'CHANNEL_CHANGED', '群成员配置已更新，请重新打开任务。')
+  }
   const { routes, people } = directoryForChat()
   const available: ChannelSeat[] = group.members.flatMap(({ id, key }: { id: string; key: string }) => {
     const route = routes.get(key)
@@ -86,6 +90,22 @@ function selectChannelSeats(
       )
     )
       fail(403, 'EXECUTION_MEMBERS', '会话成员不可用或需要单独授权，请在高级编排中确认。')
+    const prices = seats.flatMap(({ key }) => {
+      const price = routes.get(key)?.option.executionPrice
+      return price ? [{ key, ...price }] : []
+    })
+    const confirmed = input.conversation.paidSeats ?? []
+    if (
+      prices.length !== confirmed.length ||
+      prices.some(
+        (p) => !confirmed.some((c) => c.key === p.key && p.input === c.input && p.output === c.output)
+      ) ||
+      !!prices.length !== !!input.budgets?.maxCost ||
+      (prices.length &&
+        (!input.unknownResources?.grantsAllowed ||
+          input.unknownResources.allowedKinds?.join() !== 'unknown_quota'))
+    )
+      fail(403, 'REVIEW_PLAN', '请核对计费成员、费率和本次费用上限。')
     return seats
   }
   if (input.mode === 'single' || input.collaboration)
@@ -171,9 +191,20 @@ export function taskCreation(
   async function applyPlanningEngineeringContext() {
     draft(input)
     const { workspacePath } = input
+    let review: { reviewerId?: string; problem?: string } | undefined
     if (input.conversation) {
-      conversation = conversationContext(actor, input, store)
-      selectChannelSeats(actor, input, store, directoryForChat)
+      const seats = selectChannelSeats(actor, input, store, directoryForChat) ?? []
+      conversation = conversationContext(
+        actor,
+        input,
+        store,
+        seats.map((seat) => seat.id)
+      )
+      review = resolveReviewer(
+        executionIntent(input.command),
+        seats.map((seat) => ({ id: seat.agentId, name: seat.name }))
+      )
+      if (review.problem) fail(409, 'REVIEWER_REQUIRED', review.problem)
     }
     if (input.mode !== 'smart' && (input.context || input.planning?.live))
       fail(400, 'INVALID_MODE', '项目资料仅用于智能编排')
@@ -189,6 +220,8 @@ export function taskCreation(
     prepared = createTask(expanded ? { ...input, planning: expanded.planning } : input, {
       env,
       actor,
+      conversationExecution: !!input.conversation,
+      inlineBilling: !!input.conversation?.paidSeats?.length,
       pythonAvailable: pythonAvailable(),
       agents,
       memory,
@@ -198,6 +231,18 @@ export function taskCreation(
       browser: !!browser,
       allowedKinds: resources?.allowedKinds ?? [],
     })
+    if (input.conversation) {
+      Object.assign(prepared.orchestration.planning, {
+        conversationExecution: true,
+        independentReview: executionIntent(input.command).requireIndependentReview,
+        requestedReviewer: review?.reviewerId,
+        autoScopeLimit: input.planning?.autoScopeLimit,
+        forbiddenPaths: input.planning?.forbiddenPaths,
+        runCompanion: input.conversation.runCompanion === true,
+        ...(input.conversation.draftUnit === true && { draftUnit: true }),
+      })
+      await bindLocalChecks(prepared, input.conversation, options)
+    }
     function applyExpanded() {
       if (!required(prepared, 'prepared').orchestration.planning?.native)
         fail(400, 'INVALID_DIRECTORY_OPERATION', '请启用智能原生工程。')
@@ -268,12 +313,15 @@ export function taskCreation(
         options,
         path.dirname(dataFile)
       )
-      if (conversation) data.conversation = conversation
+      if (conversation) data.conversation = conversation.material
       required(prepared, 'prepared').orchestration.context = data
     }
     await attachContext()
     if (input.mode === 'smart' && input.planning?.tiered === true) {
-      await prepareDecision(prepared, input, agents, hash, options)
+      await prepareDecision(prepared, input, agents, hash, {
+        ...options,
+        conversationHint: conversation?.conversationHint,
+      })
     }
   }
   async function prepareNewTask(scope: string) {
@@ -331,16 +379,14 @@ export function taskCreation(
   }
   function createBoundTask(ctx: RunContext) {
     draft(input)
-    let seats: ReturnType<typeof selectChannelSeats>
-
+    const seats =
+      input.channelId !== undefined ? selectChannelSeats(actor, input, store, directoryForChat) : undefined
     if (
       input.conversation &&
-      (!conversation || hash(conversationContext(actor, input, store)) !== hash(conversation))
+      (!conversation ||
+        hash(conversationContext(actor, input, store, seats?.map((s) => s.id) ?? [])) !== hash(conversation))
     )
       fail(409, 'HISTORY_CHANGED', '任务资料已变化，请重新提交。')
-    if (input.channelId !== undefined) {
-      seats = selectChannelSeats(actor, input, store, directoryForChat)
-    }
     const pool = seats ? participants({ channelSeats: seats, orchestration: {} }) : agents
     if (
       seats &&
@@ -356,7 +402,7 @@ export function taskCreation(
       current.channelId = input.channelId
     }
     authorizeExternal(current.orchestration)
-    bindLaunch(current, input, pool)
+    bindLaunch(current, input, input.conversation ? participants(current) : pool)
     return current
   }
 

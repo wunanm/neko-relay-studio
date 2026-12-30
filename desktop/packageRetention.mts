@@ -1,6 +1,8 @@
+import { lstat, readdir, realpath, rmdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { lstat, realpath, readdir, unlink, rmdir } from 'node:fs/promises'
 import { sha } from './profileStore.mts'
+import { runtimeLimit } from './runtimeLimit.mts'
+
 type PackageState = {
   version?: string
   installed?: string
@@ -8,9 +10,9 @@ type PackageState = {
   source?: string
   pending?: unknown
 }
-type ManifestLoader = (
-  source: string
-) => Promise<{ release: { name: string; version: string; sha256: string; size: number } }>
+type ManifestLoader = (source: string) => Promise<{
+  release: { name: string; version: string; sha256: string; size: number; runtimeSha256?: string }
+}>
 const validHash = /^[a-f0-9]{64}$/
 async function regular(file: string, dir = false) {
   const info = await lstat(file, { bigint: true })
@@ -24,9 +26,12 @@ async function inspect(root: string, hash: string, load: ManifestLoader) {
     throw Error('Unexpected redirection')
   const names = (await readdir(folder)).sort()
   if (
-    names.length !== 2 ||
-    !/^Neko-Relay-Studio-\d+\.\d+\.\d+-win-x64\.exe$/.test(names[0]) ||
-    names[1] !== `${names[0]}.update.json`
+    (names.length !== 2 && names.length !== 3) ||
+    !/^Neko-Relay-Studio-\d+\.\d+\.\d+-(?:win-(?:x64|arm64)\.exe|linux-(?:x64|arm64)\.deb|darwin-(?:x64|arm64)\.dmg)$/.test(
+      names[0]
+    ) ||
+    names.at(-1) !== `${names[0]}.update.json` ||
+    (names.length === 3 && names[1] !== `${names[0]}.runtime.json`)
   )
     return
   const file = path.join(folder, names[0]),
@@ -36,7 +41,18 @@ async function inspect(root: string, hash: string, load: ManifestLoader) {
   const { release } = await load(source)
   if (release.name !== names[0] || release.sha256 !== hash || release.size !== (await lstat(file)).size)
     return
-  return { hash, folder, file, source, first, second, release }
+  // Only the signed manifest can authorize an additional runtime file.
+  // Keep legacy two-file packages and never remove unknown sidecars.
+  const runtime = release.runtimeSha256
+  if (runtime === undefined)
+    return names.length === 2
+      ? { hash, folder, file, source, first, second, release, sidecar: undefined }
+      : undefined
+  if (!validHash.test(runtime) || names.length !== 3 || !/\.(deb|dmg)$/.test(file)) return
+  const extra = `${file}.runtime.json`
+  const identity = await regular(extra)
+  if ((await lstat(extra)).size > runtimeLimit || (await sha(extra)) !== runtime) return
+  return { hash, folder, file, source, first, second, release, sidecar: { file: extra, identity } }
 }
 // A profile may be reached through a Windows directory junction. Compare
 // both trusted spellings without opening any paths supplied by settings.
@@ -94,7 +110,9 @@ export async function trimPackages(
       )
         continue
       if ((await regular(item.file)) !== item.first || (await regular(item.source)) !== item.second) continue
+      if (item.sidecar && (await regular(item.sidecar.file)) !== item.sidecar.identity) continue
       await unlink(item.file)
+      if (item.sidecar) await unlink(item.sidecar.file)
       result.count++
       result.bytes += item.release.size
       await unlink(item.source)

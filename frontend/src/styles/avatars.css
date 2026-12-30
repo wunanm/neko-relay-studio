@@ -378,9 +378,6 @@
   margin: 4px 0;
   accent-color: var(--mint);
 }
-.orca-modal-backdrop {
-  background: var(--bg-0);
-}
 .orca-modal {
   max-width: 810px;
   border-radius: 20px;
@@ -396,10 +393,6 @@
   padding: 14px 24px;
 }
 @supports (backdrop-filter: blur(1px)) {
-  .orca-modal-backdrop {
-    background: #09070f99;
-    backdrop-filter: blur(5px);
-  }
   .orca-modal-head,
   .orca-modal-foot {
     background: #15111bea;
@@ -407,10 +400,6 @@
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .orca-modal-backdrop {
-    background: var(--bg-0);
-    backdrop-filter: none;
-  }
   .orca-modal-head,
   .orca-modal-foot {
     background: var(--bg-1);

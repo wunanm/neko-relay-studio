@@ -1,8 +1,8 @@
+import { AtSign, Paperclip, SlidersHorizontal, Wallet, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { AtSign, Paperclip, Wallet, SlidersHorizontal, X } from 'lucide-react'
-import { RoundtableLauncher } from './Roundtable'
-import { ExplorationToggle } from './Exploration'
 import { detail } from './api'
+import { ExplorationToggle } from './Exploration'
+import { RoundtableLauncher } from './Roundtable'
 import type { Chat } from './useChat'
 
 export function ComposerTools({ chat }: { chat: Chat }) {
@@ -58,7 +58,7 @@ export function ComposerTools({ chat }: { chat: Chat }) {
           {target ? name(target) : '点名'}
         </button>
       )}
-      {target && (!executing || direct) && (
+      {target && (
         <button
           type="button"
           className="n-current-model"
@@ -89,8 +89,9 @@ export function ComposerTools({ chat }: { chat: Chat }) {
       <button
         type="button"
         aria-label="附加文本文件或图片，最多六个"
-        title="仅本次发送，可拖放文件"
-        disabled={!!chat.exploration || execution.pending}
+        title={chat.loadingFile ? '正在读取附件，请稍候' : '仅本次发送，可拖放文件'}
+        aria-busy={chat.loadingFile}
+        disabled={chat.loadingFile || !!chat.exploration || execution.pending}
         onClick={() => fileInput.current?.click()}
       >
         <Paperclip size={15} />
@@ -137,6 +138,12 @@ export function ComposerTools({ chat }: { chat: Chat }) {
           </button>
         )}
       </fieldset>
+      {executing && (
+        <button type="button" onClick={chat.usage.open} aria-label="咨询账本" title="查看咨询账本">
+          <Wallet size={15} />
+          咨询 {chat.calls} 次
+        </button>
+      )}
       {executing ? (
         <button
           type="button"
@@ -153,7 +160,11 @@ export function ComposerTools({ chat }: { chat: Chat }) {
           className="n-compose-more"
           ref={details}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') {
+            if (
+              event.key === 'Escape' &&
+              event.target instanceof Node &&
+              event.currentTarget.contains(event.target)
+            ) {
               event.currentTarget.open = false
               input.current?.focus()
             }

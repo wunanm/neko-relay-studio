@@ -1,6 +1,10 @@
 export const entries = [
   {
     id: 'claude',
+    bayesFamily: (model: string, provider: string | undefined, connection: string) =>
+      provider === transport.provider && connection === transport.connection
+        ? model.replace(/^(claude-(?:sonnet|opus|haiku)-\d+)(?:[.-]\d{1,2})?(?=-|$)/, '$1.x')
+        : undefined,
     experimental: true,
     name: '小克',
     label: 'Claude Code',

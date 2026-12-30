@@ -1,14 +1,15 @@
-import { uiPreferences } from '../services/uiPreferences'
-import { useRef, useState } from 'react'
 import { ChevronRight, X } from 'lucide-react'
+import { useState } from 'react'
+import { uiPreferences } from '../services/uiPreferences'
+import { DialogShell } from '../shared/DialogShell'
 import type { RelayTask } from '../types/relay'
 import {
+  type NekoScene,
   nekoFamily,
   resolveSpeakerVisual,
   SceneArt,
-  SpeakerAvatar,
-  type NekoScene,
   type SceneCharacter,
+  SpeakerAvatar,
 } from './NekoIcons'
 
 const names: Record<Exclude<SceneCharacter, 'gem'>, string> = {
@@ -89,7 +90,6 @@ export function SceneGallery({
   choose,
   current,
 }: ReturnType<typeof useSceneSelection> & { current: SceneCharacter }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const [visible, show] = useState(false)
   const [draft, edit] = useState<Selection>(choice)
   const preview = draft === 'auto' ? current : draft
@@ -111,7 +111,6 @@ export function SceneGallery({
         onClick={() => {
           edit(choice)
           show(true)
-          dialog.current?.showModal()
         }}
       >
         <Portrait id={choice === 'auto' ? current : choice} size={26} />
@@ -119,23 +118,15 @@ export function SceneGallery({
         <small>{choice === 'auto' ? '自动' : names[choice]}</small>
         <ChevronRight size={13} />
       </button>
-      <dialog
-        ref={dialog}
-        onClose={(event) => {
-          // A previous close event can arrive after showModal() has reopened it.
-          if (!event.currentTarget.open) show(false)
-        }}
+      <DialogShell
+        shown={visible}
+        onDismiss={() => show(false)}
         className="scene-gallery"
         aria-label="角色插画"
       >
         <header>
           <strong>角色插画</strong>
-          <button
-            type="button"
-            aria-label="关闭插画预览"
-            className="icon-tiny"
-            onClick={() => dialog.current?.close()}
-          >
+          <button type="button" aria-label="关闭插画预览" className="icon-tiny" onClick={() => show(false)}>
             <X size={16} />
           </button>
         </header>
@@ -173,7 +164,7 @@ export function SceneGallery({
                 <br />
                 仅影响插画，不改变模型与分工
               </span>
-              <button type="button" className="btn-orca" onClick={() => dialog.current?.close()}>
+              <button type="button" className="btn-orca" onClick={() => show(false)}>
                 取消
               </button>
               <button
@@ -181,7 +172,7 @@ export function SceneGallery({
                 className="btn-orca btn-neko"
                 onClick={() => {
                   choose(draft)
-                  dialog.current?.close()
+                  show(false)
                 }}
               >
                 应用
@@ -189,7 +180,7 @@ export function SceneGallery({
             </footer>
           </>
         )}
-      </dialog>
+      </DialogShell>
     </>
   )
 }

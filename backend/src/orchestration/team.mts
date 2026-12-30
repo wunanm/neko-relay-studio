@@ -1,11 +1,11 @@
-import type { JobState, StepSpec, JobRecord, RuntimeMember } from '../contracts.mjs'
-import { businessFile } from './exploration.mts'
-import { catSeat } from '../store.mts'
+import type { JobRecord, JobState, RuntimeMember, StepSpec } from '../contracts.mjs'
+import { catSeat } from '../storage.mts'
 import { nodeEntry, projectAdapter } from './adapterCatalog.mts'
+import { businessFile } from './exploration.mts'
 import { assignOps, retainedPaths } from './fileOps.mts'
 import { sharedFiles } from './merge.mts'
-import { reservedFile } from './projectScripts.mts'
 import { names, projectPlan } from './project.mts'
+import { reservedFile } from './projectScripts.mts'
 
 export const duties = [
   'developer',
@@ -30,7 +30,8 @@ export function teamSettings(
   input: NonNullable<import('../contracts.mjs').DraftInput['team']>,
   selection: { candidates?: string[] },
   budget: number,
-  agents: RuntimeMember[]
+  agents: RuntimeMember[],
+  allowPriced = false
 ) {
   const { mode, size, parallelism, roles = {}, alternates = [] } = input
   const candidates = selection.candidates
@@ -75,7 +76,8 @@ export function teamSettings(
     .filter((a): a is RuntimeMember => !!a && a.health?.status !== 'unavailable' && a.health?.remaining !== 0)
   if (pool.length < (mode === 'auto' ? 1 : size))
     error('TEAM_UNAVAILABLE', '可用成员或额度不足，请调整人员、数量或稍后重试。')
-  if (!pool.some((a) => !a.priced && !a.metered)) error('NO_PLANNER', '至少需要一位可规划的正式成员。')
+  if (!pool.some((a) => (!a.priced && !a.metered) || (allowPriced && a.priced)))
+    error('NO_PLANNER', '至少需要一位可规划的正式成员。')
   if (
     alternates.some(
       (id: string) => !agents.some((a) => a.agentId === id && !a.metered && !a.priced && !a.explicit)
@@ -85,7 +87,12 @@ export function teamSettings(
   return { mode, size, parallelism, roles, members, alternates }
 }
 
-export function teamInstructions(team: JobState['planning']['team'], engineering = false, native = false) {
+export function teamInstructions(
+  team: JobState['planning']['team'],
+  engineering = false,
+  native = false,
+  requireReview = false
+) {
   return [
     '使用 team 策略，规划整组实际分工。' +
       (engineering
@@ -110,7 +117,10 @@ export function teamInstructions(team: JobState['planning']['team'], engineering
     'project 只有 developer、frontend、backend、integrator 可以写文件，逐人列出' +
       (native ? '非空' : '非空且互斥') +
       '的路径。其他人 files 必须为 []。让实现步骤依赖前置研究与接口设计，若安排 tester 验收则依赖所检查的实现。text 各步骤 files 均为 []，交付合并成文。每位成员须有实质工作。',
-    '独立审查 reviewer 可选，最多一位，必须最后执行。tester 提供具体边界用例与检查结果，不冒充已运行测试。字段 deliverable、strategy、taskType、difficulty、why、acceptance、steps。',
+    (requireReview
+      ? '必须安排一位独立 reviewer，独占最后一个 slot。'
+      : '独立审查 reviewer 可选，最多一位，必须最后执行。') +
+      'tester 提供具体边界用例与检查结果，不冒充已运行测试。字段 deliverable、strategy、taskType、difficulty、why、acceptance、steps。',
   ]
 }
 
@@ -158,7 +168,11 @@ export function teamPlan(
   const id = (i: number) => (i === review ? 'review' : `work${i + 1}`)
   const last = new Map()
   const nodes = steps.map(({ goal, duty, files, after, slot }, i: number) => {
-    const writeScope = names(files, task.orchestration.planning.batchReview)
+    const writeScope = names(
+      files,
+      task.orchestration.planning.batchReview,
+      task.orchestration.planning.conversationExecution
+    )
     if (!!writeScope.length !== (projectMode && writers.has(duty)))
       error('WRITE_OUT_OF_SCOPE', '职责与文件范围不匹配')
     if (after.some((k: number) => k < 1 || k > i) || new Set(after).size !== after.length)
@@ -231,7 +245,8 @@ export function teamPlan(
         test,
         batchReview: task.orchestration.planning.batchReview,
       },
-      true
+      true,
+      task.orchestration.planning.conversationExecution
     ).project
     function applyEngineering() {
       const live = task.orchestration.planning.live
@@ -267,7 +282,7 @@ export function teamPlan(
             : !entries.some((file: string) => nodeEntry.test(file)))
         )
       }
-      if (matchesLiveProjectPython())
+      if (!task.orchestration.planning.conversationExecution && matchesLiveProjectPython())
         error('BUILD_ENTRY_REQUIRED', '请选择保留的构建入口、只读调用方或已有测试。')
       project.adapter = projectAdapter(project)
     }

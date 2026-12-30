@@ -1,0 +1,52 @@
+// Reduce idle heap retention on Windows software rendering. Leave raster
+// concurrency, heap limits and the accelerated path unchanged.
+export const compactRenderer = [
+  '--optimize-for-size',
+  '--memory-saver-mode',
+  '--gc-memory-reducer-start-delay-ms=1000',
+  '--memory-reducer-delay-ms=1000',
+].join(' ')
+
+// This policy applies to normal launches and hidden probes alike. Keep the
+// accelerated path available for workspaces that need WebGL previews.
+export function desktopStartup(
+  app: Pick<Electron.App, 'disableHardwareAcceleration' | 'whenReady'> & {
+    commandLine: Pick<Electron.CommandLine, 'hasSwitch' | 'appendSwitch'>
+  },
+  platform = process.platform,
+  env = process.env
+) {
+  const windows = platform === 'win32'
+  const software = windows && env.NEKO_HARDWARE_ACCELERATION !== '1'
+  if (software) app.disableHardwareAcceleration()
+  if (windows && !app.commandLine.hasSwitch('js-flags')) {
+    app.commandLine.appendSwitch('js-flags', software ? compactRenderer : '--optimize-for-size')
+  }
+  const start = performance.now()
+  const milestonesMs: Record<string, number> = {}
+  function markBoot(key: string) {
+    milestonesMs[key] = Math.round(performance.now() - start)
+  }
+
+  async function ready(maintenance: () => Promise<void>, preload: () => void) {
+    // Observe a rejected ready promise immediately. Let an in-flight
+    // maintenance operation finish before its caller can start rollback.
+    let failed: { error: unknown } | undefined
+    const chromium = app.whenReady().then(
+      () => markBoot('ready'),
+      (error: unknown) => {
+        failed = { error }
+      }
+    )
+    async function requireReady() {
+      await chromium
+      if (failed) throw failed.error
+    }
+    if (!windows) await requireReady()
+    await maintenance()
+    markBoot('maintenance')
+    if (windows && !failed) preload()
+    await requireReady()
+  }
+  return { ready, markBoot, milestonesMs }
+}

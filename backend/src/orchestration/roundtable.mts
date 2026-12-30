@@ -1,3 +1,4 @@
+import { tableMaterial } from '../../../packages/protocol/index.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { required } from '../required.mts'
 import type { Channel, PreparedMessage } from './channels.mts'
@@ -19,7 +20,7 @@ const stages = {
   challenge: '交叉质询',
   minutes: '整理纪要',
 }
-const allowed = new Set(['mode', 'members', 'rounds', 'summarize', 'limit'])
+const allowed = new Set(['mode', 'members', 'rounds', 'summarize', 'limit', 'background'])
 function validate(body: Body, roster: Roster) {
   const { rounds, summarize, limit } = body.relay
   if (
@@ -141,7 +142,7 @@ function submission(
   return parsed ?? { kind: 'invalid', reason: '纪要结构不完整，请人工核对', text }
 }
 
-function createTable(db: SqlStore, group: Channel, body: Body, roster: Roster, room: Room) {
+function createTable(db: SqlStore, group: Channel, body: Body, roster: Roster, room: Room, material: string) {
   const { rounds, summarize, limit } = body.relay
   const result = {
     mode: 'roundtable',
@@ -195,7 +196,7 @@ function createTable(db: SqlStore, group: Channel, body: Body, roster: Roster, r
       reviewing: false,
       result: { ...result },
       from: key === body.key ? null : 'system',
-      hint: () => hint(stage, seat.name, points),
+      hint: () => [hint(stage, seat.name, points), material].filter(Boolean).join('\n'),
       decide(response: Result, _member: unknown, usage: TokenCount | undefined) {
         const answer = submission(response, usage, stage, points)
         Object.assign(reply, answer)
@@ -267,6 +268,8 @@ export async function runRoundtable(
   room: Room
 ) {
   validate(body, roster)
+  const material = tableMaterial(body.relay.background, body.relay.members, group.preferences?.project?.id)
+  if (material === null) throw Object.assign(Error('圆桌背景或收件人已变化，请重新核对。'), { status: 400 })
   const { id } = group
   if (
     room.busyIn(id) ||
@@ -274,7 +277,7 @@ export async function runRoundtable(
     db.prepare('SELECT 1 FROM channel_rounds WHERE channel_id=?').get(id)
   )
     throw Object.assign(Error('本轮已经开始，或本群仍在回复。'), { status: 409 })
-  const { table, wave, stop } = createTable(db, group, body, roster, room)
+  const { table, wave, stop } = createTable(db, group, body, roster, room, material)
   const plan: Stage[] = ['blind']
   if (body.relay.rounds === 2) plan.push('challenge')
   if (body.relay.summarize) plan.push('minutes')

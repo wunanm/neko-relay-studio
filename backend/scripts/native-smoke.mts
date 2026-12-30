@@ -1,13 +1,13 @@
 import { stepFixture, taskFixture } from '../src/orchestration/sparseFixture.mts'
 // Explicit live check. Uses the local Codex or Agy subscription and a disposable project.
 import './verification-temp.mts'
-import { readFile, writeFile, mkdtemp, mkdir, rm } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import assert from 'node:assert/strict'
+import { createCatTeam } from '../src/orchestration/drivers/antigravity/agent.mts'
+import { codexAgent } from '../src/orchestration/drivers/codex/agent.mts'
 import { authorizeNative, runNativeStep } from '../src/orchestration/native.mts'
-import { createCatTeam } from '../src/orchestration/catAgents.mts'
-import { codexAgent } from '../src/orchestration/codexAgent.mts'
 
 if (process.argv[2] !== '--live') throw Error('Explicit --live required')
 const dir = await mkdtemp(path.join(tmpdir(), 'neko-smoke-'))

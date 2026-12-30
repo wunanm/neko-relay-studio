@@ -1,8 +1,11 @@
-import { useId, useRef, useState } from 'react'
 import { FolderOpen, ScanSearch } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 import { channels } from '../channels/api'
-import { smokeDriver } from './smokeDriver'
+import { appEvents } from '../services/appEvents'
 import { reasons } from '../services/core'
+import { StatusBadge } from '../shared/StatusBadge'
+import { checkDriver, driverCapability } from './driverCheck'
+import { smokeDriver } from './smokeDriver'
 
 export type DriverBinding = {
   id: string
@@ -27,7 +30,13 @@ type Props = {
   ) => Promise<{ choice?: DriverChoice; discovery?: DriverDiscovery; members: DriverMember[] }>
   lock: (name: string) => void
 }
-type Action = 'discoverDrivers' | 'saveDriver' | 'removeDriver' | 'chooseDriver' | 'smokeDriver'
+type Action =
+  | 'checkDriver'
+  | 'discoverDrivers'
+  | 'saveDriver'
+  | 'removeDriver'
+  | 'chooseDriver'
+  | 'smokeDriver'
 
 export function DriverSetup(props: Props) {
   const [id, select] = useState(props.rows[0].id)
@@ -46,8 +55,14 @@ export function DriverSetup(props: Props) {
             disabled={props.busy}
             aria-pressed={entry.id === row.id}
             onClick={() => select(entry.id)}
+            aria-label={entry.label}
           >
-            {entry.label}
+            {entry.label}{' '}
+            <StatusBadge
+              className="mc-capability"
+              status="ready"
+              label={driverCapability(entry.id, entry.acp)}
+            />
           </button>
         ))}
       </fieldset>
@@ -118,6 +133,29 @@ function DriverForm({
     }
     notify(await smokeDriver({ id, label: row.label, model: member.model }, channels))
   }
+  async function checkSavedConnection() {
+    if (!member || dirty || !row.configured) throw Error('请先保存当前设置。')
+    const result = await checkDriver(member, invoke)
+    if (result.status === 'available') notify('已启用，连接检测通过。尚未发送自检消息。')
+    else fail((result.reason && reasons[result.reason]) || '已启用，连接状态尚未确认。请核对登录与型号。')
+  }
+  async function saveConnection(id: string) {
+    const { members } = await invoke({
+      action: 'saveDriver',
+      id,
+      model,
+      ...(api ? { key } : detected ? { discovery: detected.ticket } : { ticket: choice?.ticket }),
+    })
+    setKey('')
+    choose(undefined)
+    clearDetected()
+    setModel(members.find((entry) => entry.id === id)?.model ?? model.trim())
+    notify(
+      members.find((entry) => entry.id === id)?.enabled
+        ? '已保存。可以先测试连接，也可以进行真实自检。'
+        : '已保存。可在此启用并检测连接。'
+    )
+  }
   async function run(action: Action) {
     if (active.current || busy) return
     reset()
@@ -136,6 +174,8 @@ function DriverForm({
           clearDetected()
           choose(result.choice)
         }
+      } else if (action === 'checkDriver') {
+        await checkSavedConnection()
       } else if (action === 'smokeDriver') {
         await checkLive(id)
       } else if (action === 'removeDriver') {
@@ -146,27 +186,12 @@ function DriverForm({
         setModel('')
         notify('本机绑定已移除。启动配置中的同名连接将保持停用。')
       } else {
-        const { members } = await invoke({
-          action,
-          id,
-          model,
-          ...(api ? { key } : detected ? { discovery: detected.ticket } : { ticket: choice?.ticket }),
-        })
-        setKey('')
-        choose(undefined)
-        clearDetected()
-        setModel(model.trim())
-        notify(
-          members.find((entry) => entry.id === id)?.enabled
-            ? '已保存。可以先测试连接，也可以进行真实自检。'
-            : '已保存，请在团队列表启用连接。'
-        )
+        await saveConnection(id)
       }
     } catch (e) {
       fail((e as Error).message.replace(/^.*?Error: /, ''))
     } finally {
-      if (action !== 'chooseDriver' && action !== 'discoverDrivers')
-        window.dispatchEvent(new Event('neko:members-changed'))
+      if (action !== 'chooseDriver' && action !== 'discoverDrivers') appEvents.members.emit()
       lock('')
       active.current = false
     }
@@ -242,6 +267,16 @@ function DriverForm({
         >
           保存连接
         </button>
+        {row.configured && member && (
+          <button
+            type="button"
+            className="btn-orca"
+            disabled={busy || dirty}
+            onClick={() => void run('checkDriver')}
+          >
+            {member.enabled ? '检测连接' : '启用并检测'}
+          </button>
+        )}
         {member?.enabled && (
           <button
             type="button"

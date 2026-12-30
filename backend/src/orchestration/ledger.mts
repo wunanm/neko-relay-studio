@@ -104,6 +104,46 @@ export function sessionRemainders(
   }
   return result
 }
+// Called under the same SQLite write transaction which persists the new hold.
+// Combine by invocation ID so calls reserved earlier in this same wave count
+// even when recordUsage hasn't flushed them yet.
+export function taskCommitment(db: SqlStore, task: JobRecord) {
+  if (!db.isTransaction) throw Error('费用预留需要写事务')
+  const amounts = new Map<string, number>()
+  const rows = db
+    .prepare(`SELECT invocation_id,phase,reserved_micros,estimate_micros,
+    json_extract(snapshot,'$.billedMicros') AS billed FROM core_ledger WHERE task_id=?`)
+    .all(task.id)
+  for (const item of rows) {
+    const row = item as {
+      invocation_id: string
+      phase: string
+      reserved_micros: number | null
+      estimate_micros: number | null
+      billed: number | null
+    }
+    const actual = row.billed ?? row.estimate_micros
+    const n =
+      row.phase === 'released'
+        ? 0
+        : (row.phase === 'usage_recorded' || row.phase === 'reconciled') && actual != null
+          ? actual
+          : Math.max(row.reserved_micros ?? 0, actual ?? 0)
+    if (!Number.isFinite(n) || n < 0) return Infinity
+    amounts.set(row.invocation_id, Math.ceil(n))
+  }
+  for (const call of task.orchestration.invocations) {
+    if (amounts.has(call.id) || call.providerCallState === 'definitely_not_executed') continue
+    amounts.set(
+      call.id,
+      Math.ceil(Math.max(call.quote?.reservedMicros ?? 0, call.billedMicros ?? 0, estimate(call) ?? 0))
+    )
+  }
+  let total = 0
+  for (const n of amounts.values()) total += n
+  return Number.isSafeInteger(total) ? total : Infinity
+}
+
 export function recordUsage(db: SqlStore, task: JobRecord) {
   const groups = sessionRemainders(task.orchestration.invocations)
   for (const call of task.orchestration.invocations) {

@@ -1,16 +1,18 @@
 import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 import type { Workspace } from '../workbench/useWorkspace'
-import type { Materials } from './useChat'
-import { discussInChat } from './TaskExecution'
-import { ProjectBinding } from './ProjectFiles'
 import { ChannelHeader } from './ChannelHeader'
-import { MessageStream } from './MessageStream'
 import { Composer } from './Composer.tsx'
-import { RelayGrantSheet } from './RelayGrantSheet'
-import { ReceiptSheet } from './ReceiptSheet'
-import { WorkbenchPane } from './WorkbenchPane'
 import { Sheet } from './Members'
-import { useChat, type Props, type Chat } from './useChat'
+import { MessageStream } from './MessageStream'
+import { ProjectBinding } from './ProjectFiles'
+import { ReceiptSheet } from './ReceiptSheet'
+import { RelayGrantSheet } from './RelayGrantSheet'
+import { discussInChat } from './TaskExecution'
+import type { Materials } from './useChat'
+import { type Chat, type Props, useChat } from './useChat'
+import { useStreamModel } from './useStreamModel'
+import { PaneSwitch, WorkbenchPane } from './WorkbenchPane'
+
 export type { Consultations } from './useRoom'
 
 const ChatTaskPane = lazy(() => import('../workbench/ChatTaskPane'))
@@ -59,9 +61,11 @@ export function Conversation(
     bill,
     attach,
   } = chat
+  const stream = useStreamModel(chat)
   const inspected = props.previewJob ? channel.tasks.find((item) => item.id === props.previewJob) : job
   const consult = !!props.project && !!job && job.id === projectId && !!props.pane
   const shared = consult && !!drawer && drawer !== 'files' && job?.id === inspected?.id
+  const showDesk = !!drawer && !!progressPanel && !!(inspected || (!props.previewJob && drawer === 'files'))
   const conversation = (
     <section
       onDragOver={(event) => event.preventDefault()}
@@ -91,7 +95,7 @@ export function Conversation(
           />
         </Suspense>
       )}
-      <MessageStream chat={chat} />
+      <MessageStream chat={stream} />
       <Composer chat={chat} />
       {choosing && (
         <RelayGrantSheet
@@ -168,8 +172,9 @@ export function Conversation(
   if (!props.pane) return conversation
   return (
     <div className="n-conversation-zone">
+      {showDesk && <PaneSwitch pane={props.pane} />}
       {conversation}
-      {drawer && progressPanel && (inspected || (!props.previewJob && drawer === 'files')) && (
+      {drawer && progressPanel && showDesk && (
         <WorkbenchPane
           key={inspected?.id ?? channel.id}
           pane={props.pane}

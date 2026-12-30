@@ -1,7 +1,7 @@
-import { sign, createPublicKey, createPrivateKey, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdir, writeFile, readFile, readdir, rm, mkdtemp } from 'node:fs/promises'
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import forge from 'node-forge'
@@ -65,6 +65,7 @@ function testCertificate() {
   )
 }
 export async function releaseSigner() {
+  const platform = `win32-${process.arch}`
   const id = process.env.NEKO_SIGN_CERT?.trim().toUpperCase()
   const test = !id
   if (test && process.env.NEKO_TEST_SIGN !== '1') {
@@ -91,7 +92,7 @@ export async function releaseSigner() {
   const run = (...params: string[]) => execFileSync(tool, params, { windowsHide: true, stdio: 'inherit' })
   return {
     mode,
-    config: { mode, publicKey, feed, ...(id && { publisher: id }) },
+    config: { mode, publicKey, feed, platform, ...(id && { publisher: id }) },
     flags: ['/DSignRelease=1', `/Sneko=${command}`],
     sign: (file: string) => run(...args, file),
     verify(file: string) {
@@ -100,7 +101,7 @@ export async function releaseSigner() {
     async manifest(file: string, version: string, sha256: string, size: number) {
       const payload = JSON.stringify({
         product: 'neko-relay-studio',
-        platform: 'win32-x64',
+        platform,
         mode,
         version,
         name: path.basename(file),

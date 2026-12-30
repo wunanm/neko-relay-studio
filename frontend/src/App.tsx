@@ -1,12 +1,17 @@
-import { RecycleDialog } from './channels/RecycleBin'
-import { ErrorBoundary } from './components/ErrorBoundary'
-
 import { ArrowLeft } from 'lucide-react'
 import React from 'react'
+import { RecycleDialog } from './channels/RecycleBin'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import './choices.css'
 import './WorkspaceFlow.css'
+// Shared controls also appear before the optional workbench loads. Preserve their cascade.
+import './components/TerminalHistory.css'
+import './components/Watch.css'
+import './components/CoreWorkbench.css'
+import './components/TaskStudio.css'
 import { useWorkspace } from './workbench/useWorkspace'
 import { WorkspaceServices } from './workbench/WorkspaceServices'
+
 const WorkerShell = React.lazy(() => import('./workbench/WorkerShell'))
 const ChatTaskPane = React.lazy(() => import('./workbench/ChatTaskPane'))
 const MaintenancePanel = React.lazy(() =>
@@ -16,12 +21,11 @@ const PhoneLink = React.lazy(() => import('./components/PhoneLink').then((m) => 
 const NewCommandModal = React.lazy(() =>
   import('./components/NewCommandModal').then((m) => ({ default: m.NewCommandModal }))
 )
-// Fetch the inbox while the desktop reads preferences, without mounting it
-// early or preloading it for remote workers.
-const loadInbox = () => import('./channels/AppShell')
-if (window.desktopAPI?.isDesktop) void loadInbox().catch(() => {})
-const AppShell = React.lazy(loadInbox)
-export const App: React.FC = () => {
+export const loadInbox = () => import('./channels/AppShell')
+const LazyInbox = React.lazy(loadInbox)
+export type InboxShell = Awaited<ReturnType<typeof loadInbox>>['default']
+export const App: React.FC<{ initialInbox?: InboxShell }> = ({ initialInbox }) => {
+  const AppShell = initialInbox ?? LazyInbox
   const workspace = useWorkspace()
   const {
     worker,
@@ -63,15 +67,6 @@ export const App: React.FC = () => {
             className={activeText ? 'desktop-tag crew-tab' : 'desktop-tag'}
             aria-label={returnLabel}
             title={returnLabel}
-            style={
-              {
-                WebkitAppRegion: 'no-drag',
-                cursor: 'pointer',
-                color: 'var(--lav)',
-                border: '1px solid var(--line-strong)',
-                fontSize: 12,
-              } as React.CSSProperties
-            }
             onClick={() => {
               linkConversation(undefined)
               setInbox(true)

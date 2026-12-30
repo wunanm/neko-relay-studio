@@ -1,3 +1,4 @@
+@import "../shared/Button.css";
 .n-log article.n-exec {
   display: block;
   max-width: min(100%, 780px);
@@ -155,4 +156,113 @@
   .ns5 .n-exec button.n-exec-file {
     min-height: 34px;
   }
+}
+
+.n-merge-actions {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--bg-1);
+  border-top: 1px solid var(--line-strong);
+  font-size: 12px;
+  max-height: min(48vh, 360px);
+  overflow: auto;
+}
+.n-merge-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.n-merge-actions span,
+.n-exec-warning {
+  color: var(--gold);
+}
+.n-merge-actions .core-actions {
+  justify-content: flex-end;
+  margin-top: 0;
+  gap: 6px;
+}
+.n-merge-actions .revision-form {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.n-merge-actions .revision-form textarea {
+  display: block;
+  width: 100%;
+  color: inherit;
+  padding: 6px;
+  background: var(--bg-0);
+  border: 1px solid var(--line-strong);
+  resize: vertical;
+}
+.n-exec-inner details summary {
+  color: var(--fg-1);
+  cursor: pointer;
+  font-size: 12px;
+}
+.n-exec-inner details p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.n-exec-cost {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-1);
+}
+.n-exec-status {
+  max-width: 100%;
+}
+
+.n-exec [data-tone] svg {
+  vertical-align: -0.14em;
+}
+.n-exec [data-tone="success"] {
+  color: var(--mint);
+}
+.n-exec [data-tone="danger"],
+.n-exec [data-tone="warn"] {
+  color: var(--gold);
+}
+.n-exec [data-tone="info"] {
+  color: var(--fg-0);
+}
+
+.n-exec-delivery {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.n-exec[data-status="completed"] .n-exec-inner {
+  border-color: color-mix(in srgb, var(--mint) 45%, var(--line));
+}
+.n-verification {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.n-verification details {
+  min-width: 0;
+  max-width: 100%;
+}
+.n-verification details[open] {
+  flex-basis: 100%;
+}
+.n-verification details summary {
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--bg-0);
+  border: 1px solid var(--line);
+  width: fit-content;
+  max-width: 100%;
+}
+.n-verification summary:focus-visible {
+  outline: 2px solid var(--lav);
+  outline-offset: 2px;
+}
+.n-verification details p {
+  padding: 2px 8px;
+  color: var(--fg-1);
 }

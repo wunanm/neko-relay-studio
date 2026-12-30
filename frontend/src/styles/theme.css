@@ -1,31 +1,6 @@
 /* =========================================================================
    Neko 视觉主题 · 方案 B「猫系温柔」（精致骨架 + 绒紫暗调 + 猫猫角色感）
    ========================================================================= */
-:root {
-  --bg-0: #0f0d14;
-  --bg-1: #14111b;
-  --bg-2: #1b1724;
-  --bg-3: #231e2e;
-  --bg-hover: #262033;
-  --line: rgba(255, 236, 255, 0.075);
-  --line-strong: rgba(255, 236, 255, 0.135);
-  --fg-0: #f4eff8;
-  --fg-1: #b6acc2;
-  --fg-2: #7d7390;
-
-  --pink: #f5a3d3;
-  --lav: #c3a6ff;
-  --mint: #6ee7c8;
-  --teal: #6ee7c8;
-  --gold: #fcd16a;
-  --ok: #8ee6a8;
-  --bad: #fda4af;
-  --add-fg: #8ee6a8;
-  --del-fg: #fda4af;
-  --focus: #c3a6ff;
-  --neko-grad: linear-gradient(135deg, #f5a3d3, #c3a6ff);
-}
-
 html,
 body,
 #root {
@@ -68,18 +43,6 @@ input[type="checkbox"]:checked::after,
   border-left: 2px solid #21173a;
   border-bottom: 2px solid #21173a;
   transform: rotate(-45deg) translate(1px, -1px);
-}
-
-.desktop-titlebar {
-  background: #120f18;
-  border-bottom: 1px solid var(--line);
-}
-.desktop-tag {
-  background: rgba(245, 163, 211, 0.13);
-  color: var(--pink);
-  border-radius: 99px;
-  padding: 1px 8px;
-  font-weight: 600;
 }
 
 .orca-ide {

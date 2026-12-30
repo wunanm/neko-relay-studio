@@ -7,7 +7,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { errorInfo } from './errorInfo.mts'
 import { normalizeRelativePath, readWorkspaceText, validateWorkspaceFile } from './handoffBuilder.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 const max = 8 * 1024 * 1024
 const hash = (task: JobRecord, buf: Buffer) =>

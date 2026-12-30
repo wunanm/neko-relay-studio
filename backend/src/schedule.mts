@@ -1,8 +1,10 @@
-import { agents, nekoQuota } from './agents.mts'
 import { billing } from './billing.mts'
-import { accountQuota, remainingPercent } from './limits.mts'
+import { nekoQuota } from './orchestration/drivers/antigravity/cli.mts'
+import { accountQuota, remainingPercent } from './orchestration/drivers/codex/limits.mts'
+import { agents } from './orchestration/drivers/discovery.mts'
+import { legacySchedule } from './orchestration/drivers/legacyModels.mts'
 import { collectHistory, difficultyOf } from './performance.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 export function assign(
   {
@@ -39,20 +41,12 @@ export function assign(
     records.find((r) => r.model === id && r.role === role)?.score || 0
   const notes: string[] = []
   const available = [...new Set(pool)].flatMap((id) => {
-    if (id === 'kimi' || id === 'acp') {
+    const { manual, group, fish, cat } = legacySchedule(id)
+    if (manual) {
       notes.push(`${id} 额度未知，跳过，请手动指定`)
       return []
     }
-    const fish = id === 'dsh',
-      cat = id.startsWith('neko')
-    function resolveGroup() {
-      return id.startsWith('neko:gemini')
-        ? 'Gemini Models'
-        : /^neko:(claude|gpt)/.test(id)
-          ? 'Claude and GPT models'
-          : ''
-    }
-    const group = resolveGroup()
+
     const percents = (neko || '').split('\n').flatMap((row: string) => {
       const [g, , v] = row.split('\t')
       return (group ? g === group : true) && /^\d+(\.\d+)?%$/.test(v) && parseFloat(v) <= 100

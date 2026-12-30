@@ -1,13 +1,4 @@
 /* neko desktop workspace */
-:root {
-  --bg-0: #101217;
-  --bg-1: #16191f;
-  --bg-2: #20242c;
-  --bg-hover: #272e38;
-  --fg-1: #bac2cf;
-  --fg-2: #919bad;
-  --teal: #70dcc3;
-}
 .orca-ide {
   grid-template-columns: 250px minmax(0, 1fr);
 }
@@ -964,15 +955,6 @@ input[type="checkbox"],
 }
 
 /* Workspace controls */
-:root {
-  color-scheme: dark;
-  --focus: #65e6d5;
-  --danger: #ffb2b4;
-  --meta: 11px;
-  --body: 13px;
-  --gap: 8px;
-  --radius: 8px;
-}
 body #root :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

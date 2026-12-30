@@ -1,3 +1,4 @@
+import { excludedPath, executionIntent, executionTier } from '../../../packages/protocol/index.mts'
 import type {
   DecisionTier,
   DraftInput,
@@ -5,6 +6,7 @@ import type {
   ReconSnapshot,
   VerificationTier,
 } from '../contracts.mjs'
+import { channelFileAllowed } from '../workspaceFilePolicy.mts'
 import { usesProjectTests } from './adapterCatalog.mts'
 import { safeReconPath } from './recon.mts'
 
@@ -53,14 +55,51 @@ function permitted(input: Request, snapshot: ReconSnapshot, scope: string[]) {
   const key = (file: string) => (process.platform === 'win32' ? file.toLowerCase() : file)
   const readOnly = new Set([...(p.references ?? []), ...(p.test ? [p.test] : [])].map(key))
   if (new Set(scope.map(key)).size !== scope.length) return false
+  if (p.conversationExecution) {
+    if (executionIntent(input.command ?? '').mode !== 'edit') return false
+    const denied = [...(p.forbiddenPaths ?? []), ...(p.references ?? [])]
+    if (!selected.length && (!p.autoScopeLimit || scope.length > p.autoScopeLimit)) return false
+    return (
+      scope.length <= 3 &&
+      scope.every(
+        (file) =>
+          executionTier(file) === 1 &&
+          safeReconPath(file) &&
+          channelFileAllowed(file) &&
+          !excludedPath(file, denied) &&
+          (selected.length ? snapshot.explicitPaths.includes(file) : snapshot.candidatePaths.includes(file))
+      )
+    )
+  }
   return scope.every(
     (file) => safeReconPath(file) && snapshot.explicitPaths.includes(file) && !readOnly.has(key(file))
+  )
+}
+
+// Scope and safety decisions always use the original command. Only omit UI
+// replacement literals from the broad-work and multi-worker heuristics.
+function workDescription(command: string) {
+  return command.replace(
+    /((?:文案|提示(?:信息)?|标题|文字|标签|占位符|显示内容|说明|文本)\s*(?:改为|改成|替换为|替换成|修改为|设置为|更新为|换成|调整为)\s*)(?:“[^”\n]*”|「[^」\n]*」|"[^"\n]*"|'[^'\n]*')/gu,
+    '$1'
+  )
+}
+
+export function asksForPackageScript(input: Request) {
+  if (!input.planning?.conversationExecution || input.planning.files?.length) return false
+  const work = workDescription(input.command ?? '')
+  return (
+    /\b(?:npm|pnpm|yarn|bun)\s*(?:scripts?\b|脚本|快捷命令)/iu.test(work) &&
+    /(?:添加|加一个|加个|增加|新增|补充|修改|删除|移除|更新|改动|调整|\b(?:add|delete|remove|change|edit|update)\b)/iu.test(
+      work
+    )
   )
 }
 
 function requiresPlanning(input: Request) {
   const p = input.planning
   return !!(
+    asksForPackageScript(input) ||
     input.customPlan ||
     input.collaboration ||
     input.project ||
@@ -85,13 +124,21 @@ function requiresPlanning(input: Request) {
 
 export function routeDecision(input: Request, snapshot: ReconSnapshot): RouteDecision {
   const command = input.command ?? ''
+  const intent = executionIntent(command)
+  if (input.planning?.conversationExecution && intent.mode !== 'edit')
+    return { decisionTier: 'L0', verificationTier: 'V0', textOnly: true, writeScope: [] }
   const textOnly = textRequest(input)
   const paths = new Set([...snapshot.explicitPaths, ...(input.planning?.files ?? [])])
   const roots = new Set([...paths].filter((file) => file.includes('/')).map((file) => file.split('/')[0]))
-  const complex = broad.test(command)
+  const work = input.planning?.conversationExecution ? workDescription(command) : command
+  const complex = broad.test(work)
   if (
+    (input.planning?.conversationExecution &&
+      ((!input.planning.files?.length && !input.planning.autoScopeLimit) ||
+        input.planning.files?.some((file) => executionTier(file) > 1))) ||
     requiresPlanning(input) ||
-    collaborative.test(command) ||
+    collaborative.test(work) ||
+    intent.requireIndependentReview ||
     paths.size >= 4 ||
     (snapshot.requestedPaths ?? 0) >= 4 ||
     roots.size >= 3 ||
@@ -190,10 +237,14 @@ export function parseTriage(raw: string, snapshot: ReconSnapshot, input: Request
   }
   if (!validOutput(value)) return null
   if (value.route === 'escalate_complex') return { ...value, writeScope: [] }
-  if (requiresPlanning(input)) return null
+  if (requiresPlanning(input) || executionIntent(input.command ?? '').requireIndependentReview) return null
   if (value.route === 'routine_code') return permitted(input, snapshot, value.writeScope) ? value : null
   const p = input.planning
   if (value.writeScope.length || p?.files?.length || p?.references?.length || p?.engineering || p?.test)
     return null
   return value
+}
+
+export function triageVerification(result: L1TriageOutput) {
+  return result.needsIndependentReview ? 'V2' : result.writeScope.length ? 'V1' : 'V0'
 }

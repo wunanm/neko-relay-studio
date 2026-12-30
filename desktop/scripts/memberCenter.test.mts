@@ -1,15 +1,15 @@
-import { randomUUID } from 'node:crypto'
-import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
-import { tcpPort } from '../../backend/src/tcpPort.mts'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { test } from 'node:test'
+import { createOrchestrationApi } from '../../backend/src/orchestration/api.mts'
+import { createCatTeam } from '../../backend/src/orchestration/drivers/antigravity/agent.mts'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
 import { memberCenter } from '../memberCenter.mts'
-import { createCatTeam } from '../../backend/src/orchestration/catAgents.mts'
 
 test('Antigravity shares one connection check without losing per-tier availability or other providers', async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'neko-connection-'))

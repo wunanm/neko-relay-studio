@@ -13,6 +13,7 @@ type ToolArguments = {
   [name: string]: string | number | undefined
 }
 type ToolExecution = {
+  local?: ReturnType<typeof import('./exploration.mts').nativeBuildAccess>
   root: string
   policy: { includeOutputs: string[]; protectedPaths: string[] }
   assigned: string[]
@@ -24,18 +25,19 @@ type ToolExecution = {
   pytest?: () => unknown
   operations?: { from: string; to?: string; kind: string }[]
 }
-import { required } from '../required.mts'
-import { errorInfo } from '../errorInfo.mts'
-import path from 'node:path'
-import { readFile, writeFile, mkdir, unlink, copyFile } from 'node:fs/promises'
+
 import { execFile } from 'node:child_process'
+import { copyFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { promisify } from 'node:util'
+import { errorInfo } from '../errorInfo.mts'
 import { validateWorkspaceFile } from '../handoffBuilder.mts'
+import { required } from '../required.mts'
+import { fishTools, integer, kind, requireValid } from './drivers/bailian/tools.mts'
+import { buildModules } from './moduleBuild.mts'
 import { sha256 } from './workspace/manifest.mts'
 import { scanWorkspace } from './workspace/nativePool.mts'
-import { exclusion, checkName } from './workspace/policy.mts'
-import { buildModules } from './moduleBuild.mts'
-import { fishTools, integer, kind, requireValid } from './drivers/bailian/tools.mts'
+import { checkName, exclusion } from './workspace/policy.mts'
 export async function executeNativeTool(
   name: string,
   a: ToolArguments,
@@ -47,6 +49,7 @@ export async function executeNativeTool(
     testHash,
     signal,
     buildInputs,
+    local,
     invokeMcp,
     pytest,
     operations = [],
@@ -73,7 +76,7 @@ export async function executeNativeTool(
     return invokeMcp(a.index)
   }
   if (name === 'build') {
-    return compileInputs(root, policy, buildInputs, operations, assigned, signal)
+    return compileInputs(root, policy, buildInputs, operations, assigned, signal, local)
   }
   if (name === 'list_files') {
     const m = await scanWorkspace(root, { ...policy, signal })
@@ -134,7 +137,8 @@ async function compileInputs(
   buildInputs: string[],
   operations: { from: string }[],
   assigned: string[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  local?: ToolExecution['local']
 ) {
   const sources = Object.create(null)
   let size = 0
@@ -150,7 +154,7 @@ async function compileInputs(
     requireValid(size <= 2 * 1024 * 1024 && !data.includes(0) && Buffer.from(data.toString()).equals(data))
     sources[f] = data.toString()
   }
-  const built = await buildModules(sources, assigned, signal)
+  const built = await buildModules(sources, assigned, signal, { local })
   return {
     passed: built.status === 'passed',
     compiler: built.compiler,
@@ -187,12 +191,12 @@ async function editOrInspect({
   if (name === 'read_file') {
     const start = (a.line ?? 1) - 1
     const lines = text.split('\n'),
-      chunk = lines.slice(start, start + Math.min(a.lines ?? 32, 80)).join('\n')
+      chunk = lines.slice(start, start + Math.min(a.lines ?? 70, 120)).join('\n')
     return {
       line: start + 1,
       totalLines: lines.length,
-      text: chunk.slice(0, 2000),
-      ...(chunk.length > 2000 && { truncated: true }),
+      text: chunk.slice(0, 6000),
+      ...(chunk.length > 6000 && { truncated: true }),
     }
   }
   if (name === 'search') {

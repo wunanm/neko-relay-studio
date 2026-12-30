@@ -1,7 +1,8 @@
-import { memo } from 'react'
+import { memo, useMemo, useState } from 'react'
+import { StatusBadge } from '../shared/StatusBadge'
 import { ApprovalAction, ApprovalCard, StepProgress } from '../shared/TaskCards'
 import { keyedRows } from '../viewValues'
-import { diffLines, label, member } from './phoneValues'
+import { fileDiff, label, member } from './phoneValues'
 import type { Clock, Rights, Task, TaskActions } from './types'
 
 const done = (status: string) => ['succeeded', 'completed', 'passed'].includes(status)
@@ -38,7 +39,12 @@ export const Progress = memo(function Progress({ task, time }: { task: Task; tim
       <div className="hero">
         <div className="row">
           <span>计划 v{task.version}</span>
-          <span className={task.gate ? 'badge waiting' : 'badge'}>{label(task.status)}</span>
+          <StatusBadge
+            className="badge"
+            status={task.status}
+            label={label(task.status)}
+            attention={!!task.gate}
+          />
         </div>
         <h1>{task.title}</h1>
         <StepProgress compact done={count} total={total} />
@@ -86,7 +92,7 @@ export const Progress = memo(function Progress({ task, time }: { task: Task; tim
         <div className="row" key={rowKey}>
           <p>
             {item.phone ? '手机 · ' : ''}
-            {label(item.status)}
+            {item.status ? label(item.status) : '进度更新'}
           </p>
           <small>{time(item.at)}</small>
         </div>
@@ -104,7 +110,78 @@ const checks: Record<string, string> = {
   review: '独立审查',
 }
 type ApprovalProps = { task: Task; rights: Rights; disabled: boolean; actions: TaskActions }
+function Revise({ task, disabled, actions, close }: Omit<ApprovalProps, 'rights'> & { close: () => void }) {
+  const [text, edit] = useState('')
+  const [local, narrow] = useState(!!task.amendFinal)
+  const final = !!task.amendFinal && (!task.amend || local)
+  const note = text.trim()
+  const detail = final ? '仅重做最终文字，保留上游结果。' : '按原有范围重新核对整份计划。'
+  const submit = () => {
+    const gate = task.gate
+    if (
+      disabled ||
+      !gate?.digest ||
+      gate.gate !== 'merge' ||
+      !note ||
+      note.length > 2000 ||
+      !(final ? task.amendFinal : task.amend)
+    )
+      return
+    actions.ask(
+      '退回修改？',
+      `${task.title} · v${task.version}\n${detail}调用上限保持不变。新计划仍须确认。\n\n${note}`,
+      () => {
+        void actions.perform('/amend', {
+          id: task.id,
+          version: task.version,
+          updatedAt: task.updatedAt,
+          digest: gate.digest,
+          scope: final ? 'final' : 'all',
+          note,
+          nonce: actions.nonce(),
+        })
+      }
+    )
+  }
+  return (
+    <div className="revision-phone">
+      <label htmlFor="revise-note">修改意见</label>
+      <textarea
+        id="revise-note"
+        disabled={disabled}
+        required
+        rows={4}
+        maxLength={2000}
+        placeholder="说明要修改的地方和需要保留的内容"
+        value={text}
+        onChange={(e) => edit(e.currentTarget.value)}
+      />
+      {task.amend && task.amendFinal && (
+        <label>
+          <input
+            type="checkbox"
+            checked={final}
+            disabled={disabled}
+            onChange={(e) => narrow(e.currentTarget.checked)}
+          />
+          只修改最终文字
+        </label>
+      )}
+      <small>{detail}保留原稿和调用上限，确认新计划后再执行。</small>
+      <div className="review-actions">
+        <button type="button" disabled={disabled} onClick={close}>
+          返回核对
+        </button>
+        <button type="button" className="primary" disabled={disabled || !note} onClick={submit}>
+          提交修改意见
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export const Approval = memo(function Approval({ task, rights, disabled, actions }: ApprovalProps) {
+  const [editing, setEditing] = useState(false)
   const gate = task.gate
   if (!gate)
     return (
@@ -126,7 +203,9 @@ export const Approval = memo(function Approval({ task, rights, disabled, actions
       ? '将候选写入项目。请先在 Diff 核对文件。'
       : '确认当前文字结果并完成任务。'
   const canDecide = !!rights.approve && (!rights.planOnly || (plan && !gate.reason))
-  const canAccept = canDecide && !gate.reason && (!gate.write || !!rights.write)
+  const canAccept = canDecide && !!gate.digest && !gate.reason && (!gate.write || !!rights.write)
+  const canRevise =
+    !plan && !!gate.digest && !!rights.amend && !rights.planOnly && (task.amend || !!task.amendFinal)
   function decide(decision: 'approve' | 'reject') {
     if (disabled || !gate || !canDecide || (decision === 'approve' && !canAccept)) return
     const title = decision === 'approve' ? accept : reject
@@ -160,9 +239,12 @@ export const Approval = memo(function Approval({ task, rights, disabled, actions
       <strong>{task.title}</strong>
       <p>{task.command}</p>
       {gate.digest && (
-        <small className="approval-digest">
-          {plan ? '计划' : '候选'}摘要 · {gate.digest.slice(0, 12)}
-        </small>
+        <details className="approval-meta">
+          <summary>版本核对信息</summary>
+          <small className="approval-digest">
+            {plan ? '计划' : '候选'}摘要 · {gate.digest.slice(0, 12)}
+          </small>
+        </details>
       )}
       {plan && <Plan task={task} />}
       {!!task.targets?.length && <p>目标文件　{task.targets.join('、')}</p>}
@@ -177,30 +259,102 @@ export const Approval = memo(function Approval({ task, rights, disabled, actions
         </div>
       )}
       {!plan && !task.targets && !!task.files.length && <p>{task.files[0].content}</p>}
-      {canDecide && (
-        <div className="row">
-          <ApprovalAction
-            compact
-            accept={false}
-            label={reject}
-            disabled={disabled}
-            onClick={() => decide('reject')}
-          />
-          {canAccept && (
-            <ApprovalAction
-              compact
-              accept
-              label={accept}
-              disabled={disabled}
-              onClick={() => decide('approve')}
-            />
-          )}
-        </div>
+      {canRevise && editing ? (
+        <Revise task={task} disabled={disabled} actions={actions} close={() => setEditing(false)} />
+      ) : (
+        (canDecide || canRevise) && (
+          <div className="review-actions">
+            {canDecide && (
+              <ApprovalAction
+                compact
+                accept={false}
+                label={reject}
+                disabled={disabled}
+                onClick={() => decide('reject')}
+              />
+            )}
+            {canRevise && (
+              <button type="button" disabled={disabled} onClick={() => setEditing(true)}>
+                需要修改
+              </button>
+            )}
+            {canAccept && (
+              <ApprovalAction
+                compact
+                accept
+                label={accept}
+                disabled={disabled}
+                onClick={() => decide('approve')}
+              />
+            )}
+          </div>
+        )
       )}
     </ApprovalCard>
   )
 })
 
+type FilePair = Task['files'][number]
+
+function Changes({ before, content }: FilePair) {
+  const hunks = useMemo(() => fileDiff(before, content), [before, content])
+  if (!hunks)
+    return (
+      <>
+        <p>改动较多，已切换到原文与候选对照。</p>
+        <details>
+          <summary>原文件</summary>
+          <pre>{before}</pre>
+        </details>
+        <details>
+          <summary>候选文件</summary>
+          <pre>{content}</pre>
+        </details>
+      </>
+    )
+  if (!hunks.length) return <p>无变化</p>
+  return hunks.map(({ oldStart, oldLines, newStart, newLines, lines }) => {
+    const groups: { kind: string; text: string[] }[] = []
+    for (const line of lines) {
+      const kind = line[0] === '+' ? 'add' : line[0] === '-' ? 'del' : 'context'
+      let current = groups.at(-1)
+      if (!current || current.kind !== kind) {
+        current = { kind, text: [] }
+        groups.push(current)
+      }
+      current.text.push(
+        kind === 'del'
+          ? `− ${line.slice(1)}`
+          : kind === 'add'
+            ? `+ ${line.slice(1)}`
+            : line.startsWith('\\')
+              ? '  末行无换行符'
+              : line
+      )
+    }
+    return (
+      <details className="patch-block" key={`${oldStart}-${newStart}`} open={hunks.length <= 2}>
+        <summary>
+          原文 {oldStart} 行起（{oldLines} 行） → 候选 {newStart} 行起（{newLines} 行）
+        </summary>
+        {keyedRows(groups, (g) => g.kind).map(({ item, rowKey }) => (
+          <pre key={rowKey} className={item.kind}>
+            {item.text.join('\n')}
+          </pre>
+        ))}
+      </details>
+    )
+  })
+}
+function FileReview({ item, single }: { item: FilePair; single: boolean }) {
+  const [expanded, expand] = useState(single)
+  return (
+    <details open={expanded} onToggle={(event) => expand(event.currentTarget.open)}>
+      <summary>{item.file}</summary>
+      {expanded && <Changes {...item} />}
+    </details>
+  )
+}
 export const Diff = memo(function Diff({ task }: { task: Task }) {
   return (
     <>
@@ -208,19 +362,9 @@ export const Diff = memo(function Diff({ task }: { task: Task }) {
       <h1>候选变更</h1>
       {task.partial && <p>内容较大，请在桌面查看完整版本。</p>}
       {!task.files.length && !task.partial && <p>生成交付候选后，这里会显示变更。</p>}
-      {task.files.map(({ file, before, content }) => {
-        const { start, end, old, next } = diffLines(before, content)
-        return (
-          <details key={file} open={task.files.length === 1}>
-            <summary>{file}</summary>
-            {!old.length && !next.length && <p>无变化</p>}
-            {!!start && <small>前 {start} 行相同</small>}
-            {!!old.length && <pre className="del">{old.map((line) => `− ${line}`).join('\n')}</pre>}
-            {!!next.length && <pre className="add">{next.map((line) => `+ ${line}`).join('\n')}</pre>}
-            {!!end && <small>后 {end} 行相同</small>}
-          </details>
-        )
-      })}
+      {task.files.map((item) => (
+        <FileReview key={item.file} item={item} single={task.files.length === 1} />
+      ))}
     </>
   )
 })

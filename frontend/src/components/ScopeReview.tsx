@@ -54,7 +54,7 @@ export function ScopeReview({
     window.desktopAPI
       ?.project?.({ action: 'scopePreview', id })
       .then((data) => {
-        if (live) setView(data as Preview)
+        if (live) setView(data)
       })
       .catch((e) => {
         if (live) fail(e.message)

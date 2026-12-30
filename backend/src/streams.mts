@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { normalizeRelativePath } from './handoffBuilder.mts'
+import { streamFormat } from './orchestration/drivers/legacyModels.mts'
 
 const roles: Record<string, string> = {
   plan: '拆解',
@@ -176,12 +177,13 @@ export function outputEvents(provider: string, emit?: (event: object) => void) {
         } else text(content)
       }
     }
-    if (provider === 'codex') {
+    const format = streamFormat(provider)
+    if (format === 'responses') {
       applyProviderCodex()
-    } else if (provider === 'neko') {
+    } else if (format === 'messages') {
       applyProviderNeko()
     } else if (
-      provider === 'dsh' &&
+      format === 'delta' &&
       ['text', 'text_delta', 'message_delta', 'text-delta'].includes(e.type ?? '')
     ) {
       text(e.text ?? (typeof e.delta === 'string' ? e.delta : e.delta?.text))

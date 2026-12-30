@@ -1,6 +1,7 @@
+import { parseRequest, type RequestOf, routeName } from '../../../packages/protocol/index.mts'
+import type { ExecutionRevision, Summary, Task, ToolEvent } from '../../../packages/protocol/tasks.mts'
 import { rpc } from './api'
-import { parseRequest, routeName, type RequestOf } from '../../../packages/protocol/index.mts'
-import type { Summary, ExecutionRevision, ToolEvent, Task } from '../../../packages/protocol/tasks.mts'
+
 export type * from '../../../packages/protocol/tasks.mts'
 export const revisionTitle = (item: ExecutionRevision) =>
   ({
@@ -240,6 +241,8 @@ export const reasons: Record<string, string> = {
   INVALID_FILE_BLOCKS: '成员没有交付可解析的文件，请缩小单次交付范围。',
   WRITE_OUT_OF_SCOPE: '交付路径和计划不符，未写入项目。',
   INVALID_SYNTAX: '候选文件语法检查失败。',
+  TYPE_CHECK_FAILED: '候选文件类型检查失败。',
+  DRAFT_CHECK_FAILED: '草稿中的断言与测试数据矛盾，尚未执行测试。',
   INVALID_PYTEST: '请选择纯 Python 业务模块，保留原有测试、配置与依赖。',
   PYTHON_UNAVAILABLE: '请检查宿主 Python 解释器、原生工作区和 .py 文件范围。',
   PYTHON_OPT_IN_REQUIRED: '请先选择 Python 验收方式。',
@@ -262,6 +265,14 @@ export const reasons: Record<string, string> = {
   DAILY_CALL_LIMIT: '今日或成员调用次数已达上限，请在分工与成本中核对。',
   DAILY_COST_LIMIT: '今日或成员费用预留超过上限。',
   DAILY_COST_UNKNOWN: '当前或此前调用缺少可核定的价格，无法安全预留每日费用。',
+  CALL_LIMIT: '剩余调用次数不足以完成计划，请核对已使用次数。',
+  GRANT_CALL_LIMIT: '本次授权的调用次数已用完。',
+  TIME_LIMIT: '任务已达到执行时限。',
+  TOKEN_LIMIT: '可用 Token 不足。',
+  COST_LIMIT: '剩余金额不足以预留下一次调用，请核对上限及待核账费用。',
+  NO_QUOTE: '当前连接没有可验证的报价，已暂停执行。',
+  PROJECT_TYPES_APPROVAL: '请确认本机跨目录类型检查的读取范围。',
+  COMPANION_APPROVAL: '确认计划后将在隔离副本运行已有配套测试。',
   BUDGET_EXCEEDED:
     '本任务预算不足。请核对调用次数、时限、Token 和资源账本中的费用预留。支持续作时，可在本任务中确认修订计划。',
   PINNED_MEMBER_UNAVAILABLE: '指定成员当前不可用。',

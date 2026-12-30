@@ -1,18 +1,25 @@
-import { required } from '../required.mts'
-import type { JobState, JobRecord, RecordedCall, AuxiliaryOperation, TurnResult } from '../contracts.mjs'
-import type { SqlStore } from '../contracts.mjs'
-import { errorInfo } from '../errorInfo.mts'
-import { sameSecret } from '../runtimeSafety.mts'
-import { tcpPort } from '../tcpPort.mts'
-import { createServer } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { recordResult, receiptId } from './settlement.mts'
-import { transition } from './workflow.mts'
-import { interruptReceipt } from './cliContract.mts'
-import { confirmStopped, countedCalls } from './recovery.mts'
+import { createServer } from 'node:http'
+import type {
+  AuxiliaryOperation,
+  JobRecord,
+  JobState,
+  RecordedCall,
+  SqlStore,
+  TurnResult,
+} from '../contracts.mjs'
+import { errorInfo } from '../errorInfo.mts'
+import { required } from '../required.mts'
+import { sameSecret } from '../runtimeSafety.mts'
+import { catSeat } from '../storage.mts'
+import { tcpPort } from '../tcpPort.mts'
 import { childWorkspace, draftFiles } from './childDraft.mts'
+import { registration } from './drivers/catalog.mts'
+import { interruptReceipt } from './drivers/cliContract.mts'
 import { hasMemberConsent } from './memberConsent.mts'
-import { catSeat } from '../store.mts'
+import { confirmStopped, countedCalls } from './recovery.mts'
+import { receiptId, recordResult } from './settlement.mts'
+import { transition } from './workflow.mts'
 
 const tools = {
   neko_spawn_subtask: { requestId: 'string', agentId: 'string', goal: 'string' },
@@ -206,11 +213,10 @@ export async function taskOperations({
   signal: AbortSignal
   book: ReturnType<typeof import('./engine/reservation.mts').createReservation>
 }) {
-  const taskId = task.id,
-    initial = task.orchestration
+  const { id: taskId, orchestration: initial } = task
   const parentNode = initial.plan?.nodes.find((n) => n.id === parent.nodeId)
   const grant =
-    (parent.agentId === 'codex' || parent.origin === 'simulation') &&
+    (registration(parent.agentId)?.supportsSubtasks || parent.origin === 'simulation') &&
     parentNode?.role !== 'reviewer' &&
     parentNode?.duty !== 'reviewer' &&
     env.NEKO_SUBTASKS_ENABLED === '1' &&

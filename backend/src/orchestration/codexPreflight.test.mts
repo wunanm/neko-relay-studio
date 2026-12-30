@@ -1,7 +1,8 @@
-import { required } from '../required.mts'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openTurn } from './codexAgent.mts'
+import { test } from 'node:test'
+import { required } from '../required.mts'
+import { openTurn } from './drivers/codex/agent.mts'
+
 const options = { beforeTurn: () => true, workspacePath: '', handoffPrompt: '', model: 'fixture' }
 
 test('Codex / retry an empty preflight once, preserve existing thread and dispatch exactly once', async () => {

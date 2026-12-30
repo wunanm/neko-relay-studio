@@ -1,20 +1,21 @@
-import { memoryDir } from './memoryAssets.mts'
 import path from 'node:path'
-import { tcpPort } from '../backend/src/tcpPort.mts'
+import type { BrowserCapture, BrowserRequest } from '../backend/src/orchestration/browserCases.mts'
 import { createRelayServer } from '../backend/src/server.mts'
-import { phoneOptions } from './phoneTls.mts'
-import { memberCenter } from './memberCenter.mts'
+import { tcpPort } from '../backend/src/tcpPort.mts'
+import type { StartOptions } from './engineHost.mts'
 import { rpcPeer } from './enginePort.mts'
+import { engineParent } from './engineTransport.mts'
+import { memberCenter } from './memberCenter.mts'
+import { memoryDir } from './memoryAssets.mts'
+import { phoneOptions } from './phoneTls.mts'
 import { directoryLeases } from './terminalDirectories.mts'
 
-import type { StartOptions } from './engineHost.mts'
-import type { BrowserCapture, BrowserRequest } from '../backend/src/orchestration/browserCases.mts'
 type Server = Awaited<ReturnType<typeof createRelayServer>>
 let server: Server | null,
   center: ReturnType<typeof memberCenter>,
   online = true
-import { parentPort } from 'node:worker_threads'
-const parent = parentPort ?? process.parentPort
+
+const parent = engineParent()
 function running() {
   if (!server) throw Error('后台服务尚未启动')
   return server
@@ -28,6 +29,8 @@ type Operations = {
   phone: [Parameters<NonNullable<Server['desktopPhone']>>[0]]
   workspaceDirectory: [string, string]
   releaseDirectory: [string]
+  heartbeat: []
+  workingSet: []
   maintenanceIdle: []
   online: [boolean]
   shutdown: []
@@ -68,7 +71,12 @@ const peer: ReturnType<typeof rpcPeer<Operations>> = rpcPeer<Operations>(
           orchestration: {
             pythonExecutable,
             pickAcp,
-            phone: phoneOptions(profile, encryption, (cert: string) => peer.call('certificate', [cert])),
+            phone: {
+              ...phoneOptions(profile, encryption, (cert: string) => peer.call('certificate', [cert])),
+              onChange() {
+                void peer.call('phoneChanged').catch(() => {})
+              },
+            },
             memberHub: center,
             browser,
             isOnline: () => online,
@@ -102,6 +110,8 @@ const peer: ReturnType<typeof rpcPeer<Operations>> = rpcPeer<Operations>(
     },
     workspaceDirectory: ([id, callId], signal) => directories.open(id, callId, signal),
     releaseDirectory: ([token]) => directories.release(token),
+    heartbeat: () => true,
+    workingSet: () => ({ pid: process.pid, bytes: process.memoryUsage.rss() }),
     maintenanceIdle: () => running().maintenanceIdle(),
     online: ([state]) => {
       online = state
@@ -113,5 +123,4 @@ const peer: ReturnType<typeof rpcPeer<Operations>> = rpcPeer<Operations>(
     },
   }
 )
-if (parentPort) parentPort.on('message', peer.receive)
-else process.parentPort.on('message', ({ data }) => void peer.receive(data))
+parent.on('message', ({ data }) => void peer.receive(data))

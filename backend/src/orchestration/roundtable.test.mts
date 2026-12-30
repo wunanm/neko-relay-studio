@@ -1,13 +1,13 @@
-import { required } from '../required.mts'
-import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { fixture } from './fixture.mts'
-import { readMinutes } from './roundtable.mts'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { required } from '../required.mts'
 import { changeLimits, consultationPlanIssue, installBudgets } from './dailyBudget.mts'
+import { fixture } from './fixture.mts'
 import { installLedger } from './ledger.mts'
+import { readMinutes } from './roundtable.mts'
 
 const index = 'orchestration/channels'
 const usage = { input: 12, output: 5 }
@@ -372,4 +372,30 @@ test('minutes reject duplicate or excessive fields, ambiguous objects and empty 
   ])
     assert.equal(readMinutes(invalid), undefined)
   assert.deepEqual(required(readMinutes(`喵！\n${data}\n以上是会议纪要。`), 'readMinutes').minutes, minutes)
+})
+
+test('roundtable / bounded excerpts stay out of transcripts and cannot follow another recipient', async (t) => {
+  const { request, url, ask, calls } = await setup(t, () => answer('独立结论'), 2)
+  const form = ask(1, false)
+  const recipients = form.relay.members
+  const items = [{ name: '发言 1', text: '背景示例-仅本轮' }]
+  const background = { kind: 'history', recipients, items }
+  for (const patch of [
+    { recipients: recipients.slice().reverse() },
+    { recipients: [recipients[0]] },
+    { items: [...items, ...items] },
+    { items: [{ ...items[0], text: 'x'.repeat(601) }] },
+    { kind: 'files', binding: 'wrong' },
+    { path: '.env' },
+    { items: [{ ...items[0], path: '.env' }] },
+    { items: Array.from({ length: 5 }, (_, i) => ({ name: String(i), text: 'x' })) },
+  ])
+    await request(url, { ...form, relay: { ...form.relay, background: { ...background, ...patch } } }, 400)
+  assert.equal(calls.length, 0)
+  const result = await request(url, { ...form, relay: { ...form.relay, background } })
+  assert.equal(calls.length, 2)
+  for (const call of calls) assert.match(call.prompt, /背景示例-仅本轮/)
+  assert.doesNotMatch(JSON.stringify(result.messages), /背景示例-仅本轮/)
+  await request(url, ask(1, false))
+  for (const call of calls.slice(2)) assert.doesNotMatch(call.prompt, /背景示例-仅本轮/)
 })

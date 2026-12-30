@@ -1,8 +1,7 @@
-import { useCallback } from 'react'
-import { useOnChange } from '../useOnChange'
-import { useEffect, useRef, useState } from 'react'
-import { ask } from './interaction'
 import { ScanSearch } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useOnChange } from '../useOnChange'
+import { ask } from './interaction'
 import './ProjectRun.css'
 
 const labels = {
@@ -130,11 +129,11 @@ function PythonPreparation({ root }: { root: string }) {
     lock(true)
     fail('')
     try {
-      const next = (await window.desktopAPI.project({
+      const next = await window.desktopAPI.project({
         action: 'preparePython',
         root,
         body: { digest: view?.digest, confirmed, online },
-      })) as Preparation
+      })
       update(next)
     } catch (e) {
       fail((e as Error).message.replace(/^.*?Error: /, ''))
@@ -225,7 +224,7 @@ export function useProjectInspection(active: boolean, workspace: string, native:
     setBusy(true)
     setError('')
     try {
-      const scan = (await bridge({ action: 'inspect', root })) as Inspection
+      const scan = await bridge({ action: 'inspect', root })
       if (id === rev.current) setReport(scan)
     } catch {
       if (id === rev.current) setError('无法识别工程，请检查目录是否可访问后重试。')

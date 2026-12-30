@@ -15,7 +15,7 @@ const { recentCost, receiptCost, callsInRoom, missingReceipts, inProgress } = aw
 )
 const phase = 'usage_recorded'
 test('咨询估算精确到微元，实付零元优先，额度不折算为金额', () => {
-  const estimated = { phase, reference: { micros: 20 } }
+  const estimated = { phase, billed: null, reference: { micros: 20 } }
   assert.equal(receiptCost(estimated), '约 ¥0.00002（参考估算，非最终账单）')
   assert.equal(receiptCost({ ...estimated, billed: 0 }), '已核定 ¥0.00')
   assert.equal(receiptCost({ phase, quota: true }), '额度消耗')
@@ -27,7 +27,7 @@ test('最近回执的估算、核定、额度与未核定各自汇总，排除�
     { phase, billed: 1000000 },
     { phase, quota: true },
     { phase },
-    { phase, reference: { micros: 12000 } },
+    { phase, billed: null, reference: { micros: 12000 } },
     { phase, reference: { micros: 13000 } },
     { phase: 'pending_usage' },
     { phase: 'released' },

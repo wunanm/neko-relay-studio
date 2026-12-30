@@ -17,6 +17,25 @@ export interface Registration {
   planning?: boolean
   experimental?: boolean
   supportsMcp?: boolean
+  supportsSubtasks?: boolean
+  promptDialect?: 'assembly' | 'markup' | 'tools'
+  triageLowCost?: boolean
+  defaultEffort?: (model: string, planning: boolean) => string | undefined
+  bayesFamily?: (
+    model: string,
+    provider: string | undefined,
+    connection: string,
+    agent: string
+  ) => string | undefined
+  familyAgent?: (family: string) => string
+  sharedHealth?: readonly string[]
+  receiptLookup?: 'codex_thread_read'
+  recoverReply?: typeof import('./codex/receipt.mts').recoverReply
+  createWorkerAgent?: (
+    call: { agentId: string; modelId: string },
+    effort: string | undefined,
+    tools: import('./shared/text.mts').NativeTurn
+  ) => Promise<import('../turnWorker.mts').TurnAgent | undefined>
   id?: string
   prefix?: string
   member?: string
@@ -135,3 +154,32 @@ export function skillTarget(agent: RuntimeMember) {
   const skill = registration(agent.agentId)?.skill
   return skill === 'self' ? agent.agentId : skill
 }
+
+export async function createWorkerAgent(
+  tools: import('./shared/text.mts').NativeTurn,
+  call: { agentId: string; modelId: string },
+  effort?: string
+) {
+  return registration(call.agentId)?.createWorkerAgent?.(call, effort, tools)
+}
+export function lowCostModel(agent: RuntimeMember) {
+  return (
+    agent.reasoningEffort === 'low' ||
+    agent.effort === 'low' ||
+    (!agent.reasoningEffort && registration(agent.agentId)?.triageLowCost === true) ||
+    /(?:^|[-_.:/])(?:flash|haiku|low|hydrogen)(?:$|[-_.:/])/i.test(agent.modelId ?? '')
+  )
+}
+export function modelFamily(agent: RuntimeMember) {
+  const model = agent.modelId?.toLowerCase()
+  if (!model) return
+  if (/(?:^|[/:])(?:gpt|o[1-9]|codex)/.test(model)) return 'gpt'
+  return model.match(/(?:^|[/:])(claude|gemini|deepseek|kimi|qwen|llama|mistral|grok)/)?.[1]
+}
+export const uncertainHealth = new Set(['CODEX_NOT_READY', 'NEKO_QUOTA_UNKNOWN', 'RESOURCE_CHECK_FAILED'])
+export const driverFailures = [
+  ...catalog.flatMap((entry) => entry.sharedHealth ?? []),
+  'NEKO_MODEL_UNAVAILABLE',
+  'CHATGPT_LOGIN_REQUIRED',
+  'CODEX_NOT_READY',
+]

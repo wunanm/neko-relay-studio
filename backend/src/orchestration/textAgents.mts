@@ -1,12 +1,12 @@
 import { createAgent as bailian } from './drivers/bailian/agent.mts'
 import { enabledAccount, createAgent as kimi } from './drivers/kimi/agent.mts'
 import { localAgent } from './drivers/local/agent.mts'
-import { fishTurn } from './fishTools.mts'
+import { toolTurn } from './toolExchange.mts'
 
 const factories = {
   moonshot: kimi,
   bailian: (connection: Parameters<typeof bailian>[0], direct: Parameters<typeof bailian>[1]) =>
-    bailian(connection, direct, fishTurn),
+    bailian(connection, direct, toolTurn),
 }
 export function textAgents(env: NodeJS.ProcessEnv, bindings: object[] = [], resource?: object) {
   const accounts = bindings as Partial<Parameters<typeof kimi>[0]>[]

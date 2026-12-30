@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { ChatBody, JobRecord, SqlStore } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mts'
 import { required, storedText } from '../required.mts'
+import { installCoreSchema } from './apiSchema.mts'
 import { prepareLibrary } from './channelLibrary.mts'
 import { boundRoot, preferenceChange } from './channelPreferences.mts'
 import { deliver } from './channelSchema.mts'
@@ -21,7 +22,7 @@ import { uiPreferences, uiRecord } from './desktopPreferences.mts'
 import type { ChannelDirectory } from './drivers/channelMembers.mts'
 import { installExperience } from './experience.mts'
 import { installFlights } from './flights.mts'
-import { installLedger, readLedger, recordUsage } from './ledger.mts'
+import { readLedger, recordUsage } from './ledger.mts'
 import { createMobileHandoffs } from './mobileHandoff.mts'
 import { installNotifications } from './notifications.mts'
 import { ownership } from './ownership.mts'
@@ -30,17 +31,17 @@ import { installRecycle, recycle } from './recycle.mts'
 import { relayDiscussion } from './relayApproval.mts'
 import { createRoom } from './room.mts'
 import type { Activity, Body } from './roomTypes.mjs'
+import { checkExpiredCommand, maintainStorage } from './storageMaintenance.mts'
+import { parseHeader, readHeader as readTaskHeader, type TaskHeader } from './taskHeader.mts'
 import { indexTask, installSearch, searchChannels, searchTasks, taskList } from './taskIndex.mts'
 import {
   installTaskStorage,
   migrateTaskStorage,
-  packTask,
+  packCurrentTask,
   readEvents,
   readStoredTask,
   unpackTask,
 } from './taskStorage.mts'
-import { parseHeader, readHeader as readTaskHeader, type TaskHeader } from './taskHeader.mts'
-import { collectTaskObjects } from './taskObjectRefs.mts'
 import { installTerminalJournal } from './terminalJournal.mts'
 
 // Read earlier review verdicts without rewriting stored events or usage.
@@ -111,16 +112,13 @@ export function createApiStore(
     owner: ReturnType<typeof ownership> | undefined
   let maintenance: ReturnType<typeof setInterval> | undefined
   let activeAt = Date.now()
-  let collected = ''
-  function maintenanceIdle() {
+  function maintenanceIdle(startup = false) {
     const db = connectionForStore()
     const now = new Date()
-    const day = now.toISOString().slice(0, 10)
-    if (db.isTransaction || day === collected || now.getTime() - activeAt < 30000) return
+    if (db.isTransaction || (!startup && now.getTime() - activeAt < 30000)) return
     try {
       db.exec('PRAGMA busy_timeout=0')
-      collectTaskObjects(db, now)
-      collected = day
+      maintainStorage(db, now)
     } catch (error) {
       console.warn('任务对象回收稍后重试', errorInfo(error).code ?? errorInfo(error).name)
     } finally {
@@ -178,36 +176,19 @@ export function createApiStore(
       mkdirSync(path.dirname(file), { recursive: true })
       const connection = new DatabaseSync(file)
       try {
-        connection.exec(`
-          PRAGMA busy_timeout=5000;
-          PRAGMA journal_mode=WAL;
-          PRAGMA synchronous=FULL;
-          PRAGMA foreign_keys=ON;
-          CREATE TABLE IF NOT EXISTS desktop_preferences(name TEXT PRIMARY KEY,value TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS core_tasks(id TEXT PRIMARY KEY, body TEXT NOT NULL);
-          CREATE TABLE IF NOT EXISTS core_index_queue(
-            task_id TEXT PRIMARY KEY REFERENCES core_tasks(id) ON DELETE CASCADE
-          );
-          CREATE TABLE IF NOT EXISTS core_screenshots(
-            task_id TEXT NOT NULL REFERENCES core_tasks(id) ON DELETE CASCADE,
-            image_id TEXT NOT NULL, jpeg BLOB NOT NULL, PRIMARY KEY(task_id, image_id)
-          );
-          CREATE TABLE IF NOT EXISTS core_writebacks(
-            task_id TEXT PRIMARY KEY REFERENCES core_tasks(id), token TEXT NOT NULL, body TEXT NOT NULL
-          );
-          CREATE TABLE IF NOT EXISTS core_commands(
-            scope TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, response TEXT NOT NULL
-          );
-        `)
-        installLedger(connection)
+        installCoreSchema(connection)
         installChannels(connection)
+        connection.exec('BEGIN IMMEDIATE')
         installTaskStorage(connection)
+        connection.exec('COMMIT')
         migrateTaskStorage(connection)
         installSearch(connection, (body: unknown) => parseTask(connection, storedText(body)))
+        connection.exec('BEGIN IMMEDIATE')
         installRecycle(connection)
         installBudgets(connection)
         notices = installNotifications(connection)
         terminal = installTerminalJournal(connection)
+        connection.exec('COMMIT')
         if (file !== ':memory:') {
           owner = ownership(file, DatabaseSync)
           room.recover(connection, owner)
@@ -215,11 +196,18 @@ export function createApiStore(
         }
         experience = installExperience(connection, true, { strategy: 'bayes' })
         database = connection
-        if (file !== ':memory:') maintenance = setInterval(maintenanceIdle, 60_000).unref()
+        if (file !== ':memory:') {
+          maintenanceIdle(true)
+          maintenance = setInterval(maintenanceIdle, 60_000).unref()
+        }
         for (const row of connectionForStore().prepare('SELECT task_id FROM core_index_queue').all())
           refreshIndex(storedText(row.task_id))
       } catch (error) {
-        connection.close()
+        try {
+          if (connection.isTransaction) connection.exec('ROLLBACK')
+        } finally {
+          connection.close()
+        }
         throw error
       }
     },
@@ -310,7 +298,13 @@ export function createApiStore(
       if (!result.changes) throw Error('找不到原写回记录')
     },
     hasCommand(scope: string) {
-      return Boolean(connectionForStore().prepare('SELECT 1 FROM core_commands WHERE scope=?').get(scope))
+      return Boolean(
+        connectionForStore()
+          .prepare(
+            'SELECT 1 FROM core_commands WHERE scope=? UNION ALL SELECT 1 FROM core_expired_commands WHERE scope=?'
+          )
+          .get(scope, scope)
+      )
     },
     budgets(input: unknown, ids: string[]) {
       const policy = input
@@ -502,6 +496,7 @@ export function createApiStore(
           }
           task = parseTask(connectionForStore(), storedText(prior.response))
         } else {
+          if (scope) checkExpiredCommand(connectionForStore(), scope, fingerprint)
           const applied = apply(connectionForStore())
           if (!applied) {
             connectionForStore().exec('ROLLBACK')
@@ -509,7 +504,7 @@ export function createApiStore(
           }
           activeAt = Date.now()
           task = applied
-          const json = packTask(connectionForStore(), task)
+          const json = packCurrentTask(connectionForStore(), task, !!scope)
           reindex =
             indexed.has(task.orchestration.status) ||
             indexed.has(
@@ -531,8 +526,8 @@ export function createApiStore(
             connectionForStore().prepare('INSERT OR IGNORE INTO core_index_queue VALUES(?)').run(task.id)
           if (scope)
             connectionForStore()
-              .prepare('INSERT INTO core_commands VALUES (?, ?, ?)')
-              .run(scope, fingerprint, json)
+              .prepare('INSERT INTO core_commands(scope,fingerprint,response,created_at) VALUES (?, ?, ?, ?)')
+              .run(scope, fingerprint, json, new Date().toISOString())
         }
         connectionForStore().exec('COMMIT')
         if (delivery && task.channelId) room.changed(task.channelId, [delivery])

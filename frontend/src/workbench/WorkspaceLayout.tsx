@@ -1,23 +1,23 @@
-import { uiPreferences } from '../services/uiPreferences'
-import { ensureValue } from '../viewValues'
-import { ErrorBoundary } from '../components/ErrorBoundary'
-import type { CoreView } from '../components/CoreDesk'
-import { CorePulse, discussionTask } from '../components/CoreWorkbench'
-import { sceneFor } from '../components/SceneGallery'
+import '../styles/dialogs.css'
 import {
-  MessageSquare,
-  PanelRight,
   FileDiff,
   FolderTree,
   Globe,
+  MessageSquare,
+  PanelRight,
   Terminal as TerminalIcon,
 } from 'lucide-react'
+import React from 'react'
+import type { CoreView } from '../components/CoreDesk'
+import { CorePulse, discussionTask } from '../components/CoreWorkbench'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { SceneContext } from '../components/NekoIcons'
 import { NekoRail } from '../components/NekoRail'
-
-import React from 'react'
-import type { Workspace, PaneTab } from './useWorkspace'
+import { sceneFor } from '../components/SceneGallery'
+import { readPaneWidth, uiPreferences } from '../services/uiPreferences'
+import { ensureValue } from '../viewValues'
 import { renderPaneContent } from './pane'
+import type { PaneTab, Workspace } from './useWorkspace'
 export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; view: CoreView }) {
   const {
     health,
@@ -41,11 +41,9 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
     activeText,
     taskComments,
   } = workspace
-  const [ratio, resize] = React.useState(() =>
-    Math.min(68, Math.max(32, Number(uiPreferences.getItem('neko:split')) || 50))
-  )
+  const [ratio, resize] = React.useState(() => 100 - readPaneWidth())
   React.useEffect(() => {
-    const timer = setTimeout(() => uiPreferences.setItem('neko:split', String(ratio)), 160)
+    const timer = setTimeout(() => uiPreferences.setItem('neko:pane-percent', String(100 - ratio)), 160)
     return () => clearTimeout(timer)
   }, [ratio])
   const renderTabButtons = (active: PaneTab, onSelect: (t: PaneTab) => void) => {
@@ -197,8 +195,8 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
               tabIndex={0}
               aria-label="调整分屏比例"
               aria-orientation="vertical"
-              aria-valuemin={32}
-              aria-valuemax={68}
+              aria-valuemin={35}
+              aria-valuemax={65}
               aria-valuenow={Math.round(ratio)}
               className="split-grip"
               onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
@@ -208,13 +206,13 @@ export function WorkspaceLayout({ workspace, view }: { workspace: Workspace; vie
                     e.currentTarget.parentElement,
                     'e.currentTarget.parentEl'
                   ).getBoundingClientRect()
-                  resize(Math.max(32, Math.min(68, (100 * (e.clientX - r.left)) / r.width)))
+                  resize(Math.max(35, Math.min(65, (100 * (e.clientX - r.left)) / r.width)))
                 }
               }}
               onDoubleClick={() => resize(50)}
               onKeyDown={(e) => {
                 if (['ArrowLeft', 'ArrowRight'].includes(e.key))
-                  resize(Math.max(32, Math.min(68, ratio + (e.key === 'ArrowLeft' ? -2 : 2))))
+                  resize(Math.max(35, Math.min(65, ratio + (e.key === 'ArrowLeft' ? -2 : 2))))
               }}
             />
           )}

@@ -1,52 +1,49 @@
-:root {
-  --bg-0: #09090b;
-  --bg-1: #0e0f12;
-  --bg-2: #15171c;
-  --bg-hover: #1c1f26;
-  --line: rgba(255, 255, 255, 0.075);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --fg-0: #f4f4f6;
-  --fg-1: #a1a7b5;
-  --fg-2: #687082;
+@layer reset {
+  * {
+    box-sizing: border-box;
+  }
 
-  --pink: #f472b6;
-  --teal: #2dd4bf;
-  --gold: #fbbf24;
-  --add-bg: rgba(16, 185, 129, 0.12);
-  --add-fg: #6ee7b7;
-  --del-bg: rgba(244, 63, 94, 0.12);
-  --del-fg: #fda4af;
+  html,
+  body,
+  #root {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-0);
+    color: var(--fg-0);
+    font-family: "Inter", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+    font-size: 12.5px;
+  }
+
+  code,
+  pre,
+  .mono {
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: var(--bg-0);
-  color: var(--fg-0);
-  font-family: "Inter", -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  font-size: 13px;
-  -webkit-font-smoothing: antialiased;
-}
-
-button,
-input,
-textarea,
-select {
-  font-family: inherit;
-  font-size: 12.5px;
-}
-
-code,
-pre,
-.mono {
-  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+.orca-app-root {
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ============ Orca IDE 极简全屏框架 ============ */
@@ -55,6 +52,10 @@ pre,
   grid-template-columns: 232px 1fr;
   height: 100vh;
   width: 100vw;
+}
+
+.orca-app-root.is-desktop .orca-ide {
+  height: calc(100vh - 34px);
 }
 
 .orca-sidebar {
@@ -469,4 +470,112 @@ pre,
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.desktop-titlebar {
+  height: 34px;
+  background: var(--titlebar-surface);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 0 140px 0 12px;
+  -webkit-app-region: drag;
+  user-select: none;
+  flex-shrink: 0;
+}
+:root[data-platform="darwin"] .desktop-titlebar {
+  padding-inline: 84px 12px;
+}
+:root[data-platform="linux"] .desktop-titlebar {
+  padding-inline: 12px;
+}
+.desktop-titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-right: 5px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-1);
+}
+.desktop-titlebar-brand .desktop-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 25px;
+  -webkit-app-region: no-drag;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  cursor: pointer;
+  color: var(--lav);
+  background: rgba(245, 163, 211, 0.13);
+}
+.desktop-titlebar .ph-trigger,
+.desktop-titlebar .mt-launch {
+  min-height: 25px;
+}
+.desktop-titlebar .desktop-tag svg {
+  display: none;
+}
+.desktop-titlebar-brand .crumb {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Leave the native caption buttons and the route back to chat usable at high zoom. */
+@media (max-width: 720px) {
+  .desktop-titlebar .ph-trigger:where(:has(+ .ph-disconnect)) span {
+    display: none;
+  }
+}
+@media (max-width: 660px) {
+  .desktop-titlebar:has(.ph-disconnect) .mt-launch {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 560px) {
+  .desktop-titlebar-brand .crumb,
+  .desktop-titlebar .ph-disconnect span {
+    display: none;
+  }
+  .desktop-titlebar .mt-launch {
+    font-size: 0;
+    gap: 0;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 460px) {
+  .desktop-titlebar .desktop-titlebar-brand > span,
+  .desktop-titlebar .ph-trigger span,
+  .desktop-titlebar:has(.ph-disconnect) .desktop-tag span {
+    display: none;
+  }
+  .desktop-titlebar .ph-trigger {
+    padding-inline: 6px;
+  }
+  .desktop-titlebar .ph-disconnect {
+    margin-left: 4px;
+    padding-inline: 9px;
+  }
+  .desktop-titlebar:has(.ph-disconnect) .desktop-tag {
+    width: 27px;
+    padding: 0;
+  }
+  .desktop-titlebar:has(.ph-disconnect) .desktop-tag svg {
+    display: block;
+  }
+}
+@media (max-width: 380px) {
+  .desktop-titlebar:has(.ph-disconnect) .desktop-titlebar-brand:has(.desktop-tag) .tiny-gem,
+  .desktop-titlebar .ph-disconnect::before {
+    display: none;
+  }
 }

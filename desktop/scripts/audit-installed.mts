@@ -1,9 +1,10 @@
 // Compare installed runtime files with the source and built assets on the same platform.
 // Only counts and the tree digest go into the portable report.
 import assert from 'node:assert/strict'
-import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { readFile, readdir, realpath } from 'node:fs/promises'
+import { readdir, readFile, realpath } from 'node:fs/promises'
+import path from 'node:path'
+import { compilerDeclaration, nodeTypeFiles } from '../../backend/src/orchestration/hostTypes.mts'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const digest = (buffer: Buffer | string) => createHash('sha256').update(buffer).digest('hex')
@@ -23,7 +24,7 @@ export async function inventory(app: string) {
   const { runtimeFiles, frontendFiles, runtimeContent } = await import('./runtimeFiles.mts')
   const traced = await runtimeFiles(root),
     web = await frontendFiles(root)
-  const expected = new Set([...traced, ...web])
+  const expected = new Set([...traced, ...web, compilerDeclaration, ...(await nodeTypeFiles(root))])
   for (const file of [
     'backend/src/orchestration/projectTests.mjs',
     'backend/src/orchestration/targetRunners.mjs',
@@ -31,6 +32,8 @@ export async function inventory(app: string) {
     'frontend/dist/sprites/helium-idle.webp',
     'frontend/dist/sprites/helium-atlas.webp',
     'backend/node_modules/smol-toml/dist/index.cjs',
+    'backend/node_modules/@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js',
+    'desktop/node_modules/playwright-core/lib/utilsBundleImpl/index.js',
   ]) {
     assert.ok((await readFile(path.join(app, file))).length > 0)
   }
@@ -49,6 +52,13 @@ export async function inventory(app: string) {
     if (file !== 'desktop/release.json' && file !== 'package.json') {
       assert.ok(
         expected.delete(file) ||
+          /^backend\/node_modules\/@vue\/compiler-sfc\/(?:LICENSE|dist\/compiler-sfc\.esm-browser\.js)$/.test(
+            file
+          ) ||
+          /^desktop\/node_modules\/playwright-core\/(?:LICENSE|ThirdPartyNotices\.txt|lib\/utilsBundleImpl\/index\.js)$/.test(
+            file
+          ) ||
+          /^node_modules\/typescript\/(?:LICENSE\.txt|lib\/(?:_tsc\.js|lib[.\w-]*\.d\.ts))$/.test(file) ||
           /^(?:desktop\/node_modules\/(?:node-pty|node-forge)|backend\/node_modules\/(?:onnxruntime-web|onnxruntime-common|@huggingface\/tokenizers|smol-toml|esbuild|semver|quickjs-emscripten-core|@jitl\/(?:quickjs-ffi-types|quickjs-wasmfile-release-sync)))\//.test(
             file
           ) ||

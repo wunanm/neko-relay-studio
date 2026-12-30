@@ -1,21 +1,22 @@
 import path from 'node:path'
 import type { JobRecord, JobState } from '../../contracts.mjs'
 import { required } from '../../required.mts'
-import { checkLaunchBudget, firstPlanApproval } from '../desktopLaunch.mts'
+import { checkCompanionBilling, checkLaunchBudget, firstPlanApproval } from '../desktopLaunch.mts'
 import { verifyDirectories } from '../directoryOps.mts'
 import { documentContext } from '../engine.mts'
 import { requireEnvironment } from '../environment.mts'
 import { checkDiscovery, discoveryAccess } from '../exploration.mts'
 import { checkOperations, checkOpsBase } from '../fileOps.mts'
 import { recordWriteback } from '../incremental.mts'
+import { sameTest } from '../localReview.mts'
 import { hasMemberConsent, incompatibleAcpWrite } from '../memberConsent.mts'
-import { assignedTo } from '../scheduler.mts'
 import { integratedFiles, verifyContributors } from '../merge.mts'
 import { authorizeNative, verifyNativeProject } from '../native.mts'
 import { planDigest } from '../planner.mts'
 import { applyProject, snapshot } from '../project.mts'
 import { projectTree } from '../projectScripts.mts'
 import { checkExtras, includeExtras } from '../reviewedChanges.mts'
+import { assignedTo } from '../scheduler.mts'
 import { fail, hash, text } from '../taskDefinition.mts'
 import { transition } from '../workflow.mts'
 import { loadBaseline } from '../workspace/baseline.mts'
@@ -73,6 +74,10 @@ export function taskApproval(
     }
     if (action === 'approval') {
       validateApprovalInput()
+      if (input.gate === 'plan' && input.decision === 'approve') {
+        confirmLocalChecks(current)
+        verifyPlanConsent(current)
+      }
     }
     const { gate, planVersion, planHash, subjectHash, decision, note, reason } = input
     if ([note, reason].some((v) => v != null && typeof v !== 'string'))
@@ -82,6 +87,12 @@ export function taskApproval(
       { type: action, gate, planVersion, planHash, subjectHash, decision, note, reason },
       ctx
     )
+    if (action === 'approval' && gate === 'plan' && decision === 'approve') {
+      const stamp = current.orchestration.approvals.at(-1)
+      if (stamp && prev.planning?.projectTypes) stamp.reviewedProjectTypes = true
+      if (stamp && prev.planning?.companionTest)
+        stamp.reviewedCompanion = structuredClone(prev.planning.companionTest)
+    }
     function recordApprovalDecisions() {
       if (action === 'approval' && decision === 'approve' && prev.project?.reviewedExtras) {
         current.orchestration.decisions.push({
@@ -123,13 +134,13 @@ export function taskApproval(
     if (approvedEnvironment) state.environment = approvedEnvironment
   }
 
-  function checkNativeWriters(state: JobState) {
+  function checkNativeWriters(state: JobState, consent: boolean, pool = agents) {
     const writers = state.plan.nodes
       .filter((n) => n.writeScope.length)
       .map((node) => {
         const id = assignedTo(state, node)
-        const writer = agents.find((a) => a.agentId === id)
-        if ((!writer && id && state.acpBindings?.[id]) || (writer && !hasMemberConsent(state, writer)))
+        const writer = pool.find((a) => a.agentId === id)
+        if (consent && (!writer || !hasMemberConsent(state, writer)))
           fail(409, 'MEMBER_CONSENT', '开发成员的连接或账号已变更。请重新创建任务并确认授权。')
         if (writer && incompatibleAcpWrite(state, writer))
           fail(
@@ -145,6 +156,35 @@ export function taskApproval(
       fail(400, 'NATIVE_UNAVAILABLE', '同文件协作或文件操作的全部写入者都需要原生工作区。')
   }
 
+  function confirmLocalChecks(job: JobRecord) {
+    const s = job.orchestration,
+      p = s.planning,
+      test = p?.companionTest
+    if (!test && !p?.projectTypes) return
+    if (actor !== 'desktop' || !p.conversationExecution || !s.project || !s.launch?.binding || !job.channelId)
+      fail(403, 'PROJECT_CONSENT', '请在桌面端核对当前项目和检查权限。')
+    const room = store.channel(job.channelId)
+    if (
+      room.revision !== s.launch.channelRevision ||
+      room.preferences?.project?.id !== s.launch.binding ||
+      store.boundRoot(job.channelId) !== job.workspacePath
+    )
+      fail(409, 'CHANNEL_CHANGED', '项目绑定或会话成员已变化，请重新发起任务。')
+    if (test && (!p.runCompanion || !sameTest(test, input.reviewedCompanion)))
+      fail(403, 'COMPANION_APPROVAL', '请确认将要执行的测试路径和文件版本。')
+    if (p.projectTypes && (!p.native || input.reviewedProjectTypes !== true))
+      fail(403, 'PROJECT_TYPES_APPROVAL', '请确认本机项目类型检查的读取范围。')
+  }
+
+  function verifyPlanConsent(job: JobRecord) {
+    const pool = services.team.participants(job)
+    if (
+      (job.orchestration.planning?.runCompanion || job.orchestration.planning?.projectTypes) &&
+      job.orchestration.launch?.billing?.length
+    )
+      checkCompanionBilling(job, pool, job.channelId ? store.channel(job.channelId) : undefined)
+    if (job.orchestration.planning?.native) checkNativeWriters(job.orchestration, true, pool)
+  }
   async function applyStatePlanningNative(state: JobState, current: JobRecord) {
     const source = required(sources, 'sources')
     source.nativeBase = await authorizeNative(nativeHome, current, source, options)
@@ -164,7 +204,7 @@ export function taskApproval(
     }
   }
 
-  async function preparePlanApproval(state: JobState, current: JobRecord, submitted = false) {
+  async function preparePlanWorkspace(state: JobState, current: JobRecord, submitted = false) {
     function checkDesktopConsent() {
       if (state.planning?.native && actor !== 'desktop')
         fail(403, 'PROJECT_CONSENT', '请在桌面端授权原生工程执行。')
@@ -172,7 +212,9 @@ export function taskApproval(
         fail(403, 'PROJECT_CONSENT', '请在 Neko 主窗口授权运行项目脚本。')
     }
     checkDesktopConsent()
-    if (state.planning?.native) checkNativeWriters(state)
+    if (state.planning?.runCompanion && actor !== 'desktop')
+      fail(403, 'PROJECT_CONSENT', '请在桌面核对配套测试。')
+    if (state.planning?.native) checkNativeWriters(state, !submitted)
 
     async function applyStatePlanningMcp() {
       if (!mcp) fail(409, 'MCP_OFFLINE', 'MCP 服务未连接。')
@@ -283,7 +325,8 @@ export function taskApproval(
     }
 
     if (input.gate === 'plan') {
-      await preparePlanApproval(state, current)
+      confirmLocalChecks(current)
+      await preparePlanWorkspace(state, current)
     } else {
       await applyMergeApproval(state, current)
     }
@@ -295,8 +338,9 @@ export function taskApproval(
           store,
           resources: services.host.resources,
           members: services.team.participants,
+          verifyPlanConsent,
           async prepareProject(draft) {
-            await preparePlanApproval(draft.orchestration, draft, true)
+            await preparePlanWorkspace(draft.orchestration, draft, true)
             return applyPrepared
           },
         })

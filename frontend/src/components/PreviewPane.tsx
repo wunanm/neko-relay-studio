@@ -1,15 +1,12 @@
-import { useOnChange } from '../useOnChange'
-import { ensureValue, keyedRows } from '../viewValues'
-import { useCommittedCallback } from '../services/useCommittedCallback'
-import { useAction } from './interaction'
-import { sendPick } from './RichInput'
-import React, { useCallback, useEffect, useState } from 'react'
+import '../styles/dialogs.css'
+import '../styles/inspection.css'
+import '../styles/relay.css'
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Code2,
   Copy,
-  Check,
   ExternalLink,
   FileText,
   Folder,
@@ -18,62 +15,19 @@ import {
   RefreshCw,
   TerminalSquare,
 } from 'lucide-react'
-import type { ArtifactItem, FileTreeNode, RelayLane } from '../types/relay'
+import React, { useCallback, useEffect, useState } from 'react'
 import { relayApi } from '../services/api'
+import { useCommittedCallback } from '../services/useCommittedCallback'
+import type { ArtifactItem, FileTreeNode, RelayLane } from '../types/relay'
+import { useOnChange } from '../useOnChange'
+import { ensureValue, keyedRows } from '../viewValues'
+import { useAction } from './interaction'
 import { NekoEmpty } from './NekoIcons'
+import { sendPick } from './RichInput'
 
-// Only hydrate dependencies in the task's approved file set. The frame has an opaque
-// origin and no network access, even for scripts that try to import additional code.
-export async function localPage(
-  entry: string,
-  source: string,
-  paths: string[],
-  read: (path: string) => Promise<string>
-) {
-  const doc = document.implementation.createHTMLDocument('')
-  doc.documentElement.innerHTML = source
-  doc.querySelectorAll('base,meta[http-equiv]').forEach((n) => {
-    n.remove()
-  })
-  const allowed = new Set(paths.map((p) => p.replaceAll('\\', '/')))
-  const root = 'https://workspace.invalid/'
-  const entryUrl = new URL(entry.replaceAll('\\', '/'), root)
-  const files = new Map<string, Promise<string>>()
-  const missing = new Set<string>()
-  for (const el of doc.querySelectorAll('script[src],link[rel~="stylesheet"][href],img[src]')) {
-    const field = el.tagName === 'LINK' ? 'href' : 'src'
-    const raw = el.getAttribute(field) ?? ''
-    if (raw.startsWith('data:')) continue
-    try {
-      const url = new URL(raw, entryUrl)
-      const path = decodeURIComponent(url.pathname.slice(1))
-      const kind =
-        el.tagName === 'LINK' ? 'text/css' : el.tagName === 'IMG' ? 'image/svg+xml' : 'text/javascript'
-      if (
-        url.origin !== root.slice(0, -1) ||
-        !allowed.has(path) ||
-        !/\.(?:m?js|css|svg)$/i.test(path) ||
-        (el.tagName === 'IMG' && !/\.svg$/i.test(path))
-      )
-        throw Error()
-      if (!files.has(path)) files.set(path, read(path))
-      el.setAttribute(
-        field,
-        `data:${kind};charset=utf-8,${encodeURIComponent(await ensureValue(files.get(path), 'files.get(path'))}`
-      )
-    } catch {
-      el.removeAttribute(field)
-      missing.add(raw)
-    }
-  }
-  const policy =
-    "default-src 'none'; base-uri 'none'; form-action 'none'; script-src data: 'unsafe-inline'; style-src data: 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:"
-  const meta = doc.createElement('meta')
-  meta.httpEquiv = 'Content-Security-Policy'
-  meta.content = policy
-  doc.head.prepend(meta)
-  return { html: `<!doctype html>${doc.documentElement.outerHTML}`, missing: [...missing] }
-}
+import { localPage, StaticPreview } from './StaticPreview'
+
+export { localPage }
 
 interface PreviewPaneProps {
   previewPaths?: string[]
@@ -114,6 +68,8 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
   artifacts,
   onReadFile,
 }) => {
+  const [requestName, setRequestName] = useState(() => `neko-${crypto.randomUUID()}`)
+  const capturing = React.useRef(false)
   const [picking, pick] = useState(false)
   const [notice, say] = useState('')
   const [highlight, setHighlight] = useState<{ left: number; top: number; width: number; height: number }>()
@@ -136,11 +92,12 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
     return () => {
       window.removeEventListener('keydown', cancel)
       clearHover()
+      void window.desktopAPI?.releasePicker?.({ name: requestName }).catch(() => {})
     }
-  }, [picking, clearHover])
+  }, [picking, clearHover, requestName])
   function inspect(e: React.PointerEvent<HTMLButtonElement>) {
     const inspectElement = window.desktopAPI?.inspectElement
-    if (!inspectElement) return
+    if (!inspectElement || capturing.current) return
     const bounds = e.currentTarget.getBoundingClientRect()
     const target = { name: requestName, x: e.clientX - bounds.left, y: e.clientY - bounds.top }
     const seq = ++hover.current
@@ -153,7 +110,6 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
   const [html, showHtml] = useState<string>()
   const [urlInput, setUrlInput] = useState('')
   const [activeUrl, setActiveUrl] = useState('')
-  const [requestName, setRequestName] = useState(() => `neko-${crypto.randomUUID()}`)
   const [failedFrame, setFailedFrame] = useState('')
 
   const disconnected = html === undefined && failedFrame === requestName
@@ -591,13 +547,14 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
             </button>
           ))}
         </NekoEmpty>
+      ) : html !== undefined ? (
+        <StaticPreview key={requestName} name={requestName} html={html} />
       ) : (
         <iframe
           key={requestName}
           name={requestName}
-          src={html === undefined ? activeUrl : undefined}
-          sandbox={html === undefined ? 'allow-scripts allow-same-origin allow-forms' : 'allow-scripts'}
-          srcDoc={html}
+          src={activeUrl}
+          sandbox="allow-scripts allow-same-origin allow-forms"
           title="Live Preview"
         />
       )}
@@ -607,10 +564,15 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
           className="pick-layer"
           title="单击加入对话草稿 · Esc 取消"
           onPointerMove={inspect}
-          onPointerLeave={clearHover}
+          onPointerLeave={() => {
+            if (!capturing.current) clearHover()
+          }}
           onClick={async (e) => {
             const rect = e.currentTarget.getBoundingClientRect()
-            pick(false)
+            if (capturing.current) return
+            capturing.current = true
+            clearHover()
+            const selection = hover.current
             try {
               const result = await ensureValue(
                 window.desktopAPI?.pickElement,
@@ -620,6 +582,7 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
                 x: e.detail === 0 ? rect.width / 2 : e.clientX - rect.left,
                 y: e.detail === 0 ? rect.height / 2 : e.clientY - rect.top,
               })
+              if (selection !== hover.current) return
               if (discuss) discuss(result.text, result.image)
               else {
                 sendPick(taskId, result.text, result.image)
@@ -627,7 +590,10 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
               }
               say('已加入对话草稿，检查后再发送')
             } catch (err) {
-              say((err as Error).message)
+              if (selection === hover.current) say((err as Error).message)
+            } finally {
+              capturing.current = false
+              pick(false)
             }
           }}
         >
@@ -664,8 +630,13 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
             if (/^https?:\/\//i.test(value)) {
               try {
                 const url = new URL(value)
+                if (window.desktopAPI?.isDesktop && url.hostname === '[::1]') {
+                  say('桌面预览请使用 localhost 或 127.0.0.1。')
+                  return
+                }
                 if (
                   url.origin === location.origin ||
+                  (window.desktopAPI?.isDesktop && url.port === location.port) ||
                   url.username ||
                   url.password ||
                   !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)

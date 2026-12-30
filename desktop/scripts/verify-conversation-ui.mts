@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { chromium, type Page } from 'playwright-core'
+import { chromium, type Locator, type Page } from 'playwright-core'
 import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
+import { assertRecoveryTarget, simulateWindowsEngineExit, verifyWindowsEngine } from './recoveryTarget.mts'
 import { finishVerification } from './verificationRetention.mts'
+import { loadFixture, mockPatch, studioWindow, verifyLoad } from './verify-load.mts'
 import { verifyStreamingRender } from './verify-stream-render.mts'
+import { watchCrashpad } from './verifyCrashpad.mts'
 
 const dir = await mkdtemp(path.join(verificationRoot, 'conversation-ui-'))
 const site = path.join(dir, 'freight')
@@ -19,8 +22,9 @@ const local = path.join(home, 'Local'),
 for (const folder of [profile, site, home, local, roaming]) await mkdir(folder, { recursive: true })
 console.log('Evidence', dir)
 const file = path.join(site, 'shipping.mjs')
-const original = 'export const fee = 4\n'
-await writeFile(file, original)
+const load = process.env.NEKO_VERIFY_LOAD === '1' ? await loadFixture(site) : undefined
+const original = load?.before ?? 'export const fee = 4\n'
+if (!load) await writeFile(file, original)
 const replies: string[] = []
 const guide = '按整箱计费，使用元。'
 const context = '当前讨论的计价单位是每箱。'
@@ -36,6 +40,14 @@ const plan = {
     { goal: '编写每箱运费计算规则', files: ['rates.mjs'], duty: 'developer', slot: 1, after: [] },
     { goal: '在发货明细中汇总运费', files: ['manifest.mjs'], duty: 'developer', slot: 1, after: [1] },
   ],
+}
+
+async function assertTier(card: Locator, tier: 'L0' | 'L2') {
+  const label = card.locator('.n-exec-tier')
+  await label.waitFor({ state: 'visible' })
+  const expected = tier === 'L0' ? '单步直改' : '多步协作'
+  assert.equal((await label.innerText()).split(' · ')[0], expected)
+  assert.doesNotMatch(await label.innerText(), /\b[LV]\d+\b/)
 }
 
 async function reviewGraph(page: Page) {
@@ -58,7 +70,7 @@ async function reviewGraph(page: Page) {
   assert.equal(await graph.locator('.n-exec-step').count(), 2)
   assert.equal(await graph.locator('.n-exec-lane').count(), 2)
   await card.getByText('待确认计划', { exact: true }).waitFor()
-  assert((await card.innerText()).includes('L2'))
+  await assertTier(card, 'L2')
   const job = page.locator('.n-job')
   await job.getByText('待确认计划 · v1', { exact: true }).waitFor({ timeout: 10000 })
   const picker = job.getByRole('combobox', { name: '当前任务' })
@@ -176,8 +188,9 @@ const server = createServer(async (req, res) => {
   const payload = JSON.parse(Buffer.concat(chunks).toString())
   const prompt = JSON.stringify(payload.messages)
   replies.push(prompt)
-  const content =
-    replies.length === 1
+  const content = load
+    ? mockPatch
+    : replies.length === 1
       ? context
       : replies.length === 3 && prompt.includes(planCommand)
         ? JSON.stringify(plan)
@@ -339,19 +352,19 @@ const desktop = path.join(root, 'desktop'),
   exe = process.argv[2]
     ? path.resolve(process.argv[2])
     : process.env.NEKO_VERIFY_ELECTRON || path.join(desktop, 'node_modules/electron/dist/electron.exe')
+const display = studioWindow(!!load)
 const args = [
   `--user-data-dir=${profile}`,
   '--remote-debugging-address=127.0.0.1',
   '--remote-debugging-port=0',
   '--no-first-run',
-  '--disable-background-timer-throttling',
-  '--disable-renderer-backgrounding',
-  '--disable-backgrounding-occluded-windows',
-  '--disable-gpu',
+  ...display.switches,
 ]
 if (!process.argv[2]) args.push(desktop)
+if (load) console.log('Keep the isolated Neko window in the foreground during the workload check.')
+const launched = Date.now()
 const child = spawn(exe, args, {
-  windowsHide: true,
+  windowsHide: display.windowsHide,
   cwd: desktop,
   stdio: ['ignore', 'pipe', 'pipe'],
   env: {
@@ -362,7 +375,7 @@ const child = spawn(exe, args, {
     APPDATA: roaming,
     XDG_CONFIG_HOME: home,
     NEKO_HOME: profile,
-    NEKO_VERIFY_WINDOW: 'hidden',
+    NEKO_VERIFY_WINDOW: display.visibility,
     NEKO_SIMULATION: '1',
     NEKO_LOCAL_MODEL: 'neko-form-preview',
     NEKO_LOCAL_PORT: String(address.port),
@@ -372,6 +385,18 @@ const child = spawn(exe, args, {
   },
 })
 const ended = once(child, 'exit')
+if (load && child.pid) console.log('NEKO_LOAD_PID', child.pid, process.pid)
+watchCrashpad('Studio', child.stderr, child.stdout)
+const engines: number[] = []
+let startup = ''
+child.stdout.on('data', (chunk) => {
+  const lines = (startup + chunk.toString()).split(/\r?\n/)
+  startup = (lines.pop() ?? '').slice(-128)
+  for (const line of lines) {
+    const marker = line.match(/^\[neko\] engine pid (\d+)$/)
+    if (marker) engines.push(Number(marker[1]))
+  }
+})
 let logs = '',
   browser: import('playwright-core').Browser | undefined,
   page: import('playwright-core').Page | undefined,
@@ -380,6 +405,134 @@ for (const s of [child.stderr, child.stdout])
   s.on('data', (b) => {
     logs = (logs + b.toString()).slice(-32000)
   })
+let initialEngine: ReturnType<typeof verifyWindowsEngine> | undefined
+async function checkEngine(
+  cdp: import('playwright-core').CDPSession,
+  index: 0 | 1,
+  origin: string,
+  action: 'inspect' | 'crash'
+) {
+  const { processInfo } = await cdp.send('SystemInfo.getProcessInfo')
+  const pid = engines[index]
+  assert.equal(child.exitCode, null)
+  assert.equal(child.signalCode, null)
+  assert.equal(engines.length, index + 1)
+  if (process.platform === 'win32') {
+    assert.ok(child.pid)
+    assert.deepEqual(
+      processInfo.filter((row) => row.id === child.pid).map((row) => row.type),
+      ['browser']
+    )
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+    const base = process.argv[2]
+      ? path.join(path.dirname(exe), 'resources/app')
+      : path.join(root, '.dist-node')
+    const target = {
+      browser: child.pid,
+      engine: pid,
+      exe,
+      entry: path.join(base, 'desktop/engineProcess.mjs'),
+      args,
+      launched,
+      port: Number(new URL(origin).port),
+    }
+    if (action === 'inspect') {
+      assert.equal(index, 0)
+      assert.equal(initialEngine, undefined)
+      initialEngine = verifyWindowsEngine(target)
+    } else {
+      assert.ok(initialEngine)
+      simulateWindowsEngineExit(target, initialEngine, index)
+    }
+    return
+  }
+  assertRecoveryTarget(processInfo, child.pid, pid)
+  if (action === 'crash') process.kill(pid, 'SIGKILL')
+}
+async function verifyPreviewBoundary(page: Page) {
+  const result = await page.evaluate(async () => {
+    const { desktopAPI } = window as unknown as {
+      desktopAPI: { previewDocument: (html: string) => Promise<string> }
+    }
+    const marker = crypto.randomUUID()
+    const script = document.createElement('script')
+    script.textContent = 'document.documentElement.dataset.nekoUnsafe=true'
+    document.head.append(script)
+    script.remove()
+    if (document.documentElement.dataset.nekoUnsafe) throw Error('Studio allowed inline script')
+    const payload = `<!doctype html><script src="data:text/javascript,window.nekoData%3Dtrue"></script>
+      <script>
+      let readable = false
+      try {readable=!!parent.document}catch{}
+      parent.postMessage({marker:"${marker}", readable, bridge:!!window.desktopAPI, data:window.nekoData},'*')
+      </script>`
+    const target = await desktopAPI.previewDocument(payload)
+    const frame = document.createElement('iframe')
+    frame.hidden = true
+    frame.setAttribute('sandbox', 'allow-scripts')
+    frame.src = target
+    return new Promise((resolve, reject) => {
+      function cleanup() {
+        clearTimeout(timeout)
+        window.removeEventListener('message', receive)
+        frame.remove()
+      }
+      function receive(event: MessageEvent) {
+        if (event.source !== frame.contentWindow || event.data?.marker !== marker) return
+        cleanup()
+        resolve({
+          origin: event.origin,
+          readable: event.data.readable,
+          bridge: event.data.bridge,
+          data: event.data.data,
+        })
+      }
+      const timeout = setTimeout(() => {
+        cleanup()
+        reject(Error('Isolated HTML did not run'))
+      }, 8000)
+      window.addEventListener('message', receive)
+      document.body.append(frame)
+    })
+  })
+  assert.deepEqual(result, { origin: 'null', readable: false, bridge: false, data: true })
+  console.log('PASS Studio CSP and opaque static preview with inline and data scripts')
+}
+
+async function verifyRecovery(browser: import('playwright-core').Browser, page: Page) {
+  const cdp = await browser.newBrowserCDPSession()
+  const writes = await stat(file, { bigint: true })
+  const count = replies.length
+  try {
+    await checkEngine(cdp, 0, url, 'crash')
+    for (let i = 0; i < 240 && !logs.includes('[neko] recovered '); i++) await wait(250)
+    const next = logs.match(/\[neko\] recovered (http:\/\/127\.0\.0\.1:\d+)\s/)?.[1]
+    assert.ok(next)
+    assert.notEqual(engines[0], engines[1])
+    await page.waitForURL(`${next}/`)
+    await page.locator('.ns5').first().waitFor()
+    const health = await page.evaluate(async () => (await fetch('/api/health', { cache: 'no-store' })).json())
+    assert.equal(health.ok, true)
+    await capture('engine-recovered')
+    await checkEngine(cdp, 1, next, 'crash')
+    await page.getByRole('heading', { name: '已暂停任务操作' }).waitFor()
+    assert.ok(page.url().startsWith('data:text/html'))
+    assert.equal(await page.locator('input,button,textarea,a').count(), 0)
+    await wait(1000)
+    assert.equal(engines.length, 2)
+    assert.equal(child.exitCode, null)
+    assert.equal(replies.length, count)
+    const after = await stat(file, { bigint: true })
+    assert.equal(after.ino, writes.ino)
+    assert.equal(after.mtimeNs, writes.mtimeNs)
+    assert.equal((await readFile(file, 'utf8')).trim(), 'export const fee = 8')
+    await capture('engine-protected')
+    console.log('PASS one engine restart, protected second exit, no repeated inference or write')
+  } finally {
+    await cdp.detach()
+  }
+}
+
 async function capture(key: string) {
   // The first paint after an emulated resize can be suspended in a hidden
   // Chromium window. Request a fresh frame on timeout, without clicking again.
@@ -397,21 +550,59 @@ try {
     await wait(250)
     url = logs.match(/\[neko\] ready (http:\/\/127\.0\.0\.1:\d+)\s/)?.[1] ?? ''
   }
-  assert(url, 'desktop did not launch')
+  if (!url) {
+    const code = logs.match(/(?:ERROR|FATAL):[\w./\\-]+(?:[:(]\d+\)?)/)?.[0] ?? 'no startup marker'
+    throw Error(`desktop did not launch (exit ${child.exitCode}, ${code})`)
+  }
   const port = Number((await readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0])
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
+  if (process.env.NEKO_VERIFY_RECOVERY === '1') {
+    // Fail before exercising the UI, then check again immediately before each simulated exit.
+    const probe = await browser.newBrowserCDPSession()
+    try {
+      await checkEngine(probe, 0, url, 'inspect')
+      console.log('PASS engine identity before UI actions')
+    } finally {
+      await probe.detach()
+    }
+  }
   page = browser
     .contexts()[0]
     .pages()
     .find((p) => p.url().startsWith(`${url}/`))
   assert(page)
   page.setDefaultTimeout(25000)
+  await checkStudio(page, browser)
+} catch (e) {
+  if (page) await capture('issue').catch(() => {})
+  throw e
+} finally {
+  server.closeAllConnections()
+  server.close()
+  await page?.close().catch(() => {})
+  await browser?.close().catch(() => {})
+  if (child.exitCode === null) await Promise.race([ended, wait(8000, null, { ref: false })])
+  if (child.exitCode === null) {
+    child.kill()
+    await ended.catch(() => {})
+  }
+  await finishVerification(dir, 3, verificationRoot, true).catch((error) =>
+    console.warn('验收记录暂未轮转', error.message)
+  )
+}
+
+async function checkStudio(page: Page, browser: import('playwright-core').Browser) {
   const errors: Array<string> = []
   page.on('pageerror', (e) => errors.push(e.name))
+  if (!load) await verifyPreviewBoundary(page)
   const activePage = page
   const button = (name: string | RegExp) => activePage.getByRole('button', { name, exact: true }).first()
 
   const cdp = await page.context().newCDPSession(page)
+  if (load) {
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+    await page.bringToFront()
+  }
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 1440,
     height: 900,
@@ -424,9 +615,43 @@ try {
   await button('找工友').click()
   const localWorker = page.locator('button.n-entry').filter({ hasText: '本机模型' }).first()
   await localWorker.waitFor()
+  if (load) {
+    const result = await verifyLoad(page, cdp, () => localWorker.click(), site, load)
+    assert.deepEqual(errors, [])
+    assert.equal(replies.length, 1)
+    assert.equal(await readFile(file, 'utf8'), original)
+    console.log(`NEKO_LOAD ${JSON.stringify(result)}`)
+    return
+  }
   await verifyStreamingRender(page, () => localWorker.click())
-  // A fresh document clears the synthetic EventSource used exclusively for
-  // profiling. The actual discussion and execution use the unmodified service.
+  // Keep the simulated seat change in the same document as the stream fixture.
+  // A reload below restores the live local service before any actual request.
+  await button('执行').click()
+  const switchCommand = page.getByRole('textbox', { name: '工程需求' })
+  await switchCommand.fill('保留当前工程需求')
+  await page.locator('.n-tools input[type=file]').setInputFiles({
+    name: 'keep-after-switch.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('local attachment kept on a model revision'),
+  })
+  const retained = page.getByText('keep-after-switch.txt', { exact: false }).first()
+  await retained.waitFor()
+  await page.evaluate(async () => {
+    const { channels } = await fetch('/api/orchestration/channels').then((r) => r.json())
+    if (channels.length !== 1 || channels[0].members.length !== 1) throw Error('expected one test worker')
+    const channel = channels[0]
+    channel.revision += 1
+    channel.members[0].key = 'fixture-model-revision'
+    const detail = JSON.stringify({ channel, activity: [] })
+    window.dispatchEvent(new CustomEvent('fixture:delta', { detail }))
+  })
+  await page.getByText(/已切至新档位/).waitFor({ timeout: 5000 })
+  assert(await retained.isVisible())
+  assert.equal(await switchCommand.inputValue(), '保留当前工程需求')
+  assert.equal(await button('执行').getAttribute('aria-pressed'), 'true')
+  assert.equal(replies.length, 0)
+  await capture('model-change')
+  console.log('PASS simulated model revision keeps execution mode, request and attachment')
   await page.reload()
   const draft = page.locator('.n-compose textarea')
   await draft.fill('按哪种单位计价？')
@@ -499,6 +724,17 @@ try {
   await input.setInputFiles({ name: 'fee-guide.txt', mimeType: 'text/plain', buffer: Buffer.from(guide) })
   await page.getByText('fee-guide.txt', { exact: false }).first().waitFor()
   assert(await button('开始执行').isEnabled())
+  const requestText = await command.inputValue()
+  await command.fill('修改 src/credentialParser.ts 里的提示')
+  assert(await button('开始执行').isEnabled())
+  await command.fill('修改 .env 和 id_rsa')
+  assert(await button('开始执行').isDisabled())
+  await page
+    .getByText(/受保护路径「\.env」/)
+    .first()
+    .waitFor({ timeout: 5000 })
+  await command.fill(requestText)
+  assert.equal(replies.length, 1)
   await submitWithKeyboard(page)
   const card = page.locator('.n-exec')
   await card.waitFor()
@@ -510,7 +746,8 @@ try {
   console.log('PASS IME composition, Shift+Enter and single task on repeated Enter')
   assert(replies[1].includes(guide))
   assert(replies[1].includes(context))
-  assert((await card.innerText()).includes('L0'))
+  await assertTier(card, 'L0')
+  await card.getByText(/未运行行为测试/).waitFor()
   await draft.fill('审批期间保留这条草稿')
   await input.setInputFiles({
     name: 'draft-note.txt',
@@ -528,7 +765,7 @@ try {
   await diff.getByText('export const fee = 8', { exact: false }).first().waitFor()
   assert((await diff.innerText()).includes('export const fee = 4'))
   assert(!(await workspace.evaluate((el) => el.matches(':modal'))))
-  await panelButton('前往合并审批').waitFor()
+  await panelButton('确认并写入项目').waitFor()
   await wait(350)
   await capture('diff')
   await sizeTest(page)
@@ -544,10 +781,12 @@ try {
   await panelButton('预览').click()
   await workspace.getByText('连接本地预览', { exact: true }).first().waitFor()
   await card.getByRole('button', { name: '审阅 Diff', exact: true }).click()
-  await panelButton('前往合并审批').click()
+  await diff.getByText(/未运行行为测试/).waitFor()
+  await diff.getByRole('button', { name: '需要修改' }).waitFor()
   const approve = panelButton('确认并写入项目')
   await approve.waitFor()
-  await page.waitForFunction(() => document.activeElement?.matches('[data-step=actions]'))
+  assert.equal(await diff.getByRole('button', { name: '确认并写入项目' }).count(), 1)
+  await approve.focus()
   await capture('confirm')
   assert.equal(await readFile(file, 'utf8'), original)
   await approve.click()
@@ -558,24 +797,9 @@ try {
   await attachment.waitFor()
   await capture('accepted')
   await reviewGraph(page)
+  if (process.env.NEKO_VERIFY_RECOVERY === '1') await verifyRecovery(browser, page)
   assert.deepEqual(errors, [])
   console.log(
     'PASS discussion, attachment, Enter, inline L0 progress, file navigation, terminal, preview, final approval, single write and intact draft'
-  )
-} catch (e) {
-  if (page) await capture('issue').catch(() => {})
-  throw e
-} finally {
-  server.closeAllConnections()
-  server.close()
-  await page?.close().catch(() => {})
-  await browser?.close().catch(() => {})
-  if (child.exitCode === null) await Promise.race([ended, wait(8000, null, { ref: false })])
-  if (child.exitCode === null) {
-    child.kill()
-    await ended.catch(() => {})
-  }
-  await finishVerification(dir, 5, verificationRoot).catch((error) =>
-    console.warn('验收记录暂未轮转', error.message)
   )
 }

@@ -1,18 +1,19 @@
-import { createRequire } from 'node:module'
-import { gzipSync } from 'node:zlib'
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
+import { build, type PluginBuild } from 'esbuild'
 import { median, sampleDesktop } from './sample-desktop.mts'
+import { sourceBudgets } from './source-budgets.mts'
+import { verifyVersions } from './verify-versions.mts'
 
 const root = path.resolve(import.meta.dirname, '..')
-const frontendRequire = createRequire(new URL('../frontend/package.json', import.meta.url))
-const { build } = frontendRequire('esbuild')
 const kib = 1024
 export const webLimits = {
   jsBytes: 345 * kib,
   cssBytes: 120 * kib,
-  runtimeDependencies: 21,
+  // One pinned SFC compiler, loaded only by the host for Vue changes.
+  runtimeDependencies: 22,
   devDependencies: 13,
 }
 export function desktopLimits(platform: string) {
@@ -54,12 +55,10 @@ export async function initialAssets(web: string) {
     if (!name) throw Error('入口脚本和样式必须来自本地构建产物')
     names.add(name)
   }
-  const entries = await Promise.all([...names].map((name) => assetFile(web, name)))
   if (![...names].some((n) => n.endsWith('.js')) || ![...names].some((n) => n.endsWith('.css')))
     throw Error('缺少前端入口')
   const { metafile } = await build({
-    entryPoints: entries,
-    absWorkingDir: web,
+    entryPoints: [...names],
     bundle: true,
     write: false,
     metafile: true,
@@ -69,18 +68,27 @@ export async function initialAssets(web: string) {
     plugins: [
       {
         name: 'static-imports',
-        setup(builder: import('../frontend/node_modules/esbuild/lib/main.js').PluginBuild) {
+        setup(builder: PluginBuild) {
           builder.onResolve({ filter: /.*/ }, (args) => {
             if (['dynamic-import', 'url-token'].includes(args.kind))
               return { path: args.path, external: true }
-            if (args.kind !== 'entry-point' && args.path.startsWith('/assets/'))
-              return { path: path.join(web, args.path) }
+            const file = args.path.startsWith('./')
+              ? path.posix.join(path.posix.dirname(args.importer), args.path)
+              : args.path
+            return { path: file, namespace: 'neko-assets' }
           })
+          builder.onLoad({ filter: /.*/, namespace: 'neko-assets' }, async (args) => ({
+            contents: await readFile(await assetFile(web, args.path)),
+            loader: args.path.endsWith('.css') ? 'css' : 'js',
+          }))
         },
       },
     ],
   })
-  for (const file of Object.keys(metafile.inputs)) names.add(`/${file.replaceAll('\\', '/')}`)
+  for (const file of Object.keys(metafile.inputs)) {
+    if (!file.startsWith('neko-assets:')) throw Error('构建资源来源异常')
+    names.add(file.slice('neko-assets:'.length))
+  }
   return [...names].sort()
 }
 export async function assetBytes(web: string, names: Iterable<string>) {
@@ -117,7 +125,7 @@ export function dependencyCounts(
   return { runtimeDependencies, devDependencies }
 }
 
-export async function checkBudgets(options = {} as { exe?: string; artifact?: string }) {
+export async function checkBudgets(options = {} as { exe?: string; artifact?: string; round?: 2 | 3 }) {
   const { exe, artifact } = options
   if (!!exe !== !!artifact) throw Error('桌面检查需要同时提供程序和安装包')
   const packages = await Promise.all(
@@ -125,7 +133,7 @@ export async function checkBudgets(options = {} as { exe?: string; artifact?: st
       JSON.parse(await readFile(path.join(root, name, 'package.json'), 'utf8'))
     )
   )
-  const version = packages[2].version
+  const { build: version, release } = verifyVersions(root)
   const app = exe
     ? path.resolve(path.dirname(exe), process.platform === 'darwin' ? '../Resources/app' : 'resources/app')
     : root
@@ -139,9 +147,9 @@ export async function checkBudgets(options = {} as { exe?: string; artifact?: st
     const setup = await lstat(artifact)
     if (!setup.isFile()) throw Error('未找到安装包')
     for (let i = 0; i < 3; i++) {
-      const run = await sampleDesktop(exe, version)
-      for (const name of run.assets) loaded.add(name)
-      runs.push({ coldStartMs: run.coldStartMs, idleKiB: run.idleKiB, samples: run.samples })
+      const { assets, ...run } = await sampleDesktop(exe, version)
+      for (const name of assets) loaded.add(name)
+      runs.push(run)
     }
     const first = await assetBytes(web, loaded)
     Object.assign(metrics, {
@@ -152,18 +160,36 @@ export async function checkBudgets(options = {} as { exe?: string; artifact?: st
       firstCssBytes: first.cssBytes,
     })
   }
-  const failures = violations(metrics, limits)
+  const source = await sourceBudgets(root)
+  const failures = [...violations(metrics, limits), ...source.over]
   const target = artifact ? `${process.platform}-${process.arch}` : 'web'
   const at = new Date().toISOString()
-  const report = { version, at, target, metrics, limits, entries, loaded: [...loaded].sort(), runs, failures }
+  const report = {
+    version,
+    release,
+    at,
+    target,
+    metrics,
+    limits,
+    entries,
+    lines: source.measured,
+    loaded: [...loaded].sort(),
+    runs,
+    failures,
+  }
   const directory = path.join(root, 'desktop/build/budgets')
   await mkdir(directory, { recursive: true })
   const data = `${JSON.stringify(report, null, 2)}\n`
   await writeFile(path.join(directory, `${version}-${target}-${at.replace(/[:.]/g, '-')}.json`), data, {
     flag: 'wx',
   })
-  if (artifact) await writeFile(`${artifact}.budgets.json`, data)
-  console.log('Neko budgets', target, JSON.stringify(metrics))
+  const suffix = options.round ? `.round${options.round}` : ''
+  if (artifact) await writeFile(`${artifact}.budgets${suffix}.json`, data)
+  console.log(
+    options.round ? `Neko stability ${options.round}` : 'Neko budgets',
+    target,
+    JSON.stringify(metrics)
+  )
   if (failures.length) throw Error(failures.join('\n'))
   return report
 }

@@ -1,14 +1,17 @@
-import { useProjectIndex } from './useProjectIndex'
-import { uiPreferences } from '../services/uiPreferences'
+import '../styles/dialogs.css'
+import { FolderOpen, Plus, RefreshCw, Search, Users } from 'lucide-react'
 import { Remove } from '../channels/RecycleBin'
-import { WorkspaceServices } from './WorkspaceServices'
-import { SceneGallery, sceneFor } from '../components/SceneGallery'
-import { Search, FolderOpen, Plus, RefreshCw, Users } from 'lucide-react'
 import { SpeakerAvatar } from '../components/NekoIcons'
+import { SceneGallery, sceneFor } from '../components/SceneGallery'
 import { rowMeta } from '../components/taskRows'
+import { appEvents } from '../services/appEvents'
+import { uiPreferences } from '../services/uiPreferences'
+import { AdvancedTaskButton } from './TaskViews'
+import { useProjectIndex } from './useProjectIndex'
 
 import type { Workspace } from './useWorkspace'
-import { AdvancedTaskButton } from './TaskViews'
+import { WorkspaceServices } from './WorkspaceServices'
+
 type Props = { workspace: Workspace; pick?: (id: string) => void; refreshIndex?: () => void }
 export function TaskSidebar({ workspace, pick, refreshIndex }: Props) {
   const {
@@ -286,11 +289,7 @@ export function TaskSidebar({ workspace, pick, refreshIndex }: Props) {
       </div>
 
       {pick ? (
-        <button
-          type="button"
-          className="ext-launch"
-          onClick={() => window.dispatchEvent(new Event('neko:setup-members'))}
-        >
+        <button type="button" className="ext-launch" onClick={() => appEvents.setup.emit()}>
           <Users size={16} />
           Agent 接入中心
         </button>

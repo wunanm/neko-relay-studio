@@ -3,13 +3,14 @@ import { lstat, readFile, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { checkSetup, parseManifest } from '../updates.mts'
+import { inspectRuntime, readRuntime } from '../portableRuntime.mts'
 import { sha } from '../profileStore.mts'
+import { checkSetup, parseManifest } from '../updates.mts'
 import { platformTarget } from './package-files.mts'
-import { readRuntime, inspectRuntime } from '../portableRuntime.mts'
 
 const platforms = [
   ['win32', 'x64'],
+  ['win32', 'arm64'],
   ['darwin', 'arm64'],
   ['darwin', 'x64'],
   ['linux', 'x64'],

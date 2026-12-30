@@ -1,24 +1,27 @@
 // Bootstrapped by Node 22.18+. Keep the public .mjs/.cjs entry points used by
 // workers, packaged Electron, diagnostic commands and standalone scripts.
-import { createRequire, stripTypeScriptTypes } from 'node:module'
+
 import {
+  copyFileSync,
   existsSync,
   lstatSync,
+  mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
-  mkdirSync,
-  realpathSync,
-  symlinkSync,
-  copyFileSync,
 } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type TS from '../frontend/node_modules/typescript/lib/typescript.js'
+import ts from 'typescript'
+import { runtimePaths } from './runtimePaths.mts'
+import { buildTypeLibraries } from './type-libraries.mts'
+import { verifyVersions } from './verify-versions.mts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const ts: typeof TS = createRequire(new URL('../frontend/package.json', import.meta.url))('typescript')
 const config = ts.getParsedCommandLineOfConfigFile(
   resolve(root, 'tsconfig.node.json'),
   {},
@@ -31,6 +34,7 @@ const config = ts.getParsedCommandLineOfConfigFile(
 )
 if (!config || config.errors.length) throw Error('无法加载 Node TypeScript 配置')
 // A per-option override silently wins over strict in TypeScript.
+verifyVersions(root)
 const strictOptions = [
   'noImplicitAny',
   'noImplicitThis',
@@ -58,12 +62,28 @@ function directory(dir: string) {
   if (!lstatSync(dir).isDirectory()) throw Error(`Unexpected redirected build path ${dir}`)
 }
 
-// Rewrite only local module paths that are backed by actual source files.
-function runtimePaths(code: string, file: string) {
-  return code.replace(/(['"])((?:\.{1,2}\/)?[\w./-]+\.[mc]ts)\1/g, (value, quote: string, spec: string) => {
-    if (!existsSync(resolve(dirname(file), spec))) return value
-    return `${quote + spec.slice(0, -2)}js${quote}`
+// Reject a bad tree before opening any output. Packaging and check mode
+// always run the full gate, even if a local developer requested a fast build.
+const fast = process.argv.includes('--fast')
+if (fast && (check || process.argv.includes('--desktop') || process.env.CI))
+  throw Error('--fast 只适用于本地开发快编')
+if (!fast) {
+  const program = ts.createProgram({
+    rootNames: config.fileNames,
+    options: config.options,
+    projectReferences: config.projectReferences,
   })
+  const diagnostics = ts.getPreEmitDiagnostics(program)
+  if (diagnostics.length) {
+    console.error(
+      ts.formatDiagnostics(diagnostics, {
+        getCanonicalFileName: (name) => name,
+        getCurrentDirectory: () => root,
+        getNewLine: () => '\n',
+      })
+    )
+    throw Error('Node 类型检查失败，未写入编译产物')
+  }
 }
 let changed = 0
 
@@ -113,6 +133,8 @@ function emit(file: string) {
 
 for (const file of config.fileNames) emit(file)
 if (!outputs.size) throw Error('未找到编译入口')
+directory(resolve(dist, 'backend'))
+if (await buildTypeLibraries(root, dist, check)) changed++
 directory(resolve(dist, 'packages/protocol'))
 await import('../packages/protocol/build.mts')
 outputs.add(resolve(dist, 'packages/protocol/index.mjs').replaceAll('\\', '/'))

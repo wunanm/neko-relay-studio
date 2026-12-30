@@ -1,12 +1,11 @@
-import { required } from './required.mts'
-import { errorInfo } from './errorInfo.mts'
-import { mkdtemp, mkdir, readFile, writeFile, access, rm } from 'node:fs/promises'
-import path from 'node:path'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
-
-import { createRelayServer } from './server.mts'
+import path from 'node:path'
 import { archiveFixture } from './archiveFixture.mts'
 import { getBridgeHealth } from './bridges.mts'
+import { errorInfo } from './errorInfo.mts'
+import { required } from './required.mts'
+import { createRelayServer } from './server.mts'
 
 let assertions = 0
 
@@ -138,7 +137,8 @@ async function run() {
 
     equal(health.ok, true, '健康检查应成功')
     equal(health.service, 'neko-gpt-relay-backend', '服务标识应符合契约')
-    equal(health.version, '1.0.0', '版本应符合契约')
+    const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+    equal(health.version, manifest.version, '版本应符合后端包契约')
     equal(required(health.bridges, 'health.bridges').neko.connected, false, '隔离测试禁用真实 RPC')
     equal(
       required(health.bridges, 'health.bridges').neko.mode,

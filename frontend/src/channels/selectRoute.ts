@@ -1,6 +1,6 @@
-import { address, compatibleDraft, defaultRecipient, type Attachment } from './composer'
+import { type Activity, type Channel, memberName, option, type Person, type Room } from './api'
+import { type Attachment, address, compatibleDraft, defaultRecipient } from './composer'
 import type { Draft } from './drafts'
-import { option, memberName, type Room, type Activity, type Channel, type Person } from './api'
 import type { Grant } from './RelayGrantSheet'
 
 function validateAddress(typed: ReturnType<typeof address>, pinned: boolean, picker: boolean) {
@@ -12,6 +12,13 @@ function validateAddress(typed: ReturnType<typeof address>, pinned: boolean, pic
       : first && !typed.rest
         ? '请输入要发送的内容'
         : ''
+}
+
+export function directory(people: Person[]) {
+  const person = (id: string) => people.find((contact) => contact.id === id)
+  const name = (id: string) =>
+    id === 'user' ? '你' : id === 'system' ? 'Neko' : (person(id)?.name ?? memberName(id, people) ?? id)
+  return { person, name }
 }
 
 export function selectRoute({
@@ -38,9 +45,7 @@ export function selectRoute({
   running: Activity[]
 }) {
   const direct = roomChannel.kind === 'direct'
-  const person = (id: string) => people.find((contact) => contact.id === id)
-  const name = (id: string) =>
-    id === 'user' ? '你' : id === 'system' ? 'Neko' : (person(id)?.name ?? memberName(id, people) ?? id)
+  const { person, name } = directory(people)
   const memo = !direct && draft.route === 'memo'
   const fallback = direct
     ? roomChannel.members[0]

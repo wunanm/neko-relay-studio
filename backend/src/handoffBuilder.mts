@@ -5,7 +5,7 @@ import path from 'node:path'
 import { errorInfo } from './errorInfo.mts'
 import { childEnv, localWorkspace, protectedFile } from './runtimeSafety.mts'
 
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 // 使用分段构造，避免源码本身被外层回复解包器识别为文件边界。
 const FILE_SUFFIX = '>'.repeat(3)

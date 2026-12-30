@@ -1,14 +1,25 @@
 import { randomBytes } from 'node:crypto'
-import { launchEngine } from './engineHost.mts'
-import { watchPreviewFailures } from './previewFailure.mts'
-import { registerPicker } from './elementPicker.mts'
-import { mkdirSync, existsSync, readFileSync } from 'node:fs'
-import { maintenance } from './maintenance.mts'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
+import { type DesktopAction, desktopInvoke, desktopPush } from '../packages/protocol/index.mts'
+import { registerPicker } from './elementPicker.mts'
+import { discardWarmEngine, launchEngine, warmEngine } from './engineHost.mts'
+import { engineEnvironment, offlinePage, recoveryPolicy } from './engineRecovery.mts'
+import { maintenance } from './maintenance.mts'
+import { watchPreviewFailures } from './previewFailure.mts'
+import { desktopStartup } from './startupPolicy.mts'
 import { terminalPosition } from './terminalPosition.mts'
 import { terminals } from './terminals.mts'
+
+import { confirmExternal, installStudioPolicy, previewScheme, previewStore } from './windowPolicy.mts'
+
+const { ready, markBoot, milestonesMs } = desktopStartup(app)
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: previewScheme, privileges: { standard: true, secure: true } },
+])
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ICON_PATH = path.join(__dirname, process.platform === 'win32' ? 'app.ico' : 'app-dock.png')
@@ -24,6 +35,7 @@ function activeEngine() {
   return embeddedServer
 }
 let appBaseUrl = ''
+const previews = previewStore(() => appBaseUrl)
 
 // All desktop entry points share the same profile, origin policy and instance lock.
 const profile = process.env.NEKO_HOME || path.join(app.getPath('appData'), 'Neko Relay Studio')
@@ -37,11 +49,12 @@ mkdirSync(crashDirectory, { recursive: true, mode: 0o700 })
 app.setPath('crashDumps', crashDirectory)
 app.setName('Neko Relay Studio')
 const hiddenCheck = !!process.env.NEKO_HOME && process.env.NEKO_VERIFY_WINDOW === 'hidden'
-const sessionToken =
+let sessionToken =
   hiddenCheck && /^[a-f0-9]{64}$/.test(process.env.NEKO_TEST_SESSION ?? '')
     ? (process.env.NEKO_TEST_SESSION ?? randomBytes(32).toString('hex'))
     : randomBytes(32).toString('hex')
 delete process.env.NEKO_TEST_SESSION
+const engineEnv = engineEnvironment(process.env)
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
@@ -54,10 +67,116 @@ if (!gotLock) {
   })
 }
 
+const pushVersion = { phoneChanged: 0, maintenanceChanged: 0 }
+async function pushStatus(name: keyof typeof pushVersion) {
+  const seq = ++pushVersion[name]
+  const target = mainWindow?.webContents,
+    origin = appBaseUrl
+  if (!target || target.isDestroyed() || !origin || !target.getURL().startsWith(`${origin}/`)) return
+  try {
+    const result =
+      name === 'phoneChanged'
+        ? await activeEngine().desktopPhone({ action: 'status' })
+        : await care.run({ action: 'status' })
+    if (
+      seq !== pushVersion[name] ||
+      target.isDestroyed() ||
+      target !== mainWindow?.webContents ||
+      origin !== appBaseUrl ||
+      !target.getURL().startsWith(`${origin}/`)
+    )
+      return
+    target.send(`desktop:${name}`, desktopPush(name, result))
+  } catch {
+    /* Closing or restarting. A newly mounted panel reads its own snapshot. */
+  }
+}
+const recovery = recoveryPolicy()
+let protection = ''
+async function protect(restarting: boolean) {
+  if (quitting || !mainWindow || mainWindow.isDestroyed()) return
+  appBaseUrl = ''
+  protection = offlinePage(restarting)
+  await mainWindow.loadURL(protection)
+  if (!hiddenCheck) mainWindow.show()
+}
+async function stopRecoveredEngine() {
+  const engine = embeddedServer
+  embeddedServer = null
+  await engine?.shutdown().catch(() => {})
+}
+let maintenanceReady: Promise<unknown> | undefined
+async function openEnginePage() {
+  const origin = appBaseUrl
+  const engine = embeddedServer
+  if (!origin || !engine || quitting) return false
+  try {
+    await activeWindow().loadURL(`${origin}/`)
+  } catch (error) {
+    if (quitting || engine !== embeddedServer || appBaseUrl !== origin) return false
+    throw error
+  }
+  if (quitting || engine !== embeddedServer || appBaseUrl !== origin) return false
+  if (!hiddenCheck) activeWindow().show()
+  maintenanceReady ??= Promise.resolve(care.ready())
+  await maintenanceReady
+  return !quitting && engine === embeddedServer && appBaseUrl === origin
+}
+async function recover(instance: number) {
+  if (quitting) return
+  const action = recovery.lost(instance)
+  if (action === 'ignore') return
+  // Revoke the stale origin synchronously, including the HTTP session header.
+  previews.clear()
+  appBaseUrl = ''
+  embeddedServer = null
+  terminal.close()
+  sessionToken = randomBytes(32).toString('hex')
+  try {
+    await protect(action === 'restart')
+    if (quitting) return
+    if (action === 'protect') {
+      if (hiddenCheck || !mainWindow || mainWindow.isDestroyed()) return
+      const owner = mainWindow
+      const { response } = await dialog.showMessageBox(owner, {
+        type: 'warning',
+        message: '任务引擎再次断开，已暂停任务操作',
+        detail: '安全重连只会启动引擎，不会重发操作。请先核对写回记录和费用，再决定是否继续任务。',
+        buttons: ['保持暂停', '安全重连'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      })
+      if (
+        quitting ||
+        owner.isDestroyed() ||
+        owner !== mainWindow ||
+        embeddedServer ||
+        appBaseUrl ||
+        !recovery.reconnect(instance, response === 1)
+      )
+        return
+      await protect(true)
+      if (quitting || owner.isDestroyed()) return
+    }
+    const pending = ensureBackendRunning()
+    starting = pending
+    try {
+      await pending
+    } finally {
+      if (starting === pending) starting = undefined
+    }
+    if (!(await openEnginePage())) return
+    if (hiddenCheck) console.info(`[neko] recovered ${appBaseUrl}`)
+  } catch {
+    if (quitting) return
+    await protect(false).catch(() => {})
+    await stopRecoveredEngine()
+  }
+}
 async function ensureBackendRunning() {
-  const env = { NEKO_CODEX_ENABLED: '1', NEKO_BAILIAN_ENABLED: '1', NEKO_AGY_ENABLED: '1', ...process.env }
-  delete process.env.NEKO_WEBHOOKS
-  delete process.env.NEKO_WORKER_TOKEN
+  const instance = recovery.begin()
+  const env = engineEnv()
   async function pickAcp() {
     const { canceled, filePaths } = await dialog.showOpenDialog(activeWindow(), {
       title: '选择可信的本机工友程序',
@@ -75,23 +194,55 @@ async function ensureBackendRunning() {
     python && path.isAbsolute(python) && (process.platform !== 'win32' || /\.exe$/i.test(python))
       ? python
       : undefined
-  embeddedServer = await launchEngine({
+  let warningVisible = false
+  const engine = await launchEngine({
     profile,
     env,
     sessionToken,
     pythonExecutable,
     pickAcp,
+    phoneChanged() {
+      void pushStatus('phoneChanged')
+    },
+    stalled() {
+      if (
+        hiddenCheck ||
+        quitting ||
+        warningVisible ||
+        !mainWindow ||
+        mainWindow.isDestroyed() ||
+        !recovery.available(instance)
+      )
+        return
+      warningVisible = true
+      void dialog
+        .showMessageBox(mainWindow, {
+          type: 'warning',
+          message: '任务引擎暂时没有响应',
+          detail: '操作可能仍在执行。请先等待连接恢复，再核对任务进度和费用，避免重复提交。',
+          buttons: ['知道了'],
+        })
+        .catch(() => {})
+        .finally(() => {
+          warningVisible = false
+        })
+    },
     failed() {
-      if (!hiddenCheck) dialog.showErrorBox('Neko 后台已退出', '请重新打开 Neko，核对未完成的任务。')
-      app.quit()
+      void recover(instance)
     },
   })
+  if (!recovery.available(instance)) return
+  embeddedServer = engine
+  protection = ''
+  if (hiddenCheck && process.env.NEKO_SIMULATION === '1')
+    console.info(`[neko] engine pid ${engine.enginePid}`)
   appBaseUrl = `http://127.0.0.1:${activeEngine().port}`
 }
 
-function desktopOnly<T>(handler: (body: T) => unknown) {
+function desktopOnly<T>(name: DesktopAction, handler: (body: T) => unknown) {
   return (event: Electron.IpcMainInvokeEvent, body: T) => {
     if (
+      !appBaseUrl ||
       !mainWindow ||
       mainWindow.isDestroyed() ||
       event.sender !== mainWindow.webContents ||
@@ -99,7 +250,7 @@ function desktopOnly<T>(handler: (body: T) => unknown) {
       new URL(event.senderFrame.url).origin !== appBaseUrl
     )
       throw Error('请在 Neko 主窗口操作')
-    return handler(body)
+    return desktopInvoke(name, body, () => handler(body))
   }
 }
 
@@ -111,7 +262,7 @@ const terminal = terminals(
       !mainWindow.isDestroyed() &&
       mainWindow.webContents.getURL().startsWith(`${appBaseUrl}/`)
     )
-      mainWindow.webContents.send('desktop:terminalOutput', data)
+      mainWindow.webContents.send('desktop:terminalOutput', desktopPush('terminalOutput', data))
   }
 )
 
@@ -124,6 +275,9 @@ async function prepareMaintenance() {
   const receipt = path.join(path.dirname(process.execPath), 'neko-source.txt')
   const origin = existsSync(receipt) ? readFileSync(receipt, 'utf8').trim() : undefined
   care = maintenance({
+    onChange() {
+      void pushStatus('maintenanceChanged')
+    },
     profile,
     version: app.getVersion(),
     config,
@@ -172,25 +326,25 @@ async function prepareMaintenance() {
 }
 
 function registerIpcHandlers() {
-  ipcMain.handle('desktop:maintenance', desktopOnly(care.run))
+  ipcMain.handle('desktop:maintenance', desktopOnly('maintenance', care.run))
   ipcMain.handle(
     'desktop:extensions',
-    desktopOnly((body) => activeEngine().desktopExtensions(body))
+    desktopOnly('extensions', (body) => activeEngine().desktopExtensions(body))
   )
   ipcMain.handle(
     'desktop:phone',
-    desktopOnly((body) => activeEngine().desktopPhone(body))
+    desktopOnly('phone', (body) => activeEngine().desktopPhone(body))
   )
   ipcMain.handle(
     'desktop:project',
-    desktopOnly((body) => activeEngine().desktopProject(body))
+    desktopOnly('project', (body) => activeEngine().desktopProject(body))
   )
   ipcMain.handle(
     'desktop:members',
-    desktopOnly((body) => activeEngine().members(body))
+    desktopOnly('members', (body) => activeEngine().members(body))
   )
-  ipcMain.handle('desktop:terminalPosition', desktopOnly(terminalPosition(profile)))
-  ipcMain.handle('desktop:terminal', desktopOnly(terminal.invoke))
+  ipcMain.handle('desktop:terminalPosition', desktopOnly('terminalPosition', terminalPosition(profile)))
+  ipcMain.handle('desktop:terminal', desktopOnly('terminal', terminal.invoke))
   registerPicker(
     ipcMain,
     () => activeWindow(),
@@ -198,9 +352,9 @@ function registerIpcHandlers() {
   )
   ipcMain.handle(
     'desktop:pickDirectory',
-    desktopOnly(async () => {
+    desktopOnly('pickDirectory', async () => {
       const result = await dialog.showOpenDialog(activeWindow(), {
-        title: '选择猫猫 × GPT小姐共用的本地项目目录',
+        title: '选择 Neko 项目目录',
         properties: ['openDirectory', 'createDirectory'],
       })
       if (result.canceled || !result.filePaths?.length) {
@@ -210,18 +364,25 @@ function registerIpcHandlers() {
     })
   )
 
+  ipcMain.handle('desktop:previewDocument', desktopOnly('previewDocument', previews.issue))
   ipcMain.handle(
     'desktop:openExternal',
-    desktopOnly(async (targetUrl) => {
-      if (typeof targetUrl !== 'string') throw Error('无效链接')
-      const url = new URL(targetUrl)
-      if (
-        (!['http:', 'https:'].includes(url.protocol) && targetUrl !== 'chatgpt://') ||
-        url.username ||
-        url.password
+    desktopOnly('openExternal', async (targetUrl) => {
+      const owner = activeWindow(),
+        engine = embeddedServer,
+        origin = appBaseUrl
+      await confirmExternal(
+        targetUrl,
+        (options) => dialog.showMessageBox(owner, options),
+        (href) => shell.openExternal(href),
+        () =>
+          !quitting &&
+          !owner.isDestroyed() &&
+          mainWindow === owner &&
+          engine === embeddedServer &&
+          origin === appBaseUrl &&
+          owner.webContents.getURL().startsWith(`${origin}/`)
       )
-        throw Error('不允许打开该链接')
-      await shell.openExternal(url.href)
     })
   )
 }
@@ -231,18 +392,20 @@ function createMainWindow() {
     show: false,
     width: 1380,
     height: 860,
-    minWidth: 960,
+    minWidth: 760,
     minHeight: 620,
     title: 'neko',
     icon: ICON_PATH,
     backgroundColor: '#0f0d14',
     autoHideMenuBar: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#120f18',
-      symbolColor: '#b6acc2',
-      height: 34,
-    },
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const }
+      : process.platform === 'win32'
+        ? {
+            titleBarStyle: 'hidden' as const,
+            titleBarOverlay: { color: '#120f18', symbolColor: '#b6acc2', height: 34 },
+          }
+        : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -256,67 +419,25 @@ function createMainWindow() {
   })
 
   const wc = mainWindow.webContents
-  const ses = wc.session
-  ses.setPermissionCheckHandler(() => false)
-  ses.setPermissionRequestHandler((_wc, _permission, reply) => reply(false))
-  ses.on('will-download', (event) => event.preventDefault())
-  // Add the capability in the main process, only for the trusted top frame.
-  // No secret is exposed through preload, storage, URLs or preview frames.
-  ses.webRequest.onBeforeSendHeaders((details, respond) => {
-    const headers = details.requestHeaders
-    for (const key in headers) if (key.toLowerCase() === 'x-neko-session') delete headers[key]
-    if (
-      appBaseUrl &&
-      details.url.startsWith(`${appBaseUrl}/api/`) &&
-      details.webContentsId === wc.id &&
-      details.frame === wc.mainFrame &&
-      wc.getURL().startsWith(`${appBaseUrl}/`) &&
-      (!details.initiatorOrigin || details.initiatorOrigin === appBaseUrl)
-    )
-      headers['X-Neko-Session'] = sessionToken
-    respond({ requestHeaders: headers })
-  })
-  const allowed = (target: string, main: boolean) => {
-    if (!appBaseUrl) return false
-    if (main) return target.startsWith(`${appBaseUrl}/`)
-    if (target === 'about:srcdoc' || target === 'about:blank') return true
-    try {
-      const url = new URL(target)
-      return (
-        ['http:', 'https:'].includes(url.protocol) &&
-        !url.username &&
-        !url.password &&
-        ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
-        url.port !== new URL(appBaseUrl).port
-      )
-    } catch {
-      return false
-    }
-  }
-  wc.on('will-frame-navigate', (event) => {
-    if (!allowed(event.url, event.isMainFrame)) event.preventDefault()
-  })
-  wc.on('will-redirect', (event, url, _, main) => {
-    if (!allowed(url, main)) event.preventDefault()
-  })
+  installStudioPolicy(wc, previews, () => ({ appBaseUrl, protection, sessionToken }))
   mainWindow.on('closed', () => terminal.close())
   watchPreviewFailures(wc)
-  wc.setWindowOpenHandler(() => ({ action: 'deny' }))
 }
 
 let starting: Promise<void> | undefined
+app.once('will-quit', discardWarmEngine)
 if (gotLock)
-  app
-    .whenReady()
+  ready(prepareMaintenance, warmEngine)
     .then(async () => {
       app.setAppUserModelId('com.gemineko.relay.studio')
-      await prepareMaintenance()
       // Prepare Chromium and the engine concurrently. No navigation or session
       // credential is allowed until the loopback listener owns its actual port.
       starting = ensureBackendRunning()
       try {
         createMainWindow()
+        markBoot('window')
         await starting
+        markBoot('engine')
       } catch (error) {
         await starting.catch(() => {})
         throw error
@@ -325,18 +446,25 @@ if (gotLock)
       }
       if (quitting) return
       registerIpcHandlers()
-      await activeWindow().loadURL(`${appBaseUrl}/`)
-      if (quitting) return
-      if (!hiddenCheck) activeWindow().show()
-      await care.ready()
+      markBoot('navigation')
+      if (!(await openEnginePage())) return
+      markBoot('loaded')
       console.info(`[neko] ready ${appBaseUrl}`)
       if (hiddenCheck && process.env.NEKO_SIMULATION === '1' && process.env.NEKO_VERIFY_BUDGET === '1') {
         const { measureStartup } = await import('./startupProbe.mts')
-        await measureStartup(app, activeWindow().webContents, appBaseUrl)
+        await measureStartup(
+          app,
+          activeWindow().webContents,
+          appBaseUrl,
+          activeEngine(),
+          milestonesMs,
+          markBoot
+        )
         app.quit()
       }
     })
     .catch(async (error) => {
+      discardWarmEngine()
       if (quitting) return
       if (hiddenCheck) console.error(error)
       else dialog.showErrorBox('Neko 启动失败', error.message)

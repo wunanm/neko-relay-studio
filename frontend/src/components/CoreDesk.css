@@ -214,6 +214,16 @@
   margin-top: 6px;
   cursor: pointer;
 }
+.core-file-ops [data-tone="danger"],
+.core-file-ops [role="alert"] {
+  color: #ffb4c6;
+}
+.core-file-ops [data-tone="success"] {
+  color: #a4d8c9;
+}
+.core-file-ops [data-tone="warn"] {
+  color: #ffe399;
+}
 .core-previews summary {
   overflow-wrap: anywhere;
 }

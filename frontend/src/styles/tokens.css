@@ -1,0 +1,73 @@
+@import "./layers.css";
+@layer tokens {
+  :root {
+    --bg-0: #0f0d14;
+    --bg-1: #14111b;
+    --bg-2: #1b1724;
+    --bg-3: #231e2e;
+    --bg-hover: #262033;
+    --line: rgba(255, 236, 255, 0.075);
+    --line-strong: rgba(255, 236, 255, 0.135);
+    --fg-0: #f4eff8;
+    --fg-1: #b6acc2;
+    --fg-2: #a399b2;
+
+    --pink: #f5a3d3;
+    --lav: #c3a6ff;
+    --mint: #6ee7c8;
+    --teal: #6ee7c8;
+    --gold: #fcd16a;
+    --ok: #8ee6a8;
+    --bad: #fda4af;
+    --add-fg: #8ee6a8;
+    --del-fg: #fda4af;
+    --focus: #c3a6ff;
+    --neko-grad: linear-gradient(135deg, #f5a3d3, #c3a6ff);
+    --add-bg: rgba(16, 185, 129, 0.12);
+    --del-bg: rgba(244, 63, 94, 0.12);
+    color-scheme: dark;
+    --danger: #ffb2b4;
+    --meta: 11px;
+    --body: 13px;
+    --gap: 8px;
+    --radius: 8px;
+    --titlebar-surface: #120f18;
+  }
+}
+@layer accessibility {
+  @media (prefers-reduced-motion: reduce) {
+    :focus-within {
+      scroll-behavior: auto;
+    }
+  }
+  @media (prefers-contrast: more) {
+    :root {
+      --fg-2: var(--fg-0);
+      --fg-1: var(--fg-0);
+      --line: #8f819f;
+      --line-strong: #b6acc2;
+    }
+  }
+}
+@media (forced-colors: active) {
+  dialog button,
+  .desktop-titlebar button,
+  .neko-button,
+  [data-tone] {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop,
+  .neko-button,
+  [data-tone],
+  .desktop-titlebar button {
+    animation: none;
+    transition: none;
+  }
+}

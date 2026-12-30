@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { core, type TerminalPacket } from '../services/core'
+import { appEvents } from '../services/appEvents'
+import { core } from '../services/core'
 import { snapshotPump } from '../services/observation'
 import type { Job } from './api'
 import type { Progress } from './executionGraph'
@@ -33,22 +34,24 @@ export function useExecutionProgress({ id, status, updatedAt }: Job, online: boo
     })
     queue.current = pump
     let timer = 0
-    function live(event: Event) {
-      const data = (event as CustomEvent<TerminalPacket>).detail
+    function live(data: { taskId: string }) {
       if (data.taskId === id && !timer)
         timer = window.setTimeout(() => {
           timer = 0
           pump.request()
         }, 550)
     }
-    window.addEventListener('neko:terminal', live)
-    window.addEventListener('neko:call-summary', live)
+    const unsubscribe = [
+      appEvents.terminal.subscribe(live),
+      appEvents.summary.subscribe(live),
+      appEvents.snapshot.subscribe(live),
+      appEvents.restored.subscribe(() => pump.request()),
+    ]
     pump.request()
     return () => {
       disposed = true
       window.clearTimeout(timer)
-      window.removeEventListener('neko:terminal', live)
-      window.removeEventListener('neko:call-summary', live)
+      for (const stop of unsubscribe) stop()
       pump.stop()
       queue.current = undefined
     }
@@ -60,19 +63,22 @@ export function useExecutionProgress({ id, status, updatedAt }: Job, online: boo
     seen.current = last
     queue.current?.request()
   }, [last])
-  const running = [
-    'planning',
-    'queued',
-    'running',
-    'testing',
-    'verifying',
-    'reconnecting',
-    'cancelling',
-  ].includes(progress?.status ?? status)
+  // The shared SSE stream refreshes on snapshots and reconnects. Retry a
+  // failed fetch only, with a bounded backoff while the card is in view.
+  const [failures, fail] = useState(0)
   useEffect(() => {
-    if (!visible || !online || (!running && !error)) return
-    const timer = window.setInterval(() => queue.current?.request(), 4500)
-    return () => window.clearInterval(timer)
-  }, [online, visible, running, error])
+    if (!visible || !online || !error || failures >= 3) return
+    const timeout = window.setTimeout(
+      () => {
+        fail((n) => n + 1)
+        queue.current?.request()
+      },
+      1000 * 2 ** failures
+    )
+    return () => window.clearTimeout(timeout)
+  }, [visible, online, error, failures])
+  useEffect(() => {
+    if (!error) fail(0)
+  }, [error])
   return { host, progress, error, retry: () => queue.current?.request() }
 }

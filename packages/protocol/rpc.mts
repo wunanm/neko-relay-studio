@@ -1,5 +1,7 @@
 import * as z from 'zod/v4/mini'
+import { conversation, reviewedCompanion } from './conversation.mts'
 import * as out from './responses.mts'
+
 const id = z.string().check(z.minLength(1))
 const nonnegative = z.int().check(z.minimum(0))
 const optionalText = z.optional(z.string())
@@ -69,7 +71,6 @@ const approve = z.looseObject({
 const taskCommand = z.looseObject({ idempotencyKey: id })
 const project = z.looseObject({ workspacePath: id })
 const query = (limit: number) => z.object({ query: z.string().check(z.minLength(1), z.maxLength(limit)) })
-
 const str = z.string()
 const strings = z.array(str)
 const count = z.number()
@@ -128,21 +129,7 @@ const creation = z.looseObject({
   launch: optionalText,
   channelId: optionalText,
   channelRevision: z.optional(nonnegative),
-  conversation: z.optional(
-    z.strictObject({
-      binding: id,
-      thread: z.optional(id),
-      history: z.array(id).check(z.maxLength(6)),
-      attachments: z
-        .array(
-          z.strictObject({
-            name: id.check(z.maxLength(255)),
-            text: id.check(z.maxLength(32000)),
-          })
-        )
-        .check(z.maxLength(6)),
-    })
-  ),
+  conversation: z.optional(conversation),
   context: z.optional(z.looseObject({ images: z.optional(strings) })),
   memory: z.optional(z.object({ version: nonnegative, ids: strings })),
   planning: z.optional(
@@ -156,6 +143,8 @@ const creation = z.looseObject({
       test: optionalText,
       generateTests: flag,
       proposeFiles: flag,
+      autoScopeLimit: z.optional(nonnegative),
+      forbiddenPaths: z.optional(strings),
       directoryOps: z.optional(z.array(z.object({ from: str, to: str }))),
       fileOps: z.optional(
         z.array(
@@ -258,7 +247,12 @@ const channel = `${channels}/:id`
 const task = '/api/tasks/:id'
 const requireKey = ['MISSING_IDEMPOTENCY_KEY', '需要 idempotencyKey。'] as const
 const invalidCommand = ['INVALID_COMMAND', '请核对任务参数。'] as const
-const approval = z.looseObject({ ...command.shape, ...approve.shape })
+const approval = z.looseObject({
+  ...command.shape,
+  ...approve.shape,
+  reviewedCompanion: z.optional(reviewedCompanion),
+  reviewedProjectTypes: z.optional(z.literal(true)),
+})
 const experience = z.looseObject({
   action: id,
   expectedRevision: z.int(),

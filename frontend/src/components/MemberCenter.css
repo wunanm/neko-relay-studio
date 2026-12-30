@@ -4,6 +4,14 @@
   padding: 22px;
   scrollbar-width: thin;
 }
+/* Avoid filtering the whole desktop behind the first-run dialog on Windows. */
+:root[data-platform="win32"] .ext-dialog.mc::backdrop {
+  background: #09070fc7;
+  backdrop-filter: none;
+}
+:root[data-platform="win32"] .ext-dialog.mc {
+  box-shadow: 0 12px 32px #0009;
+}
 .mc .mc-steps,
 .mc-title,
 .mc-actions,
@@ -334,4 +342,19 @@
   .mc-drivers summary small {
     display: none;
   }
+}
+
+.mc-drivers .ct-filters button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  white-space: normal;
+  height: auto;
+}
+.mc-drivers .mc-capability {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
 }

@@ -10,11 +10,11 @@ import type {
   TurnResult,
 } from '../../contracts.mjs'
 import { required } from '../../required.mts'
-import { isLocalCli } from '../cliContract.mts'
 import { triageSchema } from '../decisionRouter.mts'
+import { registration } from '../drivers/catalog.mts'
+import { isLocalCli } from '../drivers/cliContract.mts'
 import { toolStep, usesTools } from '../engineering.mts'
-import { discoveryAccess } from '../exploration.mts'
-import { fishExchange } from '../fishTools.mts'
+import { discoveryAccess, nativeBuildAccess } from '../exploration.mts'
 import { assemblyPrompt, compilePage, integrationMeter } from '../integration.mts'
 import type { reproduceReview } from '../isolatedJs.mts'
 import { lessonPrompt } from '../lessons.mts'
@@ -25,14 +25,15 @@ import { appendTerminal } from '../nativeConsole.mts'
 import { startNativePreparation } from '../nativePreparation.mts'
 import { isPlanning, plannerNode, schemaFor } from '../planner.mts'
 import { checkCandidate } from '../project.mts'
+import { contextText } from '../projectContext.mts'
 import { recoveryPrompt, recoverySchema } from '../replan.mts'
 import { readReview } from '../review.mts'
 import { receiptId, reconcile } from '../settlement.mts'
 import { leafModulePrompt, markupPacket } from '../staticContext.mts'
 import { taskOperations } from '../taskOperations.mts'
 import { triagePrompt } from '../tieredPlan.mts'
+import { toolExchange } from '../toolExchange.mts'
 import { compareImages, comparisonSchema, visualNode } from '../visualComparison.mts'
-import { contextText } from '../projectContext.mts'
 import { previousFeedback, promptFor } from './promptBuilder.mts'
 import type { Services } from './services.mjs'
 
@@ -51,7 +52,7 @@ function copyFlightMetadata(
     active.quota = p.account.quota
   }
   if (p.requestId) active.requestId = p.requestId
-  if (p.lookup) active.receiptSource = 'codex_thread_read'
+  if (p.lookup) active.receiptSource = registration(call.agentId)?.receiptLookup
   if (p.session) active.native = p.session
   if (p.activity) active.activity = p.activity
   if (p.degraded) s.historyDegraded = true
@@ -75,6 +76,7 @@ export function createTurnExecutor({
   skillsFor,
   independent,
   nativeHome,
+  fileOptions,
   pythonExecutable,
   pythonWheels,
   readImage,
@@ -96,6 +98,7 @@ export function createTurnExecutor({
   | 'skillsFor'
   | 'independent'
   | 'nativeHome'
+  | 'fileOptions'
   | 'pythonExecutable'
   | 'pythonWheels'
   | 'readImage'
@@ -266,9 +269,9 @@ export function createTurnExecutor({
           return (
             call.kind === 'execution' &&
             ((task.orchestration.planning?.subtasks &&
-              (agent.agentId === 'codex' || call.origin === 'simulation') &&
+              (registration(agent.agentId)?.supportsSubtasks || call.origin === 'simulation') &&
               env.NEKO_SUBTASKS_ENABLED === '1') ||
-              (task.orchestration.planning?.mcp?.queries && agent.agentId === 'dsh'))
+              (task.orchestration.planning?.mcp?.queries && registration(agent.agentId)?.supportsMcp))
           )
         }
         if (matchesCallKindExecution()) {
@@ -292,24 +295,24 @@ export function createTurnExecutor({
             lifecycle.closed || finished ? undefined : read(id)
           )
         }
-        const fish = native && agent.functionCalling
-        const images = fish || triage ? [] : ((await imagesFor?.(task, agent)) ?? [])
-        const skills = comparing || fish || triage || recovering ? null : await skillsFor?.(task, agent)
+        const usingTools = native && agent.functionCalling
+        const images = usingTools || triage ? [] : ((await imagesFor?.(task, agent)) ?? [])
+        const skills = comparing || usingTools || triage || recovering ? null : await skillsFor?.(task, agent)
         const compact =
           native && !hasFileOperations(task.orchestration.project) && !sharedWriter(task.orchestration, node)
         const page =
-          compact && agent.agentId === 'codex' && node.duty === 'integrator'
+          compact && registration(agent.agentId)?.promptDialect === 'assembly' && node.duty === 'integrator'
             ? compilePage(task.orchestration, node, dependencies(task.orchestration, node), skills?.names)
             : undefined
         if (page)
           page.incremental = !!page.prior && task.orchestration.repairs?.at(-1)?.reason !== 'submission'
         const markup =
           compact &&
-          agent.providerId === 'antigravity' &&
+          registration(agent.agentId)?.promptDialect === 'markup' &&
           markupPacket(task, node, previousFeedback(task.orchestration, node.id), skills?.names)
         const leaf =
           compact &&
-          agent.providerId === 'antigravity' &&
+          registration(agent.agentId)?.promptDialect === 'markup' &&
           !skills?.text &&
           leafModulePrompt(task, node, previousFeedback(task.orchestration, node.id))
         const reminder = lessonPrompt(
@@ -340,14 +343,20 @@ export function createTurnExecutor({
         }
         const prompt = requestPrompt()
         if (skills?.names.length) context.skills = skills.names
-        function resolveFishStringifyFishExchange() {
-          return fish
+        function serializedInput() {
+          return usingTools
             ? JSON.stringify(
-                fishExchange(task.orchestration, node, prompt, nativeKey(task.orchestration, node, call))
+                toolExchange(
+                  task.orchestration,
+                  node,
+                  prompt,
+                  nativeKey(task.orchestration, node, call),
+                  call.id
+                )
               )
             : prompt
         }
-        context.bytes = Buffer.byteLength(resolveFishStringifyFishExchange())
+        context.bytes = Buffer.byteLength(serializedInput())
         const run = async (files: string[]): Promise<TurnResult> => {
           if (controller.signal.aborted) return { status: 'not_started', reason: 'EXECUTION_INTERRUPTED' }
           context.images = files.length
@@ -526,7 +535,15 @@ export function createTurnExecutor({
           })
         }
         if (result.status === 'succeeded' && !result.draft) {
-          result = await checkCandidate(node, result, native ? result.nativeFiles : undefined)
+          result = await checkCandidate(
+            node,
+            result,
+            native ? result.nativeFiles : undefined,
+            task,
+            controller.signal,
+            pythonExecutable,
+            { ...fileOptions, local: nativeBuildAccess(nativeHome, task.orchestration, controller.signal) }
+          )
         }
         return result
       }

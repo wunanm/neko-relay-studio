@@ -1,6 +1,7 @@
 import { Smartphone, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { DialogShell } from '../shared/DialogShell'
 import type { PhoneRequest, PhoneScope, PhoneStatus } from '../types/phone'
 import { ErrorBoundary } from './ErrorBoundary'
 import './PhoneLink.css'
@@ -10,7 +11,6 @@ const PhoneSharing = lazy(() => import('./PhoneSharing'))
 
 export function PhoneLink({ scope }: { scope?: PhoneScope }) {
   const api = window.desktopAPI?.phone
-  const dialog = useRef<HTMLDialogElement>(null)
   // Freeze the current context on open. A task update must never widen a pending grant.
   const [open, setOpen] = useState<PhoneScope>()
   const [ready, setReady] = useState(false)
@@ -42,18 +42,18 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
   )
   useEffect(() => {
     if (!api || busy) return
-    let disposed = false,
-      timer = 0
-    async function poll() {
-      await send({ action: 'status' })
-      if (!disposed && (open || data.url)) timer = window.setTimeout(poll, open ? 1000 : 3000)
-    }
-    void poll()
+    if (open) setReady(false)
+    const unsubscribe = window.desktopAPI?.onPhoneChanged?.((next) => {
+      version.current++
+      setData(next)
+      setReady(true)
+    })
+    void send({ action: 'status' })
     return () => {
-      disposed = true
-      window.clearTimeout(timer)
+      unsubscribe?.()
+      version.current++
     }
-  }, [open, busy, send, api, data.url])
+  }, [open, busy, send, api])
   if (!api) return null
   const pending = data.devices?.some((device) => device.check)
   const online = data.devices?.some((device) => device.rights)
@@ -72,7 +72,6 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
           setOpen(scope ?? {})
           setReady(false)
           setError('')
-          dialog.current?.showModal()
         }}
       >
         <Smartphone size={14} />
@@ -91,13 +90,12 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
         </button>
       )}
       {createPortal(
-        <dialog
+        <DialogShell
           className="ph-link"
-          ref={dialog}
+          shown={!!open}
           aria-label="手机协作"
-          onClose={(event) => {
-            // Native close events are queued. Ignore one delivered after a rapid reopen.
-            if (!event.currentTarget.open) setOpen(undefined)
+          onDismiss={() => {
+            if (!busy) setOpen(undefined)
           }}
         >
           <div className="ph-row">
@@ -105,14 +103,7 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
               <Smartphone size={19} />
               手机协作
             </h2>
-            <button
-              type="button"
-              aria-label="关闭面板"
-              onClick={() => {
-                setOpen(undefined)
-                dialog.current?.close()
-              }}
-            >
+            <button type="button" aria-label="关闭面板" disabled={busy} onClick={() => setOpen(undefined)}>
               <X size={16} />
             </button>
           </div>
@@ -156,7 +147,7 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
               </ErrorBoundary>
             </>
           )}
-        </dialog>,
+        </DialogShell>,
         document.body
       )}
     </>

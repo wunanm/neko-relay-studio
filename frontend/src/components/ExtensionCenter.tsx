@@ -1,11 +1,14 @@
-import { createPortal } from 'react-dom'
+import { ChartNoAxesColumn, ChevronRight, MessageSquare, Puzzle, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useRef, useState } from 'react'
-import { ChartNoAxesColumn, ChevronRight, Puzzle, ShieldCheck, X, MessageSquare } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { rpc } from '../services/api'
+import { appEvents } from '../services/appEvents'
+import { DialogHeader } from '../shared/DialogHeader'
+import { DialogShell } from '../shared/DialogShell'
 import './ExtensionCenter.css'
-import { CardMetrics } from './ChatCards'
 import type { SkillProjects } from './SkillManager'
 
+const CardMetrics = lazy(() => import('./ChatCards').then((m) => ({ default: m.CardMetrics })))
 const PackageShelf = lazy(() => import('./PackageShelf').then((m) => ({ default: m.PackageShelf })))
 const McpPanel = lazy(() => import('./McpPanel').then((m) => ({ default: m.McpPanel })))
 const SkillManager = lazy(() => import('./SkillManager').then((m) => ({ default: m.SkillManager })))
@@ -36,7 +39,16 @@ export function ExtensionCenter(
 ) {
   const [page, setPage] = useState<'builtin' | 'skills' | 'mcp' | 'plugin' | 'acp'>('builtin')
   const skills = page === 'skills'
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [visible, show] = useState(false)
+  const generation = useRef(0)
+  function dismiss() {
+    generation.current++
+    show(false)
+    setEntries([])
+    setSummary(undefined)
+    setPage('builtin')
+    setError('')
+  }
   const [entries, setEntries] = useState<Entry[]>([])
   const [summary, setSummary] = useState<Summary>()
   const [busy, setBusy] = useState(false)
@@ -44,6 +56,7 @@ export function ExtensionCenter(
 
   async function sync(change?: Change) {
     if (busy) return
+    const current = ++generation.current
     setBusy(true)
     setError('')
     setSummary(undefined)
@@ -51,13 +64,16 @@ export function ExtensionCenter(
       const data = change
         ? await rpc.call('extension', { body: change })
         : await rpc.call('extensions', { cache: 'no-store' })
+      if (change?.id === 'openui') appEvents.extensions.emit()
+      if (current !== generation.current) return
       setEntries(data)
-      if (change?.id === 'openui') window.dispatchEvent(new Event('neko:extensions'))
       const overview = data.find((item) => item.id === 'task-overview')
       if (overview?.enabled && overview.grants.includes('tasks.count')) {
-        setSummary(await rpc.call('overview', { body: { id: overview.id, op: 'run', action: 'summary' } }))
+        const result = await rpc.call('overview', { body: { id: overview.id, op: 'run', action: 'summary' } })
+        if (current === generation.current) setSummary(result)
       }
     } catch (e) {
+      if (current !== generation.current) return
       setEntries([])
       setError(e instanceof Error && e.message !== 'HTTP 404' ? e.message : '请重新启动 Neko 后端后重试。')
     } finally {
@@ -75,7 +91,7 @@ export function ExtensionCenter(
         title="扩展中心"
         disabled={busy}
         onClick={() => {
-          dialog.current?.showModal()
+          show(true)
           void sync()
         }}
       >
@@ -84,30 +100,16 @@ export function ExtensionCenter(
         {!props.compact && <ChevronRight size={14} />}
       </button>
       {createPortal(
-        <dialog
+        <DialogShell
+          shown={visible}
           className={`ext-dialog${page !== 'builtin' ? ' skills-open' : ''}`}
-          ref={dialog}
           aria-labelledby="extension-title"
-          onClose={() => {
-            setEntries([])
-            setSummary(undefined)
-            setPage('builtin')
-          }}
+          onDismiss={dismiss}
         >
-          <header>
-            <h2 id="extension-title">
-              <Puzzle size={19} />
-              扩展中心
-            </h2>
-            <button
-              type="button"
-              className="icon-tiny"
-              aria-label="关闭扩展中心"
-              onClick={() => dialog.current?.close()}
-            >
-              <X size={17} />
-            </button>
-          </header>
+          <DialogHeader titleId="extension-title" closeLabel="关闭扩展中心" onClose={dismiss}>
+            <Puzzle size={19} />
+            扩展中心
+          </DialogHeader>
           <nav className="ext-tabs" aria-label="扩展分类">
             <button
               type="button"
@@ -144,7 +146,7 @@ export function ExtensionCenter(
                 key={page}
                 kind={page}
                 draft={(text) => {
-                  dialog.current?.close()
+                  dismiss()
                   props.draft(text)
                 }}
               />
@@ -221,7 +223,7 @@ export function ExtensionCenter(
               </>
             )}
           </Suspense>
-        </dialog>,
+        </DialogShell>,
         document.body
       )}
     </>

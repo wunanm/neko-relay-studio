@@ -124,3 +124,33 @@
     flex-wrap: wrap;
   }
 }
+
+.n-table-background {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.n-table-background label {
+  display: block;
+  margin-block: 8px;
+}
+.n-table-background pre,
+.n-table-background label span {
+  display: block;
+  max-height: 9rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg-2);
+}
+.n-table-background .n-source-reader {
+  max-height: 45vh;
+  overflow: auto;
+}
+.n-table-background summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}

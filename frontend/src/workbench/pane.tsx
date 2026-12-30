@@ -106,6 +106,7 @@ export function renderPaneContent(
         updatedAt={activeTask.updatedAt}
         coreTask={view?.task}
         writeback={view?.writeback}
+        mergeActions={drawer && backendOnline && view.observation === 'live' ? view.mergeActions : undefined}
         coreMember={drawer && !drawer.target?.attemptId ? '' : view?.member}
         review={
           drawer &&

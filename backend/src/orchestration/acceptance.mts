@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto'
+import type { TargetCheck } from './targetedChecks.mjs'
 import { required } from '../required.mts'
 
-import { projectAdapter } from './adapterCatalog.mts'
+import { nodeEntry, projectAdapter } from './adapterCatalog.mts'
 import { matchesProjectTests, matchesProjectBuild } from './projectResults.mts'
 import { coversViews } from './browserCases.mts'
 
@@ -28,6 +30,8 @@ interface Script {
   key: string
 }
 export interface AcceptanceState {
+  planning?: { conversationExecution?: boolean; independentReview?: boolean; requestedReviewer?: string }
+  reviews?: { subjectHash?: string; passed?: boolean; agentId?: string; invocationId?: string }[]
   planVersion: number
   plan: { acceptanceCriteria: { id: string; required?: boolean }[] }
   acceptance: {
@@ -39,6 +43,7 @@ export interface AcceptanceState {
   policy: { requiredGates: string[]; approval: { merge: string }; automation?: object }
   documents: Record<string, string>
   project: {
+    files?: string[]
     adapter?: object
     live?: { build: Script[]; test: Script[]; api?: Script; web: Script }
     tree?: { fingerprint: string }
@@ -63,6 +68,8 @@ export interface AcceptanceState {
     acceptanceIds: string[]
     adapter?: { id: string; mode: string; version: number }
     fingerprint?: string
+    checks?: object[]
+    reviewInvocationId?: string
     steps?: { phase: string; script: string; status: string }[]
     exitCode?: number | string | null
     outputs?: string[]
@@ -78,8 +85,96 @@ export interface AcceptanceState {
     screenshots?: Parameters<typeof coversViews>[1]
   }[]
 }
+// A text/config-only change has no JS entry point. Bind each output to
+// actual checks on the current tree before allowing a manual merge.
+export function targetedOnly({
+  planning,
+  project,
+  policy,
+}: Pick<AcceptanceState, 'planning' | 'project' | 'policy'>) {
+  return !!(
+    planning?.conversationExecution &&
+    policy.approval.merge === 'required' &&
+    !policy.automation &&
+    project?.files?.length &&
+    !project.test &&
+    !project.live &&
+    !project.projectTests &&
+    !project.pytest &&
+    project.files.every((file) => !nodeEntry.test(file))
+  )
+}
+export function supportedReceipt(file: string, content: string, items: object[]) {
+  const kind = /\.vue$/i.test(file)
+    ? 'vue'
+    : /\.ya?ml$/i.test(file)
+      ? 'yaml'
+      : /\.py$/i.test(file)
+        ? 'python'
+        : /\.(?:[cm]?[jt]sx?|json)$/i.test(file)
+          ? 'syntax'
+          : 'text'
+  const digest = createHash('sha256').update(content).digest('hex')
+  return items.some((item) => {
+    const check = item as Partial<TargetCheck>
+    return (
+      check.file === file &&
+      check.contentHash === digest &&
+      check.kind === kind &&
+      check.status === 'passed' &&
+      check.passed === true
+    )
+  })
+}
+function requireTargeted(state: AcceptanceState, current: AcceptanceState['evidence']) {
+  const check = current.find((e) => e.source === 'engine' && e.gateId === 'targeted' && e.status === 'passed')
+  if (
+    !check?.checks?.length ||
+    !state.project.files?.every(
+      (file) =>
+        Object.hasOwn(state.documents, file) &&
+        typeof state.documents[file] === 'string' &&
+        supportedReceipt(file, state.documents[file], check.checks ?? [])
+    )
+  )
+    reject('GATE_PENDING', 'targeted')
+}
+function testGate(project: AcceptanceState['project']) {
+  return project?.suite?.cases.some((c) => c.kind === 'browser') ? 'browser_test' : 'node_test'
+}
+function requireIndependentReview(
+  state: AcceptanceState,
+  current: AcceptanceState['evidence'],
+  subjectHash: string | undefined
+) {
+  if (state.planning?.independentReview) {
+    const review = state.reviews?.at(-1)
+    if (
+      !review?.passed ||
+      !review.invocationId ||
+      review.subjectHash !== subjectHash ||
+      (state.planning.requestedReviewer && state.planning.requestedReviewer !== review.agentId) ||
+      !current.some(
+        (e) =>
+          e.gateId === 'delivery' && e.source === 'engine' && e.reviewInvocationId === review.invocationId
+      )
+    )
+      reject('REVIEW_REQUIRED', 'independent')
+  }
+}
+function enforceConversationEvidence(
+  state: AcceptanceState,
+  current: AcceptanceState['evidence'],
+  subjectHash: string | undefined
+) {
+  requireIndependentReview(state, current, subjectHash)
+  if (
+    state.planning?.conversationExecution &&
+    state.project?.files?.some((file) => /\.(?:ya?ml|vue|py)$/i.test(file))
+  )
+    requireTargeted(state, current)
+}
 // Evidence and authorized waivers come from the engine's current transaction.
-
 export function checkAcceptance(
   state: AcceptanceState,
   { subjectHash, acceptanceDefHash }: { subjectHash?: string; acceptanceDefHash?: string }
@@ -93,6 +188,7 @@ export function checkAcceptance(
       e.subject.scope === 'integrated_tree' &&
       e.subject.treeHash === subjectHash
   )
+  enforceConversationEvidence(state, current, subjectHash)
   for (const ac of state.plan.acceptanceCriteria) {
     if (ac.required === false) continue
     const result = state.acceptance.find((item) => item.id === ac.id)
@@ -173,6 +269,8 @@ export function checkAcceptance(
       )
     )
       reject('GATE_PENDING', 'project_scripts')
+  } else if (targetedOnly(state)) {
+    requireTargeted(state, current)
   } else if (
     state.project?.engineering &&
     !receipts.some(
@@ -186,7 +284,7 @@ export function checkAcceptance(
     )
   )
     reject('GATE_PENDING', 'build')
-  const gate = state.project?.suite?.cases.some((c) => c.kind === 'browser') ? 'browser_test' : 'node_test'
+  const gate = testGate(state.project)
   if (
     (state.policy.automation || pinned?.id === 'python' || state.project?.projectTests) &&
     !receipts.some(

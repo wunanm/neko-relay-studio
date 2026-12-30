@@ -1,13 +1,11 @@
-import { required } from '../required.mts'
-import type { StepSpec, JobState, JobRecord, RecordedCall, TrialAttempt } from '../contracts.mjs'
-import type { SqlStore } from '../contracts.mjs'
-import { unpackTask } from './taskStorage.mts'
-import { installLessons } from './lessons.mts'
-import { installSemanticMemory } from './semanticMemory.mts'
-import { fileTypes, firstPassPrior, bayesianCohort, bayesianDetails } from './bayes.mts'
 import type { installDecisionNetwork } from '../../scripts/experiments/decisionNetwork.mts'
-
+import type { JobRecord, JobState, RecordedCall, SqlStore, StepSpec, TrialAttempt } from '../contracts.mjs'
+import { required } from '../required.mts'
+import { bayesianCohort, bayesianDetails, fileTypes, firstPassPrior } from './bayes.mts'
+import { installLessons, lessonActions } from './lessons.mts'
 import { installOutcomes, median, originOf } from './outcomes.mts'
+import { installSemanticMemory } from './semanticMemory.mts'
+import { unpackTask } from './taskStorage.mts'
 export const policyVersion = 'v2.1'
 export const minTasks = 3
 const terminal = new Set(['completed', 'needs_revision', 'failed', 'blocked', 'cancelled'])
@@ -494,7 +492,7 @@ export function installExperience(
             status: 409,
           })
         if (
-          !['enable', 'disable', 'reset', 'rebuild', 'mute', 'unmute'].includes(action) ||
+          (!['enable', 'disable', 'reset', 'rebuild'].includes(action) && !lessonActions.has(action)) ||
           (action === 'reset' && confirmed !== true)
         ) {
           throw Object.assign(Error('请确认要执行的经验设置操作。'), { code: 'INVALID_SETTING', status: 400 })
@@ -508,7 +506,7 @@ export function installExperience(
           network?.clear(true)
           clearArchivedTraining()
         }
-        if (action === 'mute' || action === 'unmute') lessons.change(input.lessonId ?? '', action === 'mute')
+        if (lessonActions.has(action)) lessons.change(input.lessonId ?? '', action)
         if (action === 'rebuild') rebuild(generation)
         db.prepare('UPDATE core_learning SET enabled=?,revision=revision+1,generation=? WHERE id=1').run(
           action === 'enable' ? 1 : action === 'disable' ? 0 : enabled,

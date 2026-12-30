@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto'
-import { phoneAsset } from '../scripts/phoneAssets.mts'
-import test from 'node:test'
 import assert from 'node:assert/strict'
-import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
+import { phoneAsset } from '../scripts/phoneAssets.mts'
 import type { Snapshot, Task } from '../src/phone/types.ts'
 
 const { outputFiles } = await build({
@@ -14,7 +14,8 @@ const { outputFiles } = await build({
     import {renderToStaticMarkup} from 'react-dom/server.browser'
     import {PhoneApp,PhoneScreen} from './PhoneApp'
     import {createPhoneSession} from './phoneSession'
-    export {orderOptions,selectedPage} from './phoneValues'
+    export {createPhoneSession}
+    export {orderOptions,selectedPage,fileDiff} from './phoneValues'
     export const login=()=>renderToStaticMarkup(<PhoneApp/>)
     export function draw(fields){
       const session=createPhoneSession()
@@ -28,7 +29,7 @@ const { outputFiles } = await build({
   format: 'esm',
   define: { 'process.env.NODE_ENV': '"production"' },
 })
-const { login, draw, orderOptions, selectedPage } = await import(
+const { login, draw, orderOptions, selectedPage, fileDiff, createPhoneSession } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
 )
 const task: Task = {
@@ -65,6 +66,7 @@ test('one React screen owns pairing, status, offline recovery and notifications'
   assert.doesNotMatch(html, /核对临时运费|nekoProof/)
   assert.match(draw({ phase: 'pairing', check: '380284' }), /<strong id="check">380284<\/strong>/)
   const connected = draw({ phase: 'ready', view, inbox: true, notes: [{ id: 1, text: '提醒 <b>核对</b>' }] })
+  assert.doesNotMatch(connected, /class="retained"|以下为上次同步内容/)
   assert.match(connected, /提醒 &lt;b&gt;核对&lt;\/b&gt;/)
   for (const phase of ['login', 'offline', 'retrying']) {
     const hidden = draw({ phase, view, notes: [{ id: 1, text: '待确认私信' }] })
@@ -129,4 +131,158 @@ test('the independent Vite phone entry and offline cache contain no desktop chun
     .digest('hex')
     .slice(0, 20)
   assert.ok(worker.toString('utf8').includes(`neko-shell-v8-${version}`))
+})
+
+test('only an unexpired snapshot from the same live session survives an interruption, read-only', () => {
+  const until = Date.now() + 60000
+  const current = { ...view, until, rights: { amend: true, approve: true, write: true } }
+  for (const phase of ['offline', 'retrying']) {
+    const fields = {
+      phase,
+      view: current,
+      retainedUntil: until,
+      page: 'approval',
+      order: { text: '保留草稿' },
+    }
+    const html = draw(fields)
+    assert.match(html, /上次同步内容/)
+    assert.match(html, /核对临时运费/)
+    assert.match(html, /保留草稿/)
+    assert.match(html, /disabled=""[^>]*>需要修改/)
+    assert.match(html, /disabled=""[^>]*>写入项目文件/)
+    assert.match(html, /<textarea[^>]*disabled=""/)
+    for (const other of [
+      { retainedUntil: until - 100 },
+      { phase: 'login' },
+      { phase: 'pairing' },
+      { view: { ...current, until: 1 }, retainedUntil: 1 },
+    ]) {
+      assert.doesNotMatch(draw({ ...fields, ...other }), /核对临时运费|保留草稿|new value/)
+    }
+  }
+})
+test('requesting a delivery revision needs a separate right and a bound version', () => {
+  const render = (rights: Snapshot['rights'], override: Partial<Task> = {}) =>
+    draw({ phase: 'ready', view: { ...view, rights, task: { ...task, ...override } }, page: 'approval' })
+  assert.match(render({ amend: true }), />需要修改</)
+  assert.match(render({ amend: true }), /版本核对信息/)
+  assert.doesNotMatch(render({ approve: true, write: true }), />需要修改</)
+  assert.doesNotMatch(render({ amend: true, planOnly: true }), />需要修改</)
+  assert.doesNotMatch(render({ amend: true }, { amend: false }), />需要修改</)
+  assert.doesNotMatch(
+    render({ amend: true }, { gate: { gate: 'merge', write: true, reason: '' } }),
+    />需要修改</
+  )
+})
+test('400 lines with distant edits show two bounded hunks, never an empty aborted diff', () => {
+  const lines = Array.from({ length: 400 }, (_, i) => `line ${i + 1}\n`)
+  const before = lines.join('')
+  lines[0] = 'first\n'
+  lines[399] = 'last\n'
+  const content = lines.join('')
+  const hunks = fileDiff(before, content)
+  assert.equal(hunks.length, 2)
+  assert.equal(hunks[0].oldLines, 4)
+  assert.equal(hunks[1].newLines, 4)
+  const html = draw({
+    phase: 'ready',
+    view: { ...view, task: { ...task, files: [{ file: 'example', before, content }] } },
+    page: 'diff',
+  })
+  assert.equal(html.match(/class="patch-block"/g)?.length, 2)
+  assert.doesNotMatch(html, /line 200/)
+  assert.match(html, /− line 1/)
+  assert.match(html, /\+ last/)
+  assert.deepEqual(fileDiff(before, before), [])
+  assert(fileDiff('a', 'a\n')?.length)
+  assert(fileDiff('', 'x\n')?.length)
+  assert(fileDiff('x\n', '')?.length)
+  assert.equal(fileDiff('a\n'.repeat(1600), 'b\n'.repeat(1600)), undefined)
+})
+
+test('a retained snapshot cannot send, restore a pending confirmation, or survive revocation', async (t) => {
+  const page = Object.assign(new EventTarget(), { scrollTo: () => {} })
+  const network = { onLine: true }
+  const browser = Object.assign(new EventTarget(), { hidden: false })
+  const posts: string[] = []
+  const snapshots = [{ ...view, until: Date.now() + 60000, rights: { approve: true, write: true } }]
+  let syncCount = 0
+  const credentials = new Map([['nekoProof', 'only-for-this-test']])
+  const replacement: Record<string, unknown> = {
+    window: page,
+    document: browser,
+    navigator: network,
+    location: { hash: '', origin: 'https://localhost' },
+    cancelAnimationFrame: () => {},
+    sessionStorage: {
+      getItem: (n: string) => credentials.get(n),
+      removeItem: (n: string) => credentials.delete(n),
+    },
+    fetch: async (url: string, init: RequestInit) => {
+      if (url === '/events')
+        return new Promise((_resolve, reject) =>
+          init.signal?.addEventListener('abort', () => reject(Error('interrupted')))
+        )
+      if (url === '/sync') {
+        syncCount++
+        const data = snapshots.shift()
+        return data ? Response.json(data) : Response.json({ error: '已撤销' }, { status: 401 })
+      }
+      posts.push(url)
+      throw Error('unexpected submission')
+    },
+  }
+  for (const [name, value] of Object.entries(replacement)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    t.after(() => {
+      if (old) Object.defineProperty(globalThis, name, old)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  const session = createPhoneSession()
+  const tick = () => new Promise((resolve) => setImmediate(resolve))
+  const stop = session.start()
+  try {
+    await tick()
+    assert.equal(session.read().phase, 'ready')
+    session.edit({ text: '只在本机保留' })
+    let approvals = 0
+    session.actions.ask('核对', '测试', () => approvals++)
+    const pending = session.read().prompt
+    assert(pending)
+    network.onLine = false
+    page.dispatchEvent(new Event('offline'))
+    assert.equal(session.read().view.task.id, task.id)
+    assert.equal(session.read().retainedUntil, session.read().view.until)
+    assert.equal(session.read().prompt, undefined)
+    assert.equal(session.read().order.text, '只在本机保留')
+    session.answer(pending, true)
+    session.actions.ask('不可提交', '', () => approvals++)
+    await session.actions.perform('/approve', {})
+    assert.equal(session.read().prompt, undefined)
+    assert.equal(approvals, 0)
+    assert.deepEqual([...credentials.keys()], ['nekoProof'])
+    snapshots.push({ ...view, until: Date.now() + 60000, rights: { approve: false, write: false } })
+    network.onLine = true
+    page.dispatchEvent(new Event('online'))
+    session.answer(pending, true)
+    await tick()
+    assert.equal(session.read().phase, 'ready')
+    assert.equal(session.read().view.rights.approve, false)
+    assert.equal(session.read().order.text, '只在本机保留')
+    assert.equal(session.read().retainedUntil, undefined)
+    assert.equal(approvals, 0)
+    browser.dispatchEvent(new Event('visibilitychange'))
+    assert.notEqual(session.read().phase, 'ready')
+    await tick()
+    assert.equal(syncCount, 3)
+    assert.equal(session.read().phase, 'login')
+    assert.equal(session.read().view, undefined)
+    assert.equal(session.read().order.text, '')
+    assert.equal(credentials.size, 0)
+    assert.deepEqual(posts, [])
+  } finally {
+    stop()
+  }
 })

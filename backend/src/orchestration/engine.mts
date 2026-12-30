@@ -1,19 +1,20 @@
-import type { EngineServices } from './engine/services.mjs'
-import { required } from '../required.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mts'
+import { required } from '../required.mts'
+import { createGrantChecks } from './engine/grantChecks.mts'
+import { createRepairFlow } from './engine/repairFlow.mts'
+import { createReservation } from './engine/reservation.mts'
+import type { EngineServices } from './engine/services.mjs'
+import { createTurnExecutor } from './engine/turnExecutor.mts'
+import { createVerificationFlow } from './engine/verificationFlow.mts'
+import { createWaveScheduler } from './engine/waveScheduler.mts'
+import { nativeBuildAccess } from './exploration.mts'
 import { integrationMeter } from './integration.mts'
 import { isPlanning } from './planner.mts'
-import { planningPool } from './scheduler.mts'
 import { checkCandidate } from './project.mts'
-import { createGrantChecks } from './engine/grantChecks.mts'
-import { createReservation } from './engine/reservation.mts'
-import { createRepairFlow } from './engine/repairFlow.mts'
-import { createTurnExecutor } from './engine/turnExecutor.mts'
-import { createWaveScheduler } from './engine/waveScheduler.mts'
-import { createVerificationFlow } from './engine/verificationFlow.mts'
+import { planningPool } from './scheduler.mts'
 
-export { singlePlan, reviewPlan } from './engine/plans.mts'
+export { reviewPlan, singlePlan } from './engine/plans.mts'
 export { documentContext } from './engine/review.mts'
 
 export function createEngine({
@@ -95,6 +96,7 @@ export function createEngine({
     skillsFor,
     independent,
     nativeHome,
+    fileOptions,
     pythonExecutable,
     pythonWheels,
     readImage,
@@ -221,7 +223,18 @@ export function createEngine({
         } else {
           if (!result.nativeFiles) continue
           try {
-            result = await checkCandidate(node, result, result.nativeFiles)
+            result = await checkCandidate(
+              node,
+              result,
+              result.nativeFiles,
+              task,
+              undefined,
+              pythonExecutable,
+              {
+                protectedPaths: fileOptions.protectedPaths,
+                local: nativeBuildAccess(nativeHome, task.orchestration),
+              }
+            )
           } catch {
             continue
           }

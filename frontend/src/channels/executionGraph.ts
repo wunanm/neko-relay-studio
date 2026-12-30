@@ -9,14 +9,30 @@ export function timeline(messages: Message[], tasks: Job[], thread: string) {
   const cards = tasks
     .filter((task) => task.executionThread === thread)
     .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))
-  const rows: ({ task: Job } | { message: Message })[] = []
+  // Fold only the actual system receipt for an anchored, finished job in
+  // this stream. History without an anchor still needs a standalone delivery.
+  const done = new Set(cards.filter((task) => task.status === 'completed').map((task) => task.id))
+  const deliveries = new Map<string, Message>()
+  for (const message of messages) {
+    if (
+      message.kind === 'delivery' &&
+      message.sender === 'system' &&
+      message.delivery &&
+      done.has(message.delivery.id)
+    )
+      deliveries.set(message.delivery.id, message)
+  }
+  const rows: ({ task: Job; delivery?: Message } | { message: Message })[] = []
+  const insert = (task: Job) => {
+    const delivery = deliveries.get(task.id)
+    rows.push(delivery ? { task, delivery } : { task })
+  }
   let next = 0
   for (const message of messages) {
-    while (next < cards.length && (cards[next].createdAt ?? '') < message.at)
-      rows.push({ task: cards[next++] })
-    rows.push({ message })
+    while (next < cards.length && (cards[next].createdAt ?? '') < message.at) insert(cards[next++])
+    if (!message.delivery || deliveries.get(message.delivery.id) !== message) rows.push({ message })
   }
-  while (next < cards.length) rows.push({ task: cards[next++] })
+  while (next < cards.length) insert(cards[next++])
   return rows
 }
 

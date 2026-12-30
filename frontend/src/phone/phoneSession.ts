@@ -1,8 +1,9 @@
+import { phoneAction, phoneSync } from '../../../packages/protocol/phone.mts'
 import { createStore } from '../shared/store'
 import { createPhoneChat } from './chatStore'
-import { phoneEvents, phoneRequests } from './phoneStream'
 import { phoneIdentity } from './phoneDevice'
-import { label, time, orderOptions, selectedPage, type OrderMode, type PhoneTab } from './phoneValues'
+import { phoneEvents, phoneRequests } from './phoneStream'
+import { label, type OrderMode, orderOptions, type PhoneTab, selectedPage, time } from './phoneValues'
 import type { Ask, Payload, Snapshot } from './types'
 
 const nonce = () =>
@@ -15,6 +16,7 @@ export type PhoneState = {
   reading: boolean
   page: PhoneTab
   view?: Snapshot
+  retainedUntil?: number
   check?: string
   message: string
   notes: { id: number; text: string }[]
@@ -38,7 +40,6 @@ const initial = (): PhoneState => ({
   order: { text: '' },
   reset: 0,
 })
-type SyncResult = Snapshot | { check: string } | { unchanged: true }
 
 // A connection owns the proof and cursors. React subscribes only to public
 // display state. Invalidating the epoch also fences late device key operations.
@@ -55,6 +56,7 @@ export function createPhoneSession() {
   let toastTimer: ReturnType<typeof setTimeout> | undefined
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined
   let pairTimer: ReturnType<typeof setTimeout> | undefined
   const events = phoneEvents({
     onFrame: (frame) => chat.frame(frame),
@@ -67,14 +69,25 @@ export function createPhoneSession() {
   })
   function canSubmit() {
     const state = read()
-    return state.phase === 'ready' && !state.busy && navigator.onLine
+    return (
+      state.phase === 'ready' &&
+      !state.busy &&
+      navigator.onLine &&
+      !!state.view &&
+      state.view.until > Date.now()
+    )
   }
   function watch(channelId?: string) {
     if (proof && read().phase === 'ready') void events.watch(proof, channelId)
   }
   function tab(page: PhoneTab) {
     const state = read()
-    if (!state.view || state.phase !== 'ready' || page !== selectedPage(state.view, page)) return
+    if (
+      !state.view ||
+      (state.phase !== 'ready' && !state.retainedUntil) ||
+      page !== selectedPage(state.view, page)
+    )
+      return
     patch({ page, prompt: undefined })
     window.scrollTo(0, 0)
   }
@@ -89,6 +102,7 @@ export function createPhoneSession() {
       if (read().prompt?.intent === 'chat') patch({ prompt: undefined })
     },
     openTask(id) {
+      if (!canSubmit()) return
       if (!read().view?.tasks.some((item) => item.id === id)) return toast('该任务未共享')
       tab('progress')
       void sync(id)
@@ -155,6 +169,7 @@ export function createPhoneSession() {
     cancelTimers()
     requests.reset()
     if (reset) {
+      clearTimeout(expiryTimer)
       events.reset()
       chat.reset()
       proof = null
@@ -172,11 +187,11 @@ export function createPhoneSession() {
     store.update(() => ({ ...initial(), reset: reset + 1, notify }))
     if (message) toast(message)
   }
-  async function post<T extends object>(url: string, body: Payload = {}) {
+  async function post(url: string, body: Payload = {}) {
     if (!navigator.onLine) throw Error('设备离线，未提交。')
     const credential = proof
-    const { result, status, ok } = await requests.send<T>(url, body, credential)
-    if (status === 401 && credential && credential === proof) {
+    const { result, status, ok } = await requests.send<object>(url, body, credential)
+    if ((status === 401 || (status === 403 && url === '/sync')) && credential && credential === proof) {
       showLogin(result.error ?? '配对已失效')
       void resumeDevice().catch(() => {})
     }
@@ -189,7 +204,7 @@ export function createPhoneSession() {
       stamp === epoch && !proof && read().phase === 'login' && !read().busy && navigator.onLine
     const pair = await phoneIdentity()
     if (!pair || !available()) return
-    const { challenge } = await post<{ challenge?: string }>('/challenge')
+    const { challenge } = phoneAction.parse(await post('/challenge'))
     if (!available() || !challenge?.startsWith(`neko-phone-v1:${location.origin}:`)) return
     const signature = await pair.sign(challenge)
     if (available()) await perform('/pair', { key: pair.key, challenge, signature })
@@ -199,9 +214,9 @@ export function createPhoneSession() {
     if (state.busy || !navigator.onLine) return false
     if (url === '/pair') return state.phase === 'login'
     if (url === '/leave') return state.phase === 'pairing' || state.phase === 'ready'
-    return state.phase === 'ready' && ['/request', '/amend', '/approve'].includes(url)
+    return canSubmit() && ['/request', '/amend', '/approve'].includes(url)
   }
-  function receipt(url: string, data: { proof?: string; id?: string }) {
+  function receipt(url: string, data: { proof?: string; id?: string }, fromReview: boolean) {
     if (url === '/leave') {
       showLogin('已断开连接')
       return
@@ -213,7 +228,7 @@ export function createPhoneSession() {
       patch({ phase: 'restoring', reset: read().reset + 1 })
       return
     }
-    if (url !== '/approve') {
+    if (url !== '/approve' && !fromReview) {
       patch({ order: { text: '' } })
       submission = undefined
     }
@@ -232,9 +247,9 @@ export function createPhoneSession() {
         if (token !== epoch || !navigator.onLine) return
         if (device) body.key = device.key
       }
-      const data = await post<{ proof?: string; id?: string }>(url, body)
+      const data = phoneAction.parse(await post(url, body))
       if (token !== epoch || !navigator.onLine) return
-      next = receipt(url, data)
+      next = receipt(url, data, url === '/amend' && body.command === undefined)
     } catch (error) {
       if (token === epoch)
         toast(
@@ -258,7 +273,14 @@ export function createPhoneSession() {
     const mode = selected.value
     const signature = JSON.stringify([task.id, mode, command, task.updatedAt])
     if (submission?.signature !== signature) submission = { signature, nonce: nonce() }
-    const body = { nonce: submission.nonce, command, note: command, id: task.id, updatedAt: task.updatedAt }
+    const body = {
+      nonce: submission.nonce,
+      command,
+      note: command,
+      id: task.id,
+      updatedAt: task.updatedAt,
+      ...(mode === 'amend' && { version: task.version, digest: task.gate?.digest, scope: 'all' }),
+    }
     ask('task')(
       mode === 'amend' ? '更新当前要求？' : '新建文字任务？',
       `${selected.hint}\n${command}`,
@@ -276,7 +298,20 @@ export function createPhoneSession() {
       void sync()
     }, 160)
   }
+  // Never persist a phone snapshot. Offline reads belong to the same proof
+  // and expire even if the network never comes back.
+  function expireAt(until: number) {
+    clearTimeout(expiryTimer)
+    const remaining = until - Date.now()
+    if (!Number.isFinite(remaining) || remaining <= 0) {
+      showLogin('共享已到期，请重新配对')
+      return false
+    }
+    expiryTimer = setTimeout(() => expireAt(until), Math.min(remaining, 2_147_483_647))
+    return true
+  }
   function receive(view: Snapshot) {
+    if (!expireAt(view.until)) return
     const state = read()
     const previous = state.view
     const { task, tasks, rights } = view
@@ -286,12 +321,15 @@ export function createPhoneSession() {
       (changed ||
         previous?.task?.updatedAt !== task?.updatedAt ||
         previous?.task?.gate?.digest !== task?.gate?.digest ||
+        previous?.task?.version !== task?.version ||
+        previous?.task?.gate?.gate !== task?.gate?.gate ||
         JSON.stringify(previous?.rights) !== JSON.stringify(rights))
     if (changed) submission = undefined
     const page = selectedPage(view, previous ? state.page : undefined)
     patch({
       view,
       phase: 'ready',
+      retainedUntil: undefined,
       page,
       check: undefined,
       order: changed ? { text: '' } : state.order,
@@ -312,13 +350,18 @@ export function createPhoneSession() {
     patch({ reading: true })
     try {
       const state = read()
-      const next = await post<SyncResult>('/sync', {
-        id,
-        revision: state.phase === 'ready' ? state.view?.revision : undefined,
-      })
+      const next = phoneSync.parse(
+        await post('/sync', {
+          id,
+          revision: state.phase === 'ready' ? state.view?.revision : undefined,
+        })
+      )
       if (token !== epoch || !navigator.onLine) return
       if ('check' in next) {
-        patch({ phase: 'pairing', check: next.check })
+        chat.reset()
+        clearTimeout(expiryTimer)
+        submission = undefined
+        patch({ ...initial(), reset: read().reset + 1, phase: 'pairing', check: next.check })
         pairTimer = setTimeout(() => void sync(), 1600)
         return
       }
@@ -338,9 +381,14 @@ export function createPhoneSession() {
     }
   }
   function disconnect(retry = false) {
+    const state = read()
+    const retainedUntil =
+      proof && state.view && (state.phase === 'ready' || state.retainedUntil) ? state.view.until : undefined
+    if (retainedUntil !== undefined && !expireAt(retainedUntil)) return
     invalidate(false)
     controls({
       phase: retry ? 'retrying' : 'offline',
+      retainedUntil,
       busy: false,
       reading: false,
       prompt: undefined,
@@ -362,7 +410,12 @@ export function createPhoneSession() {
       } else patch({ phase: 'login' })
     }
     function visible() {
-      if (!document.hidden && !read().reading) void sync()
+      if (document.hidden || !proof || read().busy) return
+      const state = read()
+      if (state.view && state.view.until <= Date.now()) return showLogin('共享已到期，请重新配对')
+      // Invalidate the old approval before waiting for a fresh snapshot.
+      if (state.phase === 'ready') disconnect()
+      if (navigator.onLine && !read().reading) void sync()
     }
     window.addEventListener('offline', offline)
     window.addEventListener('online', online)
@@ -404,7 +457,7 @@ export function createPhoneSession() {
       if (canSubmit() && !read().prompt) patch({ order: { ...read().order, ...value } })
     },
     inbox(open: boolean) {
-      if (canSubmit() && !read().prompt) patch({ inbox: open, unread: 0 })
+      if (!open || (canSubmit() && !read().prompt)) patch({ inbox: open, unread: 0 })
     },
     pair(code: string) {
       if (/^[0-9]{6}$/.test(code)) void perform('/pair', { code })

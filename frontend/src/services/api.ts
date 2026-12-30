@@ -1,12 +1,10 @@
 import {
-  ProtocolClient,
-  validGlobalEvent,
   type GlobalEvent,
   type GlobalEventData,
+  ProtocolClient,
   type Transport,
+  validGlobalEvent,
 } from '../../../packages/protocol/index.mts'
-import { applyRelayState, clearRelayState } from './relayState'
-import { observationStream } from './observation'
 import {
   type BackendHealth,
   DEFAULT_MODEL_CATALOG,
@@ -15,6 +13,9 @@ import {
   type RelayTask,
   type WorkspaceTreeResponse,
 } from '../types/relay'
+import { appEvents } from './appEvents'
+import { observationStream } from './observation'
+import { applyRelayState, clearRelayState } from './relayState'
 
 function resolveApiBase(): string {
   const envBase = import.meta.env.VITE_API_BASE as string | undefined
@@ -209,16 +210,14 @@ export const relayApi = {
               if (validGlobalEvent(name, detail)) handle(detail)
             })
           }
-          receive('orchestration_terminal', (detail) =>
-            window.dispatchEvent(new CustomEvent('neko:terminal', { detail }))
-          )
+          receive('orchestration_terminal', (detail) => appEvents.terminal.emit(detail))
           receive('relay_state', (detail) => {
             if (es.readyState !== EventSource.CLOSED) applyRelayState(detail)
           })
-          receive('orchestration_summary', (detail) =>
-            window.dispatchEvent(new CustomEvent('neko:call-summary', { detail }))
-          )
-          receive('orchestration_snapshot', ({ taskId, status, updatedAt, members, planVersion }) => {
+          receive('orchestration_summary', (detail) => appEvents.summary.emit(detail))
+          receive('orchestration_snapshot', (detail) => {
+            const { taskId, status, updatedAt, members, planVersion } = detail
+            appEvents.snapshot.emit(detail)
             onSnapshot(taskId, status, updatedAt, { ...members, planVersion })
           })
         }
@@ -226,7 +225,10 @@ export const relayApi = {
       (ready) => {
         if (!ready) clearRelayState()
         onConnection?.(ready)
-        if (ready && connected) onReconnect?.()
+        if (ready && connected) {
+          appEvents.restored.emit()
+          onReconnect?.()
+        }
         if (ready) connected = true
       }
     )

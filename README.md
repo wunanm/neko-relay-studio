@@ -2,13 +2,13 @@
 
 <img src="frontend/public/sprites/star-gem.webp" width="76" alt="Neko"/>
 
-# Neko 2.0
+# Neko 2.1
 
 **在会话里和 AI 工友讨论，按回车发起修改，在右侧看清差异，再决定是否写回。**
 
-[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.0.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
+[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.0)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
 
-[![开源版本 2.0.0](https://img.shields.io/badge/Neko-2.0.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.0.0)
+[![开源版本 2.1.0](https://img.shields.io/badge/Neko-2.1.0-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.0)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-3577b8)](#下载与升级)
 [![代码许可 MIT](https://img.shields.io/badge/code-MIT-427965)](LICENSE)
 
@@ -18,7 +18,14 @@
 
 *桌面构建 7.0.0 · 工友已完成修改，原文件还没变。右侧可以审阅差异，左侧保留未发送的草稿与附件。截图使用演示数据。*
 
-## 2.0 有哪些变化
+## 2.1 有哪些变化
+
+- **看清哪些检查真的跑过。** 执行卡会区分构建通过、检查范围有限、测试跳过和未执行行为测试。审阅时可以直接找到缺少的证据。[检查与交付说明](docs/AUTONOMOUS_DELIVERY.md)
+- **减少重复尝试。** 工友连续读取相同内容时会收到更换方法的提示。需要返工时，相关诊断和文件会交回负责的成员。检查工具不可用时会说明原因。
+- **中断后接着工作。** Windows 引擎首次意外退出时尝试恢复，短时间内再次退出则暂停等待确认。手机审批断线后不会自动重发请求。
+- **升级前先备份。** 任务库将迁移到格式 3。若回到旧版本，需一并恢复对应的旧版资料。[升级与回退](#下载与升级)
+
+## 在会话中使用 Neko
 
 - **在聊天框里发起工程任务。** 群聊和私聊都可以切到「执行」。确认目录、工友和本轮材料，写下需求，按 Enter 发出。用 Shift+Enter 换行，输入法选字时按回车不会发出需求。需要指定赛马、团队或预算时再打开「高级编排」。
 - **在执行卡上看进度。** 短任务显示当前文件和验收结果，多步骤计划显示分工、依赖和并行状态。点文件名或「审阅 Diff」打开右侧工作台，在进度、终端、文件和预览之间切换。宽屏下拖动分隔线可把工作台调到 35%–65%。
@@ -109,23 +116,27 @@
 
 ## 下载与升级
 
-**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.0.0/Neko-Relay-Studio-7.0.0-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.0.0/Neko-Relay-Studio-7.0.0-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.0.0/Neko-Relay-Studio-7.0.0-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.0.0)
+**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.0/Neko-Relay-Studio-7.1.0-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.0/Neko-Relay-Studio-7.1.0-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.0/Neko-Relay-Studio-7.1.0-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.0)
 
-**GitHub 上的 Neko 2.0.0 对应桌面构建 7.0.0。** 从 1.3.0 升级时，应用内版本会从 6.4.0 变成 7.0.0。
+**Neko 2.1.0 对应 Windows x64 桌面构建 7.1.0。** 从 2.0.0 更新后，应用内版本会从 7.0.0 变为 7.1.0。
 
-**请先在「版本与数据」创建备份。** 等正在执行的任务结束或安全暂停，退出 Neko，另存完整应用资料，独立备份项目，再安装到原目录。1.3.0 的任务库格式继续使用。从桌面构建 6.3.1 或更早版本升级时，首次打开会迁移任务库。回退请恢复升级前的整套应用和资料。[查看升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
+**请先在「版本与数据」创建备份。** 让正在执行的任务结束或安全暂停。退出程序后另存完整资料和项目，再安装到原目录。首次启动会升级任务库。回到 7.0.0 时请同时恢复升级前的任务备份，提前留存新版数据。项目文件需要单独备份和恢复。[升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
 
 在下载目录打开 PowerShell，计算哈希并与下方完整值核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.0.0-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.1.0-win-x64.exe
 ```
 
 ```text
-15868cd0ea923a34db05c0468b24be45d93bc5081648cea6a1a7c80c2527b93e
+e6decc655f28ce2601a4b51483bc484ca9333ecf43e6280b7431b847afd67031
 ```
 
 这个构建使用本机测试签名，尚无 Windows 受信任发布者签名。哈希可用来核对文件是否一致。哈希不符或系统拦截时请停止安装，保留系统防护，不要导入测试签名证书。
+
+![桌面构建 7.1.0 升级后仍能打开旧版完成的待办清单任务](docs/desktop-upgrade.png)
+
+*从 7.0.0 升级到 7.1.0 后，左栏保留了原来的示例任务。打开历史会话不会重新调用工友。*
 
 ## 数据与费用
 

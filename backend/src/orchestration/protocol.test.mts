@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
@@ -21,7 +23,9 @@ test('compiled protocol is current and Zod license ships with desktop notices', 
   const normalized = async (name: string) =>
     (await readFile(new URL(name, root), 'utf8')).trim().replaceAll(/\s+/g, ' ')
   const license = await normalized('node_modules/zod/LICENSE')
-  assert.equal(license, await normalized('frontend/node_modules/zod/LICENSE'))
+  const ui = createRequire(new URL('frontend/package.json', root))
+  const installed = path.join(path.dirname(ui.resolve('zod/package.json')), 'LICENSE')
+  assert.equal(license, (await readFile(installed, 'utf8')).trim().replaceAll(/\s+/g, ' '))
   assert.ok((await normalized('docs/OSS-NOTICES.txt')).includes(license))
 })
 test('invalid payloads fail before any driver or task storage can run', async () => {
@@ -92,6 +96,30 @@ test('session streaming only accepts valid snapshots, contiguous chunk coordinat
   assert(!validGlobalEvent('orchestration_snapshot', { ...approved, planVersion: -1 }))
   assert(!validGlobalEvent('orchestration_snapshot', { ...approved, members: { teamIds: 'not an array' } }))
   assert(!validGlobalEvent('orchestration_snapshot', { ...approved, members: { id: 'another task' } }))
+  const terminal = {
+    taskId: 'id',
+    invocationId: 'i',
+    agentId: 'a',
+    nodeId: 'n',
+    workspaceId: 'w',
+    row: { seq: 1, at: 'now', channel: 'stdout', text: 'value' },
+  }
+  assert(validGlobalEvent('orchestration_terminal', terminal))
+  for (const invalid of [
+    { seq: -1 },
+    { seq: 0.3 },
+    { channel: 'foreign' },
+    { text: 7 },
+    { text: 's'.repeat(6145) },
+    { extra: true },
+  ]) {
+    assert(!validGlobalEvent('orchestration_terminal', { ...terminal, row: { ...terminal.row, ...invalid } }))
+  }
+  assert(!validGlobalEvent('orchestration_terminal', { ...terminal, workspaceId: undefined }))
+  const summary = { taskId: 'id', invocationId: 'i', summary: 'ok' }
+  assert(validGlobalEvent('orchestration_summary', summary))
+  assert(!validGlobalEvent('orchestration_summary', { ...summary, summary: {} }))
+  assert(!validGlobalEvent('orchestration_snapshot', { ...approved, corrupt: true }))
   assert.equal(validGlobalEvent('__proto__', {}), false)
 })
 test('front and back use the same role-independent workflow guard', () => {

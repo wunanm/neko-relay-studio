@@ -8,28 +8,52 @@ type Frame = {
   result?: unknown
   error?: { message: string; code?: unknown; status?: unknown }
 }
+// Python environment preparation has a 300 s operation deadline. Leave
+// time for setup, cancellation and the reply before expiring its RPC.
+export function rpcDeadline(method: string, [body]: unknown[]) {
+  if (
+    method === 'project' &&
+    body &&
+    typeof body === 'object' &&
+    'action' in body &&
+    body.action === 'preparePython'
+  )
+    return 360_000
+  return 180_000
+}
 // Both ends share this private transport. Outbound calls use an explicit
 // result type when the receiver consumes data, otherwise answers are opaque.
 export function rpcPeer<Args extends Record<string, unknown[]>>(
   send: (message: Frame) => void,
-  handlers: { [K in keyof Args]: (args: Args[K], signal: AbortSignal) => unknown }
+  handlers: { [K in keyof Args]: (args: Args[K], signal: AbortSignal) => unknown },
+  timeoutMs?: number
 ) {
   let sequence = 0,
     closed = false
   const inflight = new Map(),
     running = new Map()
-  function call<T = unknown>(method: string, args: unknown[] = [], signal?: AbortSignal) {
+  function call<T = unknown>(method: string, args: unknown[] = [], caller?: AbortSignal) {
     if (closed) return Promise.reject(Error('后台服务已关闭'))
+    const deadline = AbortSignal.timeout(timeoutMs ?? rpcDeadline(method, args))
+    const signal = caller ? AbortSignal.any([caller, deadline]) : deadline
     const id = ++sequence
     return new Promise<T>((resolve, reject) => {
-      signal?.throwIfAborted()
+      signal.throwIfAborted()
       const cancel = () => {
         inflight.delete(id)
-        reject(signal?.reason)
-        if (!closed) send({ cancel: id })
+        reject(
+          deadline.aborted
+            ? new DOMException('后台响应超时，操作可能仍在进行。请先核对状态再重试。', 'TimeoutError')
+            : signal.reason
+        )
+        try {
+          if (!closed) send({ cancel: id })
+        } catch {
+          // The peer may have exited before the port close event.
+        }
       }
-      signal?.addEventListener('abort', cancel, { once: true })
-      const cleanup = () => signal?.removeEventListener('abort', cancel)
+      signal.addEventListener('abort', cancel, { once: true })
+      const cleanup = () => signal.removeEventListener('abort', cancel)
       inflight.set(id, { resolve, reject, cleanup })
       try {
         send({ id, method, args })

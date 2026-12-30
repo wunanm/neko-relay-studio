@@ -7,7 +7,7 @@ type StoredServer = ServerSnapshot & { id: string; previous?: ServerSnapshot }
 import { createHash, randomUUID } from 'node:crypto'
 import { endpoint, session } from './mcpHttp.mts'
 import { hostSettings } from './settings.mts'
-import { httpError } from './store.mts'
+import { httpError } from './storage.mts'
 
 type State = { schema: number; servers: StoredServer[]; history: object[] }
 type Client = ReturnType<typeof session>

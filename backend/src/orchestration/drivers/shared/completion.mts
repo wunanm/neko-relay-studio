@@ -163,6 +163,7 @@ export async function completion(
   model: string,
   {
     handoffPrompt,
+    outputSchema,
     signal,
     onDelta,
     images = [],
@@ -174,6 +175,7 @@ export async function completion(
     tools,
   }: {
     handoffPrompt?: string
+    outputSchema?: object
     signal: AbortSignal
     images?: string[]
     reasoningEffort?: string
@@ -192,6 +194,13 @@ export async function completion(
   truncated?: boolean
   toolCalls?: ToolCall[]
 }> {
+  // The planner includes its schema before pricing. Keep that exact prompt on
+  // chat-compatible routes, including providers without JSON Schema mode.
+  if (outputSchema && !messages) {
+    const schema = JSON.stringify(outputSchema)
+    if (!handoffPrompt?.includes(schema))
+      handoffPrompt = `${handoffPrompt ?? ''}\n仅返回符合此 JSON Schema 的对象：${schema}`
+  }
   const content = await imageContent(images, handoffPrompt)
   trace?.sending()
   const res = await sendCompletion(

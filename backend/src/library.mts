@@ -9,7 +9,7 @@ import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 import type { JobRecord } from './contracts.mjs'
 import { rankSources } from './rankSources.mts'
-import { atomicWriteJson, httpError } from './store.mts'
+import { atomicWriteJson, httpError } from './storage.mts'
 
 const base = path.resolve(
   process.env.NEKO_LIBRARY ||
