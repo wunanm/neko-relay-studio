@@ -20,7 +20,8 @@ export function desktopStartup(
   env = process.env
 ) {
   const windows = platform === 'win32'
-  const software = windows && env.NEKO_HARDWARE_ACCELERATION !== '1'
+  const managedGraphics = windows || platform === 'darwin'
+  const software = managedGraphics && env.NEKO_HARDWARE_ACCELERATION !== '1'
   if (software) {
     app.disableHardwareAcceleration()
     // Share the browser process for CPU compositing. Leave hardware GPU
@@ -28,9 +29,8 @@ export function desktopStartup(
     if (env.NEKO_SEPARATE_GPU !== '1' && !app.commandLine.hasSwitch('in-process-gpu'))
       app.commandLine.appendSwitch('in-process-gpu')
   }
-  if ((windows || platform === 'darwin') && !app.commandLine.hasSwitch('js-flags')) {
-    const compact = software || platform === 'darwin'
-    app.commandLine.appendSwitch('js-flags', compact ? compactRenderer : '--optimize-for-size')
+  if (managedGraphics && !app.commandLine.hasSwitch('js-flags')) {
+    app.commandLine.appendSwitch('js-flags', software ? compactRenderer : '--optimize-for-size')
   }
   const start = performance.now()
   const milestonesMs: Record<string, number> = {}

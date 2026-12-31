@@ -45,9 +45,15 @@ test('startup / compact renderer policy respects explicit V8 flags and hardware 
   assert.deepEqual(harness('win32', { NEKO_SEPARATE_GPU: '1' }, true).switches, [])
   assert.deepEqual(harness('linux').switches, [])
   const mac = harness('darwin')
-  assert.deepEqual(mac.switches, [['js-flags', flags]])
-  assert.deepEqual(mac.calls, [])
-  assert.deepEqual(harness('darwin', {}, true).switches, [])
+  assert.deepEqual(mac.switches, harness().switches)
+  assert.deepEqual(mac.calls, ['software'])
+  assert.deepEqual(harness('darwin', {}, true).switches, [['in-process-gpu', undefined]])
+  const separate = harness('darwin', { NEKO_SEPARATE_GPU: '1' })
+  assert.deepEqual(separate.calls, ['software'])
+  assert.deepEqual(separate.switches, [['js-flags', flags]])
+  const hardware = harness('darwin', { NEKO_HARDWARE_ACCELERATION: '1' })
+  assert.deepEqual(hardware.calls, [])
+  assert.deepEqual(hardware.switches, accelerated.switches)
   assert.deepEqual(harness('darwin', { NEKO_VERIFY_BUDGET: '1' }).switches, mac.switches)
 })
 test('startup / preloads only after maintenance and waits for Electron before serving', async () => {
@@ -82,7 +88,7 @@ test('startup / failed maintenance prevents engine launch even with a ready wind
   )
   assert.deepEqual(calls, [])
 })
-test('startup / other platforms keep GPU and utility launch after ready', async () => {
+test('startup / non-Windows builds wait for Chromium and never preload the engine', async () => {
   for (const platform of ['darwin', 'linux'] as const) {
     const { calls, ready, startup } = harness(platform)
     const run = startup.ready(
@@ -92,10 +98,11 @@ test('startup / other platforms keep GPU and utility launch after ready', async 
       () => calls.push('warm')
     )
     await new Promise((resolve) => setImmediate(resolve))
-    assert.deepEqual(calls, [])
+    const initial = platform === 'darwin' ? ['software'] : []
+    assert.deepEqual(calls, initial)
     ready.resolve()
     await run
-    assert.deepEqual(calls, ['maintenance'])
+    assert.deepEqual(calls, [...initial, 'maintenance'])
   }
 })
 

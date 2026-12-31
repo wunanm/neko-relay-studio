@@ -18,6 +18,7 @@ import {
 // Chromium sandbox or treats an ad-hoc signature as formal release evidence.
 import path from 'node:path'
 import { checkBudgets } from '../../scripts/check-budgets.mts'
+import { verifyGraphicsModes } from '../../scripts/sample-desktop.mts'
 import { inspectRuntime, sealRuntime } from '../portableRuntime.mts'
 import { sha } from '../profileStore.mts'
 import { checkSetup, parseManifest } from '../updates.mts'
@@ -219,6 +220,7 @@ try {
     execute('/usr/bin/dpkg-deb', ['--info', artifact])
   }
   await checkBudgets({ exe, artifact })
+  if (mac && process.env.NEKO_VERIFY_PACKAGE === '1') await verifyGraphicsModes(exe, version)
   const sha256 = await sha(artifact),
     name = path.basename(artifact)
   inspectRuntime(exe, config, version, runtime.runtimeSha256, executableSha256)

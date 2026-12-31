@@ -129,7 +129,13 @@ test('budgets / separate GPU is opt-in and cannot affect the default startup sam
   process.env.NEKO_SEPARATE_GPU = '1'
   try {
     assert.equal(probeEnvironment(tmpdir()).NEKO_SEPARATE_GPU, undefined)
-    assert.equal(probeEnvironment(tmpdir(), true).NEKO_SEPARATE_GPU, '1')
+    const separate = probeEnvironment(tmpdir(), 'separate')
+    assert.equal(separate.NEKO_SEPARATE_GPU, '1')
+    assert.equal(separate.NEKO_HARDWARE_ACCELERATION, undefined)
+    const accelerated = probeEnvironment(tmpdir(), 'accelerated')
+    assert.equal(accelerated.NEKO_HARDWARE_ACCELERATION, '1')
+    assert.equal(accelerated.NEKO_SEPARATE_GPU, undefined)
+    assert.equal(probeEnvironment(tmpdir()).NEKO_HARDWARE_ACCELERATION, undefined)
   } finally {
     if (old === undefined) delete process.env.NEKO_SEPARATE_GPU
     else process.env.NEKO_SEPARATE_GPU = old

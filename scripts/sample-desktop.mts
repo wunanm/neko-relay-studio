@@ -11,13 +11,16 @@ export function probeKeychainArgs(platform: string) {
   return platform === 'darwin' ? ['--use-mock-keychain'] : []
 }
 
-export function probeEnvironment(folder: string, separateGpu = false) {
+type GraphicsMode = 'default' | 'separate' | 'accelerated'
+
+export function probeEnvironment(folder: string, graphics: GraphicsMode = 'default') {
   const env = standaloneEnvironment(process.env)
   for (const name of Object.keys(env))
     if (/^(?:NEKO_|ELECTRON_|NODE_OPTIONS|NODE_PATH|MOONSHOT_|KIMI_)|API_KEY|TOKEN|PASSWORD/i.test(name))
       delete env[name]
   return Object.assign(env, {
-    ...(separateGpu ? { NEKO_SEPARATE_GPU: '1' } : {}),
+    ...(graphics === 'separate' ? { NEKO_SEPARATE_GPU: '1' } : {}),
+    ...(graphics === 'accelerated' ? { NEKO_HARDWARE_ACCELERATION: '1' } : {}),
     NEKO_HOME: path.join(folder, 'profile'),
     NEKO_VERIFY_WINDOW: 'hidden',
     NEKO_VERIFY_BUDGET: '1',
@@ -94,11 +97,11 @@ export async function sampleDesktop(
   executable: string,
   version: string,
   args: string[] = [],
-  separateGpu = false
+  graphics: GraphicsMode = 'default'
 ) {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'neko-budget-'))
   try {
-    const env = probeEnvironment(folder, separateGpu)
+    const env = probeEnvironment(folder, graphics)
     for (const dir of [env.NEKO_HOME, env.APPDATA, env.LOCALAPPDATA]) await mkdir(dir)
     if (process.platform === 'darwin') {
       for (const name of ['Application Support', 'Caches', 'Preferences', 'Logs'])
@@ -183,5 +186,14 @@ export async function sampleDesktop(
     }
   } finally {
     await rm(folder, { recursive: true, force: true, maxRetries: 4 })
+  }
+}
+
+// Exercise both opt-outs on the packaged app outside the default budget runs.
+export async function verifyGraphicsModes(executable: string, version: string) {
+  for (const mode of ['separate', 'accelerated'] as const) {
+    const result = await sampleDesktop(executable, version, [], mode)
+    if (!result.workingSetsKiB.every((sample) => sample.gpu > 0)) throw Error(`独立图形进程未启动 (${mode})`)
+    console.log(`PASS packaged ${mode} GPU mode`)
   }
 }
