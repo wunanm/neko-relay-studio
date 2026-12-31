@@ -204,10 +204,6 @@ try {
       artifact,
     ])
     execute('/usr/bin/hdiutil', ['verify', artifact])
-    // Let macOS finish background disk image work before the first cold
-    // launch. No application launch, cache priming or sample retry here.
-    console.log('Allowing 30 seconds after DMG creation and verification')
-    await new Promise((resolve) => setTimeout(resolve, 30000))
   } else {
     await chmod(stage, 0o755)
     // Keep xz for compatibility. A lab building for recent Ubuntu may opt into

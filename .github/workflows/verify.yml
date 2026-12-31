@@ -68,6 +68,12 @@ jobs:
           npm ci --prefix frontend
           npm ci --prefix desktop
       - run: node scripts/oss-review.mts --history
+      # The native package script builds its own workspace and frontend.
+      # Measure on the clean macOS worker before the integration suites
+      # create and retire fixtures. Every other gate still runs on this job.
+      - name: macOS isolated package and startup samples
+        if: runner.os == 'macOS'
+        run: npm --prefix desktop run package:unix
       - run: npm run build:workspace
       - run: npm --prefix frontend run verify
       - run: node scripts/check-budgets.mts
@@ -99,9 +105,6 @@ jobs:
       - name: Linux isolated package and startup samples
         if: runner.os == 'Linux'
         run: xvfb-run -a npm --prefix desktop run package:unix
-      - name: macOS isolated package and startup samples
-        if: runner.os == 'macOS'
-        run: npm --prefix desktop run package:unix
       - name: Windows restart and writeback verification
         if: runner.os == 'Windows'
         env:
