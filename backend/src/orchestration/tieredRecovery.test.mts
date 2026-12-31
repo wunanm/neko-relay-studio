@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { type TestContext, test } from 'node:test'
 import type { AgentRun, JobRecord } from '../contracts.mjs'
 import { fixture, tasks, waitFor } from './fixture.mts'
-import { feedbackTail, escalateRecovery } from './repair.mts'
-import { finishRecovery } from './replan.mts'
 import { planDigest } from './planner.mts'
+import { escalateRecovery, feedbackTail } from './repair.mts'
+import { finishRecovery } from './replan.mts'
 import { hash } from './taskDefinition.mts'
 
 const reply = (summary: string) => ({ status: 'succeeded', summary, usage: { input: 22, output: 8 } })
@@ -15,10 +15,37 @@ const patch = (id = 'respond') =>
   reply(JSON.stringify({ why: '约束修订', steps: [{ id, goal: '仅修改 main.mjs 的默认返回值' }] }))
 type Run = (request: AgentRun, agentId: string) => unknown
 
+// A refusal during planning is not an execution failure. Drive the probe
+// deadline explicitly so a busy runner cannot silently swap the two cases.
+// The file, path validation and line counting are real. Only the launch is
+// under the test clock; the recovery and polling deadlines stay on real time.
+async function withProbeClock<T>(t: TestContext, phase: 'complete' | 'expired', start: () => Promise<T>) {
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  let clock = performance.now()
+  const now = t.mock.method(performance, 'now', () => clock)
+  const probe = new AbortController()
+  const timer = t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    if (ms !== 45) return timeout(ms)
+    if (phase === 'expired') {
+      clock += ms + 1
+      queueMicrotask(() => probe.abort())
+    }
+    return probe.signal
+  })
+  try {
+    const result = await start()
+    assert.equal(timer.mock.calls.filter(({ arguments: args }) => args[0] === 45).length, 1)
+    return result
+  } finally {
+    timer.mock.restore()
+    now.mock.restore()
+  }
+}
+
 async function launch(
   t: TestContext,
   run: Run,
-  opts: { backup?: boolean; maxCalls?: number; files?: string[] } = {}
+  opts: { backup?: boolean; maxCalls?: number; files?: string[]; probe?: 'complete' | 'expired' } = {}
 ) {
   const candidates = opts.backup ? ['writer', 'backup'] : ['writer']
   const calls: { id: string; request: AgentRun }[] = []
@@ -45,7 +72,8 @@ async function launch(
     approvalPolicy: { plan: 'required', merge: 'required' },
     budgets: { maxCalls: opts.maxCalls ?? 8, maxWallMs: 120000 },
   }
-  const { task } = await desktopProject({ action: 'launch', body })
+  const start = () => desktopProject({ action: 'launch', body })
+  const { task } = await (opts.probe ? withProbeClock(t, opts.probe, start) : start())
   const route = `${tasks}/${task.id}`
   const wait = (status: string) => waitFor(request, route, status, 10000)
   const approve = async (cur: JobRecord) =>
@@ -310,12 +338,14 @@ test('ambiguous provider timeout is held even when a driver labels it failed', a
 })
 
 test('429 refusal hands off to the authorized alternative and does not redefine scope', async (t) => {
-  const { wait, calls, name } = await launch(
+  const { task, wait, calls, name } = await launch(
     t,
     (_req, id) =>
       id === 'writer' ? { status: 'failed', reason: 'HTTP_429' } : file('main.mjs', 'export default 3'),
-    { backup: true }
+    { backup: true, probe: 'complete' }
   )
+  assert.equal(task.orchestration.decisionTier, 'L0')
+  assert.equal(task.orchestration.recon?.lineCounts?.['main.mjs'], 1)
   const { orchestration: s } = await wait('awaiting_merge_approval')
   assert.equal(s.decisionTier, 'L0')
   assert.equal(s.nodeStates.respond.repairStage, 'R2_HANDOFF')
@@ -327,4 +357,25 @@ test('429 refusal hands off to the authorized alternative and does not redefine 
     calls.map((c) => c.id),
     ['writer', 'backup']
   )
+})
+
+test('429 during planning after a probe timeout cannot authorize an execution handoff', async (t) => {
+  const { task, wait, calls, name } = await launch(t, () => ({ status: 'failed', reason: 'HTTP_429' }), {
+    backup: true,
+    probe: 'expired',
+  })
+  assert.equal(task.orchestration.decisionTier, 'L1')
+  assert.equal(task.orchestration.recon?.partial, true)
+  assert.equal(task.orchestration.recon?.lineCounts?.['main.mjs'], undefined)
+  const { orchestration: state } = await wait('blocked')
+  assert.equal(state.blockedReason, 'HTTP_429')
+  assert.equal(state.handoffs?.respond, undefined)
+  assert.deepEqual(
+    calls.map((c) => [c.id, c.request.kind]),
+    [
+      ['writer', 'planner'],
+      ['writer', 'planner'],
+    ]
+  )
+  assert.equal(await readFile(name, 'utf8'), 'export default 1')
 })
