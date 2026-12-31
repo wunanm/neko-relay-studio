@@ -75,7 +75,24 @@ jobs:
         run: node --experimental-transform-types --test --test-concurrency=1 backend/scripts/*.test.mts desktop/scripts/*.test.mts frontend/tests/*.test.mts scripts/*.test.mts
       - name: Windows offline regression
         if: runner.os == 'Windows'
-        run: npm --prefix backend test
+        working-directory: backend
+        shell: pwsh
+        run: |
+          # Keep the package's complete suite and deadlines. Run the core
+          # files serially so nested builds and merge checks do not compete.
+          @'
+          const { execFileSync } = require('node:child_process')
+          const { scripts } = require('./package.json')
+          const [first, ...smoke] = scripts.test.split(' && ')
+          const core = scripts['test:core']
+          if (first !== 'npm run test:core' || !smoke.length || !core.includes('--test-concurrency=3'))
+            throw Error('Review the Windows regression commands after changing backend scripts')
+          for (const command of [core.replace('--test-concurrency=3', '--test-concurrency=1'), ...smoke]) {
+            const [bin, ...args] = command.split(' ')
+            if (bin !== 'node' || !args.length) throw Error('Unsupported test command ' + command)
+            execFileSync(process.execPath, args, { stdio: 'inherit', windowsHide: true })
+          }
+          '@ | node
       - name: Windows isolated package and startup samples
         if: runner.os == 'Windows'
         run: npm --prefix desktop run package:win
