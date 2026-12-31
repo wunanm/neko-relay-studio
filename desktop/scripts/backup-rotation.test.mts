@@ -1,11 +1,11 @@
-import { test } from 'node:test'
-import { backupPackages } from './backup-packages.mts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import path from 'node:path'
 import fs from 'node:fs'
 import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { backupPackages } from './backup-packages.mts'
 
 const hash = (s: string | Buffer) => createHash('sha256').update(s).digest('hex')
 function put(file: string, data: string | Buffer) {
@@ -30,8 +30,8 @@ const command = (base: string, ...args: string[]) =>
     ],
     { encoding: 'utf8', windowsHide: true, timeout: 120000 }
   )
-function fixture(t: import('node:test').TestContext) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'neko rotate 轮转-')))
+function fixture(t: import('node:test').TestContext, suffix = '') {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), `neko rotate 轮转-${suffix}`)))
   t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 4 }))
   const root = path.join(base, 'Backups')
   const old = path.join(root, name)
@@ -82,6 +82,22 @@ function fixture(t: import('node:test').TestContext) {
 }
 
 if (process.platform === 'win32') {
+  test('rotation / preserves installer hard links beyond MAX_PATH through archive and restore', (t) => {
+    const { base, old, archive, latest } = fixture(t, '长路径-'.repeat(24))
+    const source = path.join(old, installer)
+    const saved = path.join(archive, installer)
+    assert.ok(source.length > 260 && saved.length > 260)
+    const original = fs.statSync(source, { bigint: true }).ino
+    const rotated = command(base, '-Latest', latest, '-MaxBackups', '1')
+    assert.equal(rotated.status, 0, rotated.stdout + rotated.stderr)
+    assert.ok(!fs.existsSync(old), rotated.stdout + rotated.stderr)
+    assert.equal(fs.statSync(saved, { bigint: true }).ino, original)
+    const restored = command(base, '-Restore', name)
+    assert.equal(restored.status, 0, restored.stdout + restored.stderr)
+    assert.equal(fs.statSync(source, { bigint: true }).ino, original)
+    assert.equal(fs.statSync(saved, { bigint: true }).ino, original)
+    assert.equal(fs.readFileSync(source, 'utf8'), contents)
+  })
   test('rotation / keeps verified versions, archives older snapshots, restores bytes and shares only installer', async (t) => {
     const { base, old, archive, latest, make } = fixture(t)
     const frozen = make('before-v5.8.9-20261222-1130')

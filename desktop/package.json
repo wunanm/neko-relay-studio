@@ -11,7 +11,7 @@
     "prepackage:win": "node ../scripts/build-pool.mts && install-electron",
     "package:win": "npm --prefix ../frontend run build && node --experimental-transform-types scripts/package-win.mts",
     "prepackage:unix": "node ../scripts/build-pool.mts && install-electron",
-    "package:unix": "npm --prefix ../frontend run build && node scripts/package-unix.mts",
+    "package:unix": "npm --prefix ../frontend run build && node --experimental-transform-types scripts/package-unix.mts",
     "matrix": "node scripts/platform-matrix.mts",
     "verify:vault": "node scripts/verify-vault.mts",
     "prebrand": "node ../scripts/build-node.mts --desktop && install-electron",

@@ -1,28 +1,28 @@
-import { checkBudgets } from '../../scripts/check-budgets.mts'
-// Native preview builds only. This script never publishes, elevates, disables the
-// Chromium sandbox or treats an ad-hoc signature as formal release evidence.
-import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
 import {
+  chmod,
   copyFile,
   cp,
-  chmod,
   lstat,
   mkdir,
   mkdtemp,
-  readFile,
   readdir,
+  readFile,
   realpath,
   rm,
   symlink,
   writeFile,
 } from 'node:fs/promises'
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
+// Native preview builds only. This script never publishes, elevates, disables the
+// Chromium sandbox or treats an ad-hoc signature as formal release evidence.
+import path from 'node:path'
+import { checkBudgets } from '../../scripts/check-budgets.mts'
+import { inspectRuntime, sealRuntime } from '../portableRuntime.mts'
 import { sha } from '../profileStore.mts'
 import { checkSetup, parseManifest } from '../updates.mts'
-import { platformTarget, stageApplication } from './package-files.mts'
 import { version } from './branding.mts'
-import { inspectRuntime, sealRuntime } from '../portableRuntime.mts'
+import { platformTarget, stageApplication } from './package-files.mts'
 
 const target = platformTarget()
 if (!['linux', 'darwin'].includes(process.platform) || process.env.NEKO_RELEASE === '1')
@@ -167,7 +167,16 @@ try {
   }
   await (mac ? macBundle() : linuxBundle())
   const app = path.join(resources, 'app')
-  await stageApplication(root, app, version)
+  const copied = await stageApplication(root, app, version)
+  if (mac) {
+    // The helper is launched directly by node-pty. npm may unpack it as
+    // ordinary data. Set the mode on the staged copy before signing.
+    for (const file of copied.filter((name) => name.endsWith('/pty.node'))) {
+      const helper = path.join(app, path.dirname(file), 'spawn-helper')
+      if (!(await lstat(helper)).isFile()) throw Error('缺少终端启动助手。')
+      await chmod(helper, 0o755)
+    }
+  }
   await writeFile(path.join(app, 'desktop', 'release.json'), JSON.stringify(config), { flag: 'wx' })
   // Sign nested native helpers first. The second, outer-only signature seals
   // their final bytes and the signed inventory without rewriting the helpers.
@@ -200,9 +209,11 @@ try {
     // zstd to reduce compression time under whole-system CPU emulation.
     const codec = process.env.NEKO_DEB_COMPRESSION ?? 'xz'
     if (!['xz', 'zstd'].includes(codec)) throw Error('请为 deb 选择 xz 或 zstd 压缩。')
+    const help = execFileSync('/usr/bin/dpkg-deb', ['--help'], { encoding: 'utf8' })
+    const threads = help.includes('--threads-max') ? ['--threads-max=2'] : []
     execute(
       '/usr/bin/dpkg-deb',
-      [`-Z${codec}`, '-z3', '--threads-max=2', '--root-owner-group', '--build', stage, artifact],
+      [`-Z${codec}`, '-z3', ...threads, '--root-owner-group', '--build', stage, artifact],
       { timeout: 1800000 }
     )
     execute('/usr/bin/dpkg-deb', ['--info', artifact])

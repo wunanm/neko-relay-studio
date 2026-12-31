@@ -34,12 +34,11 @@ jobs:
             backend/package-lock.json
             desktop/package-lock.json
             frontend/package-lock.json
-      - name: Use canonical Windows temporary paths
-        if: runner.os == 'Windows'
+      - name: Use a physical temporary directory for isolated fixtures
         shell: pwsh
         run: |
-          # Hosted Windows can expose RUNNER~1 in TEMP. Keep strict redirect
-          # checks intact by creating all fixtures under a physical long path.
+          # Windows may expose RUNNER~1 and macOS aliases /private/var as
+          # /var. Keep the strict redirect checks intact on every platform.
           @'
           const fs = require('node:fs')
           const path = require('node:path')

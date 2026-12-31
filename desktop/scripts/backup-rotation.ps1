@@ -77,11 +77,11 @@ function Copy-External([string]$Source, [string]$Dest, [bool]$IsFolder) {
     if ($Source.EndsWith('.exe',[StringComparison]::OrdinalIgnoreCase)) {
         if ($Source -cnotmatch '\\UserData\\maintenance\\packages\\([0-9a-f]{64})\\Neko-Relay-Studio-\d+\.\d+\.\d+-win-x64\.exe$' -or
             (Get-Digest $Source) -ne $Matches[1]) { throw 'Unverified installer in package cache.' }
-        if ([IO.File].GetMethod('CreateHardLink')) {
-            [void][IO.File]::CreateHardLink($Dest,$Source)
-        } else {
-            New-Item -ItemType HardLink -Path $Dest -Target $Source | Out-Null
-        }
+        # The trial restore can exceed MAX_PATH. PowerShell's New-Item fails
+        # there on hosts without File.CreateHardLink. Use the verifier's Node
+        # runtime for its Unicode long-path support on every supported host.
+        & $node -e "require('node:fs').linkSync(process.argv[1], process.argv[2])" -- $Source $Dest
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to hard-link the verified installer.' }
     } else {
         [IO.File]::Copy($Source,$Dest,$false)
     }
