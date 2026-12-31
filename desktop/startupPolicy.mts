@@ -39,7 +39,10 @@ export function desktopStartup(
     if (env.NEKO_VERIFY_BUDGET === '1') console.info(`[neko-budget] stage ${key} ${milestonesMs[key]}`)
   }
 
-  async function ready(maintenance: () => Promise<void>, preload: () => void) {
+  async function ready(
+    maintenance: (waitForReady?: () => Promise<void>) => Promise<void>,
+    preload: () => void
+  ) {
     // Observe a rejected ready promise immediately. Let an in-flight
     // maintenance operation finish before its caller can start rollback.
     let failed: { error: unknown } | undefined
@@ -53,8 +56,13 @@ export function desktopStartup(
       await chromium
       if (failed) throw failed.error
     }
-    if (!windows) await requireReady()
-    await maintenance()
+    // On macOS codesign can run while Chromium starts. Profile recovery
+    // waits for both the authenticated runtime and Chromium to be ready.
+    if (platform === 'darwin') await maintenance(requireReady)
+    else {
+      if (!windows) await requireReady()
+      await maintenance()
+    }
     markBoot('maintenance')
     if (windows && !failed) preload()
     await requireReady()

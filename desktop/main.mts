@@ -267,7 +267,7 @@ const terminal = terminals(
 )
 
 let care: ReturnType<typeof maintenance>
-async function prepareMaintenance() {
+async function prepareMaintenance(waitForReady?: () => Promise<void>) {
   const releaseFile = path.join(__dirname, 'release.json')
   const config = existsSync(releaseFile) ? JSON.parse(readFileSync(releaseFile, 'utf8')) : undefined
   if (config && (config.platform ?? 'win32-x64') !== `${process.platform}-${process.arch}`)
@@ -322,7 +322,7 @@ async function prepareMaintenance() {
       app.quit()
     },
   })
-  await care.beforeStart()
+  await care.beforeStart(waitForReady)
 }
 
 function registerIpcHandlers() {

@@ -110,17 +110,22 @@ export function maintenance({
     // task database. Do not open that database in the still-installed version.
     return store.recover(!!state.pending?.prepared && state.pending.target !== version)
   }
-  async function beforeStart() {
-    // On Windows the first asynchronous fs completion can be delayed until
-    // Chromium is ready. Only read small, regular bootstrap files inline.
+  async function beforeStart(waitForReady?: () => Promise<void>) {
+    // Async fs callbacks can wait on Chromium. Start macOS codesign before
+    // that wait, reading only small, regular bootstrap files inline.
     const windows = process.platform === 'win32'
-    const info = windows ? lstatSync(settings, { throwIfNoEntry: false }) : undefined
+    const early = windows || process.platform === 'darwin'
+    const info = early ? lstatSync(settings, { throwIfNoEntry: false }) : undefined
     if (info?.isFile() && info.size <= 65536)
       state = JSON.parse(readFileSync(settings, 'utf8').replace(/^\uFEFF/, ''))
-    else if (windows ? info : await exists(settings)) state = await readJson(settings)
+    else if (early ? info : await exists(settings)) state = await readJson(settings)
     else state = { source: config?.feed || '', auto: !!config?.feed }
     const verification = verifySwitch()
     if (verification) await verification
+    if (waitForReady) await waitForReady()
+    await acceptInstallation(windows)
+  }
+  async function acceptInstallation(windows: boolean) {
     booting = await recoverInstallation()
     if (state.pending) {
       const { target, source, backup, restore, from, installed } = state.pending

@@ -88,22 +88,53 @@ test('startup / failed maintenance prevents engine launch even with a ready wind
   )
   assert.deepEqual(calls, [])
 })
-test('startup / non-Windows builds wait for Chromium and never preload the engine', async () => {
-  for (const platform of ['darwin', 'linux'] as const) {
-    const { calls, ready, startup } = harness(platform)
-    const run = startup.ready(
-      async () => {
-        calls.push('maintenance')
-      },
-      () => calls.push('warm')
-    )
-    await new Promise((resolve) => setImmediate(resolve))
-    const initial = platform === 'darwin' ? ['software'] : []
-    assert.deepEqual(calls, initial)
-    ready.resolve()
-    await run
-    assert.deepEqual(calls, [...initial, 'maintenance'])
-  }
+test('startup / Linux waits for Chromium and never preloads the engine', async () => {
+  const { calls, ready, startup } = harness('linux')
+  const run = startup.ready(
+    async () => {
+      calls.push('maintenance')
+    },
+    () => calls.push('warm')
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, [])
+  ready.resolve()
+  await run
+  assert.deepEqual(calls, ['maintenance'])
+})
+
+test('startup / macOS overlaps validation, but recovery still requires Chromium', async () => {
+  const { calls, ready, startup } = harness('darwin')
+  const run = startup.ready(
+    async (waitForReady) => {
+      calls.push('validate')
+      assert.ok(waitForReady)
+      await waitForReady()
+      calls.push('recover')
+    },
+    () => calls.push('warm')
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, ['software', 'validate'])
+  ready.resolve()
+  await run
+  assert.deepEqual(calls, ['software', 'validate', 'recover'])
+})
+
+test('startup / macOS aborts before recovery when Chromium fails during validation', async () => {
+  const { calls, ready, startup } = harness('darwin')
+  const run = startup.ready(
+    async (waitForReady) => {
+      calls.push('validate')
+      assert.ok(waitForReady)
+      await waitForReady()
+      calls.push('recover')
+    },
+    () => calls.push('warm')
+  )
+  ready.reject(Error('chromium'))
+  await assert.rejects(run, /chromium/)
+  assert.deepEqual(calls, ['software', 'validate'])
 })
 
 test('startup / Chromium rejection during maintenance cannot leave a late preload', async () => {

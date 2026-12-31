@@ -32,6 +32,17 @@ test('budgets / entry imports count once, lazy files only count when opened at s
   const painted = await assetBytes(web, [...entries, ...entries, '/assets/late.js'])
   assert.equal(painted.jsBytes, initial.jsBytes + 4)
   assert.equal(painted.cssBytes, 12)
+  await put('assets/inbox.css', '.inbox{}')
+  await put(
+    'index.html',
+    '<link rel="stylesheet" href="/assets/page.css"><script src="/assets/start.js"></script>' +
+      '<link rel="preload" as="style" crossorigin href="/assets/inbox.css">' +
+      '<link as="script" href="/assets/late.js" rel="preload">' +
+      '<link rel="preload" as="image" href="/assets/icon.webp">'
+  )
+  const hinted = await initialAssets(web)
+  assert.deepEqual(hinted, [...entries, '/assets/inbox.css', '/assets/late.js'].sort())
+  assert.equal((await assetBytes(web, hinted)).cssBytes, 20)
   await assert.rejects(assetBytes(web, ['/assets/../bad.js']))
   await assert.rejects(assetBytes(web, ['/assets/missing.js']))
   await put('index.html', '<script src="https://example.invalid/untracked.js"></script>')

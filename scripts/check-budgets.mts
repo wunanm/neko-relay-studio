@@ -63,7 +63,11 @@ export async function initialAssets(web: string) {
   const html = await readFile(path.join(web, 'index.html'), 'utf8')
   const names = new Set<string>()
   for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
-    if (/^<link/i.test(tag) && !/\brel=["'](?:stylesheet|modulepreload)["']/i.test(tag)) continue
+    if (/^<link/i.test(tag) && !/\brel=["'](?:stylesheet|modulepreload)["']/i.test(tag)) {
+      // Count fetched scripts and styles even when the browser will apply
+      // them later. Ignore preloads for other resource types such as icons.
+      if (!/\brel=["']preload["']/i.test(tag) || !/\bas=["'](?:style|script)["']/i.test(tag)) continue
+    }
     const name = tag.match(/\b(?:src|href)=["']([^"']+)["']/i)?.[1]
     if (!name) throw Error('入口脚本和样式必须来自本地构建产物')
     names.add(name)

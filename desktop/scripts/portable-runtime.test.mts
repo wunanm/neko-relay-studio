@@ -21,7 +21,7 @@ const save = (name: string, text = 'content') => {
 const get = (name: string) => fs.readFileSync(name, 'utf8')
 const json = (name: string) => JSON.parse(get(name))
 
-function fixture(t: import('node:test').TestContext, platform = 'linux-x64') {
+function fixture(t: import('node:test').TestContext, platform = 'linux-x64', extra = 0) {
   const root = fs.mkdtempSync(path.join(tmpdir(), 'neko-runtime-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }))
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -48,6 +48,7 @@ function fixture(t: import('node:test').TestContext, platform = 'linux-x64') {
     save(path.join(app, 'package.json'), JSON.stringify({ version }))
     save(path.join(app, 'desktop/release.json'), JSON.stringify(config))
     save(stale, asset)
+    for (let i = 0; i < extra; i++) save(path.join(app, `000-${i}.js`))
     const { raw, runtimeSha256 } = sealRuntime(slot, platform, version, privateKey)
     const name = artifactName(platform, version)
     const setup = path.join(root, name)
@@ -74,9 +75,9 @@ function fixture(t: import('node:test').TestContext, platform = 'linux-x64') {
   return { root, config, old: make('5.9.0', 'gone.js'), next: make('6.0.0', 'new.js') }
 }
 
-for (const failure of ['none', 'signature', 'inventory']) {
+for (const failure of ['none', 'signature', 'inventory', 'ready', 'last batch']) {
   test(`macOS startup waits for both concurrent checks · ${failure}`, async (t) => {
-    const { root, config, next } = fixture(t, 'darwin-arm64')
+    const { root, config, next } = fixture(t, 'darwin-arm64', failure === 'last batch' ? 64 : 0)
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')
     assert(platform)
     Object.defineProperty(process, 'platform', { value: 'darwin' })
@@ -85,7 +86,7 @@ for (const failure of ['none', 'signature', 'inventory']) {
       t.mock.restoreAll()
       syncBuiltinESMExports()
     })
-    if (failure === 'inventory') save(next.main, 'tampered')
+    if (failure === 'inventory' || failure === 'last batch') save(next.main, 'tampered')
     const order: string[] = []
     const hashed = Promise.withResolvers<void>()
     const verify = inventory.verifyFiles
@@ -122,19 +123,54 @@ for (const failure of ['none', 'signature', 'inventory']) {
       relaunch: () => assert.fail(),
     })
     t.after(() => api.close())
-    const boot = api.beforeStart()
+    const ready = Promise.withResolvers<void>()
+    const boot = api.beforeStart(() => {
+      order.push('barrier')
+      return ready.promise
+    })
     const settled = boot.then(
       () => order.push('ready'),
       () => order.push('failed')
     )
+    assert.deepEqual(order, ['codesign'])
+    await Promise.resolve()
+    assert.deepEqual(order, ['codesign'])
     await Promise.race([hashed.promise, settled])
+    if (failure === 'last batch') {
+      assert.deepEqual(order, ['codesign', 'inventory'])
+      finish(null)
+      await assert.rejects(boot, /Incomplete installation: .*desktop\/main\.mjs/)
+      assert.deepEqual(order, ['codesign', 'inventory', 'inventory', 'failed'])
+      return
+    }
     await nextTurn()
     assert.deepEqual(order, ['codesign', 'inventory'])
     finish(failure === 'signature' ? Error('bad signature') : null)
-    if (failure === 'none') await boot
-    else await assert.rejects(boot, failure === 'signature' ? /bad signature/ : /Incomplete installation/)
+    if (failure === 'signature' || failure === 'inventory') {
+      await assert.rejects(boot, failure === 'signature' ? /bad signature/ : /Incomplete installation/)
+      assert.deepEqual(order, ['codesign', 'inventory', 'failed'])
+      return
+    }
+    await nextTurn()
+    assert.deepEqual(order, ['codesign', 'inventory', 'barrier'])
+    if (failure === 'ready') {
+      ready.reject(Error('Chromium failed'))
+      await assert.rejects(boot, /Chromium failed/)
+    } else {
+      ready.resolve()
+      await boot
+    }
   })
 }
+
+test('runtime traversal inspects each file once and still rejects hard links', (t) => {
+  const { next, config, root } = fixture(t)
+  const stat = t.mock.method(fs, 'lstatSync')
+  inspectRuntime(next.exe, config, next.version)
+  assert.equal(stat.mock.calls.filter((call) => call.arguments[0] === next.main).length, 1)
+  fs.linkSync(next.main, path.join(root, 'duplicate'))
+  assert.throws(() => inspectRuntime(next.exe, config, next.version), /链接/)
+})
 
 for (const platform of ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64']) {
   test(`${platform} · runtime inventory is authenticated, removed assets archived without mutating the live tree`, async (t) => {

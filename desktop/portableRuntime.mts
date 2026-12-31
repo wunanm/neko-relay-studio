@@ -2,6 +2,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import { createHash, createPublicKey, sign, verify } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { runtimeLimit } from './runtimeLimit.mts'
 import inventory from './scripts/runtime-inventory.cts'
 
@@ -33,8 +34,7 @@ function layout(platform: string) {
 
 // Inspect every component before entering a subtree, including Resources itself.
 // Electron framework links are outside the managed macOS application subtree.
-function ordinary(file: string, directory = false) {
-  const info = fs.lstatSync(file)
+function ordinary(file: string, directory = false, info = fs.lstatSync(file)) {
   if (directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1)
     throw Error('运行目录出现链接或特殊文件。')
   return info
@@ -61,9 +61,10 @@ function entries(slot: string, platform: string) {
       const key = prefix + name
       const file = path.join(dir, name)
       if (name.includes('\\')) throw Error('安装路径包含无效字符。')
-      if (fs.lstatSync(file).isDirectory()) visit(file, `${key}/`)
+      const info = fs.lstatSync(file)
+      if (info.isDirectory()) visit(file, `${key}/`)
       else {
-        ordinary(file)
+        ordinary(file, false, info)
         files.set(key, file)
       }
     }
@@ -163,8 +164,7 @@ function runtimeChecks(
   const marker = resolveEntry(slot, `${spec.resources}/neko-runtime.json`)
   const expectedFiles = readRuntime(marker, config, version, expected)
   const files = entries(slot, platform)
-  function checkFiles() {
-    inventory.verifyFiles(files, expectedFiles)
+  function finishChecks() {
     if (binarySha && inventory.digest(exe) !== binarySha) throw Error('应用入口校验失败。')
     if (files.size !== Object.keys(expectedFiles).length)
       throw Error('运行目录存在额外文件。请保留个人文件并使用系统安装器完整替换旧版本。')
@@ -172,7 +172,22 @@ function runtimeChecks(
   }
   const signing =
     process.platform === 'darwin' && isMac(platform) ? ['--verify', '--deep', '--strict', slot] : undefined
-  return { checkFiles, signing }
+  function checkFiles() {
+    inventory.verifyFiles(files, expectedFiles)
+    return finishChecks()
+  }
+  async function checkBatches() {
+    // Let Chromium initialize while codesign runs. Check every signed key in
+    // manifest order using the same no-follow, descriptor-based verifier.
+    const entries = Object.entries(expectedFiles)
+    const batch = 64
+    for (let i = 0; i < entries.length; i += batch) {
+      await nextTurn()
+      inventory.verifyFiles(files, Object.fromEntries(entries.slice(i, i + batch)))
+    }
+    return finishChecks()
+  }
+  return { checkFiles, checkBatches, signing }
 }
 
 export function inspectRuntime(...args: Parameters<typeof runtimeChecks>) {
@@ -185,17 +200,14 @@ export function inspectRuntime(...args: Parameters<typeof runtimeChecks>) {
 // Start codesign after the manifest and paths are authenticated. Neither
 // success nor failure may reach recovery while the other check is in flight.
 export async function inspectStartupRuntime(...args: Parameters<typeof runtimeChecks>) {
-  const { checkFiles, signing } = runtimeChecks(...args)
+  const { checkFiles, checkBatches, signing } = runtimeChecks(...args)
   if (!signing) return checkFiles()
   const signature = new Promise<void>((resolve, reject) => {
     execFile('/usr/bin/codesign', signing, { timeout: 120000 }, (error) =>
       error ? reject(error) : resolve()
     )
   })
-  const [inventoryResult, signatureResult] = await Promise.allSettled([
-    Promise.resolve().then(checkFiles),
-    signature,
-  ])
+  const [inventoryResult, signatureResult] = await Promise.allSettled([checkBatches(), signature])
   if (inventoryResult.status === 'rejected') throw inventoryResult.reason
   if (signatureResult.status === 'rejected') throw signatureResult.reason
   return inventoryResult.value
