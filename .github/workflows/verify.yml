@@ -15,7 +15,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, ubuntu-22.04, macos-15]
+        include:
+          - os: macos-15
+            directory: neko.noindex
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory || '.' }}
     timeout-minutes: 90
     env:
       NEKO_ISOLATED_PREVIEW: '1'
@@ -25,7 +31,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          path: ${{ matrix.directory || '.' }}
       - uses: actions/setup-node@v4
+        if: runner.os != 'macOS'
         with:
           node-version: '22.23.4'
           cache: npm
@@ -34,6 +42,10 @@ jobs:
             backend/package-lock.json
             desktop/package-lock.json
             frontend/package-lock.json
+      - uses: actions/setup-node@v4
+        if: runner.os == 'macOS'
+        with:
+          node-version: '22.23.4'
       - name: Use a physical temporary directory for isolated fixtures
         shell: pwsh
         run: |
@@ -42,8 +54,16 @@ jobs:
           @'
           const fs = require('node:fs')
           const path = require('node:path')
-          const root = fs.realpathSync.native(process.platform === 'win32' ? require('node:os').tmpdir() : process.env.RUNNER_TEMP)
-          const scratch = fs.mkdtempSync(path.join(root, 'neko-'))
+          // Keep the disposable macOS bundle and isolated profiles out of
+          // Spotlight indexing without changing any system-wide settings.
+          const base = process.platform === 'darwin' ? '/private/tmp'
+            : process.platform === 'win32' ? require('node:os').tmpdir() : process.env.RUNNER_TEMP
+          const root = fs.realpathSync.native(base)
+          let scratch = fs.mkdtempSync(path.join(root, 'neko-'))
+          if (process.platform === 'darwin') {
+            scratch = path.join(scratch, 'isolated.noindex')
+            fs.mkdirSync(scratch, { mode: 0o700 })
+          }
           if (fs.realpathSync.native(scratch) !== scratch) throw Error('Unexpected temporary directory redirect')
           for (const key of ['TEMP', 'TMP', 'TMPDIR']) fs.appendFileSync(process.env.GITHUB_ENV, key + '=' + scratch + '\n')
           '@ | node
@@ -73,7 +93,11 @@ jobs:
       # create and retire fixtures. Every other gate still runs on this job.
       - name: macOS isolated package and startup samples
         if: runner.os == 'macOS'
-        run: npm --prefix desktop run package:unix
+        run: |
+          sysctl -n machdep.cpu.brand_string
+          uptime
+          npm --prefix desktop run package:unix
+          uptime
       - run: npm run build:workspace
       - run: npm --prefix frontend run verify
       - run: node scripts/check-budgets.mts
@@ -117,5 +141,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: measurements-${{ matrix.os }}
-          path: desktop/build/budgets/*.json
+          path: ${{ matrix.directory || '.' }}/desktop/build/budgets/*.json
           if-no-files-found: warn
