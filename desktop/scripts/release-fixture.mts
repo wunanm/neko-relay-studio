@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 
 export function upgradeFixture(version: string, latest: string) {
   if (version === latest) return
-  if (version === '7.0.0' || version === '7.1.0') return { legacyDialog: false }
+  if (['7.0.0', '7.1.0', '7.1.1'].includes(version)) return { legacyDialog: false }
   if (['2.6.2', '3.0.1', '3.6.0', '3.6.1', '6.4.0'].includes(version)) return { legacyDialog: true }
 }
 

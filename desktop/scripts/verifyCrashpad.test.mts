@@ -206,10 +206,13 @@ test('a stopped live process is reaped before checking its log and restarting', 
   }
 })
 
-test('a failed spawn is retained even when the Chromium file was not created', async () => {
-  const missing = path.join(process.execPath, 'absent.exe')
+test('a failed spawn is retained even when the Chromium file was not created', async (t) => {
+  // A non-directory parent makes POSIX spawn throw ENOTDIR before a child exists.
+  const dir = await mkdtemp(path.join(tmpdir(), 'neko-missing-launch-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const missing = path.join(dir, 'absent.exe')
   const child = spawn(missing, [], { windowsHide: true })
   const stop = watchInstalledLaunch(child, `${missing}.log`)
-  await assert.rejects(stop(), /spawn .*absent\.exe/)
+  await assert.rejects(stop(), { code: 'ENOENT', path: missing, syscall: `spawn ${missing}` })
   await stop()
 })

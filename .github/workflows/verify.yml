@@ -34,6 +34,20 @@ jobs:
             backend/package-lock.json
             desktop/package-lock.json
             frontend/package-lock.json
+      - name: Use canonical Windows temporary paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Hosted Windows can expose RUNNER~1 in TEMP. Keep strict redirect
+          # checks intact by creating all fixtures under a physical long path.
+          @'
+          const fs = require('node:fs')
+          const path = require('node:path')
+          const root = fs.realpathSync.native(process.env.RUNNER_TEMP)
+          const scratch = fs.mkdtempSync(path.join(root, 'neko-'))
+          if (fs.realpathSync.native(scratch) !== scratch) throw Error('Unexpected temporary directory redirect')
+          for (const key of ['TEMP', 'TMP', 'TMPDIR']) fs.appendFileSync(process.env.GITHUB_ENV, key + '=' + scratch + '\n')
+          '@ | node
       - name: Check tracked material
         run: node scripts/source-review.mts
       - name: Linux package dependencies

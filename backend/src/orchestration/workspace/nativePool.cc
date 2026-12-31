@@ -19,6 +19,7 @@
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <zlib.h>
 #ifdef _WIN32
@@ -354,6 +355,27 @@ constexpr size_t defaultChunk = 250;
 #else
 constexpr size_t defaultChunk = 400;
 #endif
+// Some Apple libc++ versions lack jthread. Join every started worker even
+// if a later thread cannot start or the concurrent packer throws.
+class Workers {
+  vector<std::thread> threads;
+
+ public:
+  Workers() = default;
+  Workers(const Workers&) = delete;
+  Workers& operator=(const Workers&) = delete;
+  template <class... Args>
+  void start(Args&&... args) {
+    threads.emplace_back(std::forward<Args>(args)...);
+  }
+  void join() {
+    for (auto& thread : threads) thread.join();
+    threads.clear();
+  }
+  ~Workers() {
+    join();
+  }
+};
 template <class Work>
 void parallel(size_t count, const Work& work, size_t chunk = defaultChunk) {
   require(chunk > 0, "worker chunk");
@@ -363,7 +385,6 @@ void parallel(size_t count, const Work& work, size_t chunk = defaultChunk) {
   unsigned n = std::min<unsigned>(4, 1 + static_cast<unsigned>(count / chunk));
 #endif
   vector<std::exception_ptr> errors(n);
-  vector<std::jthread> threads;
   auto execute = [&](unsigned k) {
     try {
       for (size_t i = count * k / n; i < count * (k + 1) / n; ++i) work(i);
@@ -371,9 +392,10 @@ void parallel(size_t count, const Work& work, size_t chunk = defaultChunk) {
       errors[k] = std::current_exception();
     }
   };
-  for (unsigned k = 1; k < n; ++k) threads.emplace_back(execute, k);
+  Workers threads;
+  for (unsigned k = 1; k < n; ++k) threads.start(execute, k);
   execute(0);
-  threads.clear();
+  threads.join();
   for (auto& err : errors)
     if (err) std::rethrow_exception(err);
 }
@@ -645,9 +667,9 @@ void capture(Root root, const char* stage, bool simple) {
       failure = std::current_exception();
     }
   };
-  std::jthread verifier;
+  Workers verifier;
   if (files.size() >= 256)
-    verifier = std::jthread(recheck);
+    verifier.start(recheck);
   else
     recheck();
   Directory rootTree;
@@ -692,7 +714,7 @@ void capture(Root root, const char* stage, bool simple) {
     pack.put(1, commit, body);
     index = pack.finish();
   }
-  if (verifier.joinable()) verifier.join();
+  verifier.join();
   if (failure) std::rethrow_exception(failure);
   if (simple) {
     try {

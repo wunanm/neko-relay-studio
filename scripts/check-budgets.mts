@@ -29,8 +29,21 @@ export function desktopLimits(platform: string) {
     installerBytes: packageMiB * kib * kib,
   }
 }
-export function violations(metrics: Record<string, number>, limits: Record<string, number>) {
+export function violations(
+  metrics: Record<string, number>,
+  limits: Record<string, number>,
+  runs?: readonly { idleKiB: number }[]
+) {
+  if (runs && runs.length !== 3) throw Error('桌面内存验收需要三次启动')
   return Object.entries(limits).flatMap(([name, cap]) => {
+    // A low median across launches cannot hide a single over-budget launch.
+    if (name === 'idleKiB' && runs) {
+      return runs.flatMap(({ idleKiB }, i) => {
+        const key = 'idleKiB[' + (i + 1) + ']'
+        if (!Number.isSafeInteger(idleKiB) || idleKiB <= 0) return [key + ' 缺少有效测量值']
+        return idleKiB > cap ? [key + ' ' + idleKiB + ' > ' + cap] : []
+      })
+    }
     const value = metrics[name]
     if (!Number.isSafeInteger(value) || value <= 0) return [`${name} 缺少有效测量值`]
     return value > cap ? [`${name} ${value} > ${cap}`] : []
@@ -156,12 +169,13 @@ export async function checkBudgets(options = {} as { exe?: string; artifact?: st
       installerBytes: setup.size,
       coldStartMs: median(runs.map((run) => run.coldStartMs)),
       idleKiB: median(runs.map((run) => run.idleKiB)),
+      maxIdleKiB: Math.max(...runs.map((run) => run.idleKiB)),
       firstJsBytes: first.jsBytes,
       firstCssBytes: first.cssBytes,
     })
   }
   const source = await sourceBudgets(root)
-  const failures = [...violations(metrics, limits), ...source.over]
+  const failures = [...violations(metrics, limits, exe ? runs : undefined), ...source.over]
   const target = artifact ? `${process.platform}-${process.arch}` : 'web'
   const at = new Date().toISOString()
   const report = {
