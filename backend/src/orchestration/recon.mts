@@ -443,7 +443,10 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
         },
         deadline.end,
         root,
-        signal
+        signal,
+        () => {
+          snapshot.partial = true
+        }
       )
     }
   }

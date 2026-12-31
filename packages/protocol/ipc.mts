@@ -38,54 +38,62 @@ export const maintenanceStatus = z.object({
   cached: flag,
   backups: array(backup),
 })
-const driver = z.object({
-  id,
-  label: str,
-  configured: bool,
-  model: text,
-  executable: text,
-  hasKey: flag,
-  acp: flag,
-})
-const member = z.object({
-  cli: opt(z.object({ stream: bool, resume: bool, workspace: bool, tools: bool, receipt: str })),
-  id,
-  provider: str,
-  model: str,
-  name: str,
-  enabled: bool,
-  remaining: opt(num),
-  custom: flag,
-  effort: text,
-  base: text,
-  hasKey: flag,
-  reason: text,
-  status: str,
-  checkedAt: text,
-})
-const memberInfo = z.object({
-  drivers: opt(array(driver)),
-  choice: opt(z.object({ id, ticket: id, file: str })),
-  discovery: opt(
-    z.object({ choices: array(z.object({ id, ticket: id, label: str, models: strings })), hint: str })
-  ),
-  members: array(member),
-  done: bool,
-  encryption: bool,
-  unreadable: bool,
-})
-const environment = z.object({
-  node: str,
-  git: z.optional(
-    z.pipe(
-      z.nullable(str),
-      z.transform((v) => v ?? undefined)
-    )
-  ),
-  codex: bool,
-  agy: bool,
-  shell: str,
-})
+const driver = z.lazy(() =>
+  z.object({
+    id,
+    label: str,
+    configured: bool,
+    model: text,
+    executable: text,
+    hasKey: flag,
+    acp: flag,
+  })
+)
+const member = z.lazy(() =>
+  z.object({
+    cli: opt(z.object({ stream: bool, resume: bool, workspace: bool, tools: bool, receipt: str })),
+    id,
+    provider: str,
+    model: str,
+    name: str,
+    enabled: bool,
+    remaining: opt(num),
+    custom: flag,
+    effort: text,
+    base: text,
+    hasKey: flag,
+    reason: text,
+    status: str,
+    checkedAt: text,
+  })
+)
+const memberInfo = z.lazy(() =>
+  z.object({
+    drivers: opt(array(driver)),
+    choice: opt(z.object({ id, ticket: id, file: str })),
+    discovery: opt(
+      z.object({ choices: array(z.object({ id, ticket: id, label: str, models: strings })), hint: str })
+    ),
+    members: array(member),
+    done: bool,
+    encryption: bool,
+    unreadable: bool,
+  })
+)
+const environment = z.lazy(() =>
+  z.object({
+    node: str,
+    git: z.optional(
+      z.pipe(
+        z.nullable(str),
+        z.transform((v) => v ?? undefined)
+      )
+    ),
+    codex: bool,
+    agy: bool,
+    shell: str,
+  })
+)
 const pkg = {
   id,
   kind: z.enum(['plugin', 'acp']),
@@ -104,158 +112,180 @@ const pkg = {
   draft: text,
 }
 const stats = z.object({ total: num, running: num, waiting: num, failed: num })
-const extensionInfo = z.object({
-  items: array(z.object({ ...pkg, enabled: bool, grants: strings, revision: str, previousHash: text })),
-  preview: opt(z.object({ ...pkg, token: id, added: strings })),
-  result: opt(z.object({ id, checklist: opt(strings), stats: opt(stats), draft: text })),
-  message: text,
-})
+const extensionInfo = z.lazy(() =>
+  z.object({
+    items: array(z.object({ ...pkg, enabled: bool, grants: strings, revision: str, previousHash: text })),
+    preview: opt(z.object({ ...pkg, token: id, added: strings })),
+    result: opt(z.object({ id, checklist: opt(strings), stats: opt(stats), draft: text })),
+    message: text,
+  })
+)
 const position = z.nullish(z.strictObject({ task: id, call: str }))
 const terminalFields = { id, slot: opt(int), sessionId: text, seq: int, chunk: text, exitCode: opt(int) }
 const terminalOutput = z.strictObject(terminalFields)
-const terminalReply = z.nullish(
-  z.object({ ...terminalFields, shell: str, tail: str, cwd: str, callId: str, preview: bool, login: bool })
+const terminalReply = z.lazy(() =>
+  z.nullish(
+    z.object({ ...terminalFields, shell: str, tail: str, cwd: str, callId: str, preview: bool, login: bool })
+  )
 )
 const point = z.strictObject({ name: id, x: num, y: num })
-const inspect = z.object({
-  type: z.enum(['node', 'python', 'go', 'rust', 'mixed', 'unknown']),
-  partial: bool,
-  pythonConfigured: bool,
-  pytestConfigured: flag,
-  candidates: array(
-    z.object({
-      id: z.enum(['node', 'python', 'go', 'rust']),
-      kind: z.enum(['manifest', 'source']),
-      evidence: strings,
-      modes: array(z.unknown()),
-      tools: opt(array(z.object({ name: str, located: bool }))),
-    })
-  ),
-})
-const preparation = z.object({
-  digest: str,
-  file: str,
-  prepared: bool,
-  engine: str,
-  online: bool,
-  source: str,
-  packages: strings,
-  reused: flag,
-})
+const inspect = z.lazy(() =>
+  z.object({
+    type: z.enum(['node', 'python', 'go', 'rust', 'mixed', 'unknown']),
+    partial: bool,
+    pythonConfigured: bool,
+    pytestConfigured: flag,
+    candidates: array(
+      z.object({
+        id: z.enum(['node', 'python', 'go', 'rust']),
+        kind: z.enum(['manifest', 'source']),
+        evidence: strings,
+        modes: array(z.unknown()),
+        tools: opt(array(z.object({ name: str, located: bool }))),
+      })
+    ),
+  })
+)
+const preparation = z.lazy(() =>
+  z.object({
+    digest: str,
+    file: str,
+    prepared: bool,
+    engine: str,
+    online: bool,
+    source: str,
+    packages: strings,
+    reused: flag,
+  })
+)
 const catalog = array(z.object({ key: str, dir: str, name: str, command: str, hash: str, hooks: strings }))
-const change = z.object({
-  path: str,
-  type: str,
-  kind: opt(z.enum(['source', 'operation', 'dependency', 'test', 'other'])),
-  renamePeer: text,
-  allowed: bool,
-  before: text,
-  value: z.nullish(str),
-  bytes: num,
-})
-const scopePreview = z.object({
-  rows: array(
-    z.object({
-      callId: id,
-      agentId: id,
-      nodeId: id,
-      revision: int,
-      outsideCount: int,
-      changes: array(change),
-    })
-  ),
-  digest: id,
-})
+const change = z.lazy(() =>
+  z.object({
+    path: str,
+    type: str,
+    kind: opt(z.enum(['source', 'operation', 'dependency', 'test', 'other'])),
+    renamePeer: text,
+    allowed: bool,
+    before: text,
+    value: z.nullish(str),
+    bytes: num,
+  })
+)
+const scopePreview = z.lazy(() =>
+  z.object({
+    rows: array(
+      z.object({
+        callId: id,
+        agentId: id,
+        nodeId: id,
+        revision: int,
+        outsideCount: int,
+        changes: array(change),
+      })
+    ),
+    digest: id,
+  })
+)
 const nullable = z.nullable(str)
-const conflict = z.object({
-  id,
-  start: int,
-  end: int,
-  before: nullable,
-  options: array(z.object({ nodeId: id, text: nullable })),
-})
-const writebackPreview = z.object({
-  review: opt(z.object({ subjectHash: id, digest: id, choices: array(z.object({ id, nodeId: id })) })),
-  revisions: opt(array(z.object({ file: str, before: nullable, after: nullable }))),
-  pending: opt(array(z.object({ file: str, conflicts: array(conflict) }))),
-  diskHash: text,
-  batches: opt(array(z.object({ id, files: strings, bytes: num, changes: num }))),
-})
+const conflict = z.lazy(() =>
+  z.object({
+    id,
+    start: int,
+    end: int,
+    before: nullable,
+    options: array(z.object({ nodeId: id, text: nullable })),
+  })
+)
+const writebackPreview = z.lazy(() =>
+  z.object({
+    review: opt(z.object({ subjectHash: id, digest: id, choices: array(z.object({ id, nodeId: id })) })),
+    revisions: opt(array(z.object({ file: str, before: nullable, after: nullable }))),
+    pending: opt(array(z.object({ file: str, conflicts: array(conflict) }))),
+    diskHash: text,
+    batches: opt(array(z.object({ id, files: strings, bytes: num, changes: num }))),
+  })
+)
 const previewBinding = { expectedUpdatedAt: id, subjectHash: id, planVersion: int, planHash: id }
-const typePreview = z.strictObject({
-  ...previewBinding,
-  id,
-  workspaceIdentity: id,
-  baselineHash: id,
-  checkedAt: id,
-  status: z.enum(['passed', 'partial', 'failed', 'unavailable']),
-  detail: str,
-  files: strings,
-})
+const typePreview = z.lazy(() =>
+  z.strictObject({
+    ...previewBinding,
+    id,
+    workspaceIdentity: id,
+    baselineHash: id,
+    checkedAt: id,
+    status: z.enum(['passed', 'partial', 'failed', 'unavailable']),
+    detail: str,
+    files: strings,
+  })
+)
 const record = z.record(str, z.unknown())
-const project = z.union([
-  z.strictObject({ action: z.enum(['inspect', 'catalog']), root: id }),
-  z.strictObject({
-    action: z.literal('preparePython'),
-    root: id,
-    body: z.strictObject({ digest: text, confirmed: bool, online: bool }),
-  }),
-  z.strictObject({ action: z.literal('scopePreview'), id }),
-  z.strictObject({
-    action: z.literal('typePreview'),
-    id,
-    body: z.strictObject({ ...previewBinding, reviewedProjectTypes: z.literal(true) }),
-  }),
-  z.strictObject({
-    action: z.literal('writebackPreview'),
-    id,
-    body: z.strictObject({
-      expectedUpdatedAt: id,
-      subjectHash: text,
-      choices: opt(array(z.object({ id, nodeId: id }))),
-      diskHash: text,
+const project = z.lazy(() =>
+  z.union([
+    z.strictObject({ action: z.enum(['inspect', 'catalog']), root: id }),
+    z.strictObject({
+      action: z.literal('preparePython'),
+      root: id,
+      body: z.strictObject({ digest: text, confirmed: bool, online: bool }),
     }),
-  }),
-  z.strictObject({ action: z.literal('launch'), body: record }),
+    z.strictObject({ action: z.literal('scopePreview'), id }),
+    z.strictObject({
+      action: z.literal('typePreview'),
+      id,
+      body: z.strictObject({ ...previewBinding, reviewedProjectTypes: z.literal(true) }),
+    }),
+    z.strictObject({
+      action: z.literal('writebackPreview'),
+      id,
+      body: z.strictObject({
+        expectedUpdatedAt: id,
+        subjectHash: text,
+        choices: opt(array(z.object({ id, nodeId: id }))),
+        diskHash: text,
+      }),
+    }),
+    z.strictObject({ action: z.literal('launch'), body: record }),
+    z.strictObject({
+      action: z.enum(['approval', 'test', 'resolve', 'scope']),
+      id,
+      body: z.looseObject({ idempotencyKey: id }),
+    }),
+  ])
+)
+const members = z.lazy(() =>
   z.strictObject({
-    action: z.enum(['approval', 'test', 'resolve', 'scope']),
-    id,
-    body: z.looseObject({ idempotencyKey: id }),
-  }),
-])
-const members = z.strictObject({
-  action: z.enum([
-    'list',
-    'environment',
-    'permit',
-    'discoverDrivers',
-    'chooseDriver',
-    'saveDriver',
-    'removeDriver',
-    'checkDriver',
-    'smokeDriver',
-    'finish',
-    'save',
-    'configure',
-    'toggle',
-    'test',
-    'remove',
-  ]),
-  id: text,
-  task: opt(record),
-  bindings: opt(strings),
-  key: text,
-  name: text,
-  model: text,
-  base: text,
-  effort: text,
-  enabled: flag,
-  allTiers: flag,
-  ticket: text,
-  discovery: text,
-  executable: text,
-  path: text,
-})
+    action: z.enum([
+      'list',
+      'environment',
+      'permit',
+      'discoverDrivers',
+      'chooseDriver',
+      'saveDriver',
+      'removeDriver',
+      'checkDriver',
+      'smokeDriver',
+      'finish',
+      'save',
+      'configure',
+      'toggle',
+      'test',
+      'remove',
+    ]),
+    id: text,
+    task: opt(record),
+    bindings: opt(strings),
+    key: text,
+    name: text,
+    model: text,
+    base: text,
+    effort: text,
+    enabled: flag,
+    allTiers: flag,
+    ticket: text,
+    discovery: text,
+    executable: text,
+    path: text,
+  })
+)
 const requests = {
   maintenance: z.strictObject({
     action: z.enum([

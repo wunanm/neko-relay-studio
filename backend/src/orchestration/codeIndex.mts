@@ -17,6 +17,7 @@ type Snapshot = ReturnType<typeof makeIndex>
 type Reader = (file: string, signal: AbortSignal, end: number) => Promise<string | undefined>
 type Flight = {
   controller: AbortController
+  end: number
   done: Promise<void>
   clients: number
 }
@@ -30,6 +31,7 @@ type Entry = {
   names: string[]
   excluded: string[]
   candidates: Set<string>
+  sources: Set<string>
   index: Snapshot
   queries: Map<string, Hint[]>
   flight?: Flight
@@ -114,6 +116,7 @@ function acquire(key: string, root: string | undefined, names: string[], exclude
     names: names.slice(),
     excluded: excluded.slice(),
     candidates,
+    sources: new Set([...candidates].filter((name) => /\.(?:[cm]?[jt]sx?|vue|html?|py|json)$/i.test(name))),
     until: Date.now() + 5000,
     index: makeIndex(candidates),
     queries: new Map(),
@@ -125,19 +128,23 @@ function acquire(key: string, root: string | undefined, names: string[], exclude
   return entry
 }
 
-function schedule(index: Snapshot, terms: Set<string>, candidates: Set<string>, first: Hint[]) {
-  if (index.indexed.size >= 1000) return { queue: [], windowMs: 0 }
-  const directories = matchedDirectories(index, terms, candidates)
+const concurrency = 6
+function schedule({ index, sources }: Entry, terms: Set<string>, first: Hint[]) {
+  if (index.indexed.size >= Math.min(1000, sources.size)) return { queue: [], windowMs: 0 }
+  const directories = matchedDirectories(index, terms, sources)
   const ranked = first.map((hint) => hint.path)
   const queue = new Set<string>()
-  const limit = Math.min(1000 - index.indexed.size, Math.max(12, directories.size + 2))
-  for (const file of [...ranked.slice(0, 2), ...directories, ...ranked, ...candidates]) {
-    if (!index.indexed.has(file) && /\.(?:[cm]?[jt]sx?|vue|html?|py|json)$/i.test(file)) queue.add(file)
+  // Cover small projects in up to four waves. A literal may be the only
+  // difference between two identically named modules in separate folders.
+  const small = sources.size <= 4 * concurrency
+  const limit = Math.min(1000 - index.indexed.size, small ? sources.size : Math.max(12, directories.size + 2))
+  for (const file of [...ranked.slice(0, 2), ...directories, ...ranked, ...sources]) {
+    if (sources.has(file) && !index.indexed.has(file)) queue.add(file)
     if (queue.size === limit) break
   }
-  // Resolving a named module can take two waves of six reads. Share one
-  // deadline across both waves rather than restarting a timer for every file.
-  return { queue: [...queue], windowMs: directories.size ? 36 : 18 }
+  // Small projects can use the remaining recon budget even on a retry with
+  // few sources left. Cap the wait independently for callers with long deadlines.
+  return { queue: [...queue], windowMs: small ? 135 : 36 }
 }
 
 async function build(entry: Entry, queue: string[], read: Reader, controller: AbortController, end: number) {
@@ -172,7 +179,7 @@ async function build(entry: Entry, queue: string[], read: Reader, controller: Ab
   try {
     await Promise.race([
       promise,
-      Promise.allSettled(Array.from({ length: Math.min(6, queue.length) }, enrich)),
+      Promise.allSettled(Array.from({ length: Math.min(concurrency, queue.length) }, enrich)),
     ])
   } finally {
     clearTimeout(timeout)
@@ -184,7 +191,7 @@ async function build(entry: Entry, queue: string[], read: Reader, controller: Ab
 }
 
 function start(entry: Entry, queue: string[], read: Reader, end: number) {
-  const flight: Flight = { controller: new AbortController(), clients: 0, done: Promise.resolve() }
+  const flight: Flight = { controller: new AbortController(), end, clients: 0, done: Promise.resolve() }
   entry.flight = flight
   // Install the single flight before invoking the supplied reader.
   flight.done = Promise.resolve()
@@ -198,7 +205,11 @@ async function join(flight: Flight, deadline: number, signal?: AbortSignal) {
   flight.clients++
   const { promise, resolve: finish } = Promise.withResolvers<void>()
   const resolve = () => finish()
-  const timer = setTimeout(resolve, Math.max(0, deadline - performance.now()))
+  // Only a caller with a shorter deadline needs its own timer. Otherwise a
+  // racing join timeout can detach the last client before build publishes
+  // completed reads, even though only one file was still pending.
+  const timer =
+    deadline < flight.end ? setTimeout(resolve, Math.max(0, deadline - performance.now())) : undefined
   signal?.addEventListener('abort', resolve, { once: true })
   try {
     await Promise.race([flight.done, promise])
@@ -218,7 +229,8 @@ export async function locateCode(
   read: Reader,
   deadline: number,
   workspace?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onPartial?: () => void
 ): Promise<Hint[]> {
   if (signal?.aborted || performance.now() >= deadline) return []
   const query = command.length > 2000 ? `${command.slice(0, 1500)} ${command.slice(-500)}` : command
@@ -234,11 +246,11 @@ export async function locateCode(
     const terms = queryTerms(query)
     const initial = entry.index
     const first = lookup(initial, terms, entry.candidates, query)
-    const { queue, windowMs } = schedule(initial, terms, entry.candidates, first)
+    const { queue, windowMs } = schedule(entry, terms, first)
     const now = performance.now()
-    const enrich = !!(entry.flight || queue.length) && now < deadline - 4
+    const enrich = !!(entry.flight || queue.length) && now < deadline - 8
     if (enrich) {
-      const flight = entry.flight ?? start(entry, queue, read, Math.min(deadline - 3, now + windowMs))
+      const flight = entry.flight ?? start(entry, queue, read, Math.min(deadline - 8, now + windowMs))
       await join(flight, deadline - 3, signal)
     }
     if (signal?.aborted || !recent.has(entry) || entry.until <= Date.now()) return []
@@ -246,14 +258,15 @@ export async function locateCode(
     // finished on time, without caching it or reviving a retired generation.
     if (performance.now() >= deadline) return enrich && !entry.retired ? first : []
     const hints = initial === entry.index ? first : lookup(entry.index, terms, entry.candidates, query)
-    // An interrupted read or a concurrent query warming a different module
-    // may leave this query unfinished. Do not memoize that partial result.
-    if (queue.every((file) => entry.index.indexed.has(file))) {
+    // A finished batch can still leave other sources unread. The next
+    // lookup must advance the index even when its query is identical.
+    if (entry.index.indexed.size === entry.sources.size) {
       if (entry.queries.size >= 32) entry.queries.delete(entry.queries.keys().next().value ?? '')
       entry.queries.set(hash, structuredClone(hints))
     }
     return hints
   } finally {
     if ((entry.retired || (workspace && !entry.watcher)) && !entry.flight?.clients) expire(entry)
+    if (entry.index.indexed.size < entry.sources.size) onPartial?.()
   }
 }

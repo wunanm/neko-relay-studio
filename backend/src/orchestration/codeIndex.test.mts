@@ -6,6 +6,7 @@ import { type TestContext, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { hasWatchedIndex, invalidateCodeIndex, locateCode } from './codeIndex.mts'
 import { capture, lookup, makeIndex, publish, queryTerms } from './codeRanking.mts'
+import { recon } from './recon.mts'
 
 function fixture(t: TestContext) {
   const key = t.name
@@ -16,6 +17,168 @@ const deadline = () => performance.now() + 1000
 const moduleName = 'src/current.ts'
 const query = 'displayGreeting'
 const body = 'export function displayGreeting() {}'
+
+test('a Chinese literal in either same-named module is found on the first pass in either order', async (t) => {
+  const key = fixture(t)
+  const source = ['client', 'server'].flatMap((dir) =>
+    Array.from({ length: 8 }, (_, i) => `${dir}/view${i}.ts`)
+  )
+  const ignored = Array.from({ length: 20 }, (_, i) => `docs/page${i}.md`)
+  for (const target of ['server/view7.ts', 'client/view7.ts', 'client/view0.ts', 'server/view0.ts']) {
+    for (const files of [source, source.toReversed()]) {
+      invalidateCodeIndex(key)
+      const reads: string[] = []
+      const scan = () =>
+        locateCode(
+          key,
+          [...ignored, 'private/debug.ts', '.env', ...files],
+          '修复座位信息已锁定的提示',
+          ['private/'],
+          async (file) => {
+            reads.push(file)
+            const label = file === target ? '座位信息已锁定' : '座位信息已更新'
+            return `export const label = '${label}'`
+          },
+          deadline()
+        )
+      assert.equal((await scan())[0]?.path, target)
+      assert.equal((await scan())[0]?.path, target)
+      assert.deepEqual(reads.sort(), source.toSorted())
+    }
+  }
+})
+
+test('recon reports partial content coverage even if directory enumeration completed', async (t) => {
+  const workspacePath = await mkdtemp(join(tmpdir(), 'neko-index-partial-'))
+  t.after(() => rm(workspacePath, { recursive: true, force: true }))
+  const files = Array.from({ length: 40 }, (_, i) => `field${i}.ts`)
+  await Promise.all(files.map((name) => writeFile(join(workspacePath, name), 'export const size = 1')))
+  const result = await recon({
+    workspacePath,
+    command: '修复预约已满的提示',
+    mode: 'smart',
+    planning: { conversationExecution: true, autoScopeLimit: 3, proposeFiles: true },
+  })
+  assert.equal(result.totalTrackedFiles, files.length)
+  assert.equal(result.partial, true)
+})
+
+test('the same query continues a bounded scan instead of caching a miss after one full batch', async (t) => {
+  const key = fixture(t)
+  const files = Array.from({ length: 47 }, (_, i) => `src/widget${i}.ts`)
+  const target = files.at(-1)
+  const reads: string[] = []
+  const scan = () =>
+    locateCode(
+      key,
+      files,
+      '修复座位号已重新分配的提示',
+      [],
+      async (file) => {
+        reads.push(file)
+        return file === target ? "export const label = '座位号已重新分配'" : ''
+      },
+      deadline()
+    )
+  assert.deepEqual(await scan(), [])
+  assert(reads.length > 0 && reads.length <= 26)
+  for (let i = 0; i < 5 && reads.length < files.length; i++) {
+    const before = reads.length
+    const hints = await scan()
+    assert(reads.length > before && reads.length <= before + 26)
+    if (reads.length === files.length) assert.equal(hints[0]?.path, target)
+  }
+  assert.equal((await scan())[0]?.path, target)
+  assert.deepEqual(reads.toSorted(), files.toSorted())
+})
+
+test('slow source batches can resume after a tight deadline without extending the caller budget', async (t) => {
+  const key = fixture(t)
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  const files = Array.from({ length: 30 }, (_, i) => `lib/part${i}.ts`)
+  const target = files.at(-1)
+  const scan = (budget: number) => {
+    const started = now
+    return locateCode(
+      key,
+      files,
+      query,
+      [],
+      async (file) => {
+        now = started + 24
+        return file === target ? body : ''
+      },
+      started + budget
+    )
+  }
+  assert.deepEqual(await scan(20), [])
+  assert.deepEqual(await scan(100), [])
+  assert.deepEqual(await scan(100), [])
+  assert.equal((await scan(100))[0]?.path, target)
+})
+
+test('a slow third wave in a small project can finish within the original recon deadline', async (t) => {
+  const key = fixture(t)
+  const files = Array.from({ length: 16 }, (_, i) => `lib/part${i}.ts`)
+  let now = 36
+  t.mock.method(performance, 'now', () => now)
+  const found = await locateCode(
+    key,
+    files,
+    query,
+    [],
+    async (file, _signal, end) => {
+      assert(end < 150)
+      now = 36 + (Math.floor(files.indexOf(file) / 6) + 1) * 30
+      return file === files.at(-1) ? body : ''
+    },
+    150
+  )
+  assert.equal(found[0]?.path, files.at(-1))
+})
+
+test('a stalled last read keeps completed hints before the caller deadline and can be retried', async (t) => {
+  const key = fixture(t)
+  const files = Array.from({ length: 16 }, (_, i) => `lib/part${i}.ts`)
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const started = Promise.withResolvers<void>()
+  const stalled = Promise.withResolvers<string>()
+  const search = locateCode(
+    key,
+    files,
+    query,
+    [],
+    async (file) => {
+      if (file !== files.at(-1)) return file === files[0] ? body : ''
+      started.resolve()
+      return stalled.promise
+    },
+    48
+  )
+  await started.promise
+  now = 45
+  t.mock.timers.tick(now)
+  const hints = await search
+  stalled.resolve(body)
+  assert.equal(hints[0]?.path, files[0])
+  const reads: string[] = []
+  await locateCode(
+    key,
+    files,
+    query,
+    [],
+    async (file) => {
+      reads.push(file)
+      return ''
+    },
+    150
+  )
+  assert.deepEqual(reads, [files.at(-1)])
+})
+
 test('a named module can finish a slow symbol read within the remaining lookup budget', async (t) => {
   let now = 0
   t.mock.method(performance, 'now', () => now)

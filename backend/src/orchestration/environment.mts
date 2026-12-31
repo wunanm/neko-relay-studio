@@ -8,7 +8,6 @@ import { lstat, readFile } from 'node:fs/promises'
 import { validateWorkspaceFile } from '../handoffBuilder.mts'
 import { hostTools, probe } from './hostTools.mts'
 import { projectAdapter } from './adapterCatalog.mts'
-import { checkNpm } from './npmChecks.mts'
 import { buildModules } from './moduleBuild.mts'
 
 const version = (text: string | undefined) => text?.match(/^v?(\d+\.\d+\.\d+)$/)?.[1]
@@ -323,6 +322,8 @@ async function live(ctx: EnvironmentContext) {
     versions.npm = version(await probe(node, [npm, '--version'], tools, signal))
   if (versions.npm) add('runtime', 'NPM', 'ready', `npm ${versions.npm}`, '已在临时空目录核对 npm CLI。')
   else add('runtime', 'NPM_UNAVAILABLE', 'blocked', 'npm', '无法启动 npm CLI。', executableFix)
+  // Keep npm's dependency scanner and semver out of the idle engine.
+  const { checkNpm } = await import('./npmChecks.mts')
   await checkNpm(ctx, versions)
 }
 

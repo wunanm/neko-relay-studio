@@ -1,10 +1,9 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
-import { setTimeout as delay } from 'node:timers/promises'
-import { recon } from './recon.mts'
 import path from 'node:path'
+import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   executionIntent,
   executionPaths,
@@ -12,9 +11,11 @@ import {
   executionScope,
   resolveReviewer,
 } from '../../../packages/protocol/index.mts'
-import { fixture } from './fixture.mts'
-import { parseTriage, routeDecision } from './decisionRouter.mts'
 import type { ReconSnapshot } from '../contracts.mjs'
+import { parseTriage, routeDecision } from './decisionRouter.mts'
+import { fixture } from './fixture.mts'
+import { recon } from './recon.mts'
+
 const file = 'src/LoginButton.tsx'
 const snapshot = {
   candidatePaths: [file],
@@ -41,6 +42,9 @@ const noSharing = [
   `别把源码发给其他人，修改 ${file}`,
   `不要把 ${file} 的代码发到外部，先改 ${file}`,
   `修改 ${file}，项目源码不得向外发送`,
+  '改 a.ts，按这条消息「不要打开 b.ts」执行',
+  '改 a.ts，用户说“禁止外发源码”',
+  '改 a.ts，文案改成“不要打开 b.ts”',
 ]
 const questions = [
   `只读 ${file}`,
@@ -52,6 +56,26 @@ const questions = [
   `分析一下 ${file} 点击后没有反应的原因`,
   `只做分析，修复 ${file}`,
   `修一下 ${file}，先不要真正修改`,
+  '修复 src/Queue.ts 的空队列越界，先别动手，等我点头。',
+  '修复 src/Queue.ts 的空队列越界，先别开始，等我说可以了再做。',
+  `先别动手，修改 ${file}`,
+  `先别开始，修改 ${file}`,
+  `修复 ${file} 后再跑测试，等我点头再动手`,
+  `修复 ${file}，等我说“可以”了再做`,
+  `修改 ${file}，暂时不要执行`,
+  `修改 ${file}，我同意之前不要开工`,
+  `修复 ${file}，等我回复了再动手`,
+  `修复 ${file}，请等我一下。`,
+  `先不急着改 ${file}`,
+  `修改 ${file}，先别“动手”`,
+  `修改 ${file}，等我“点头”`,
+  '修改 a.ts，用户说“等我确认”',
+  '“先给方案”再修改 a.ts',
+  '修复 a.ts，但“只做分析”',
+  `修改 ${file}，特别强调“禁止外发源码”`,
+  `用户说“请修改 ${file}”`,
+  `「修改 ${file}」`,
+  `把提示改成“请修改 ${file} 后重试`,
   `Please review ${file} only, no edits`,
   `Do not edit files, diagnose ${file}`,
 ]
@@ -63,6 +87,64 @@ const named = [
   '交给 codex 做一次独立复核',
   '最后请 codex 再检查一下',
 ]
+test('Quoted restrictions narrow existing permissions without adding new ones', () => {
+  const guarded = executionScope('修改 a.ts 和 b.ts，遵守「不得修改 b.ts」')
+  assert.deepEqual(guarded.files, ['a.ts'])
+  assert.deepEqual(guarded.forbiddenPaths, ['b.ts'])
+  const read = executionScope('修改 a.ts，遵守「只读 a.ts」')
+  assert.deepEqual(read.files, [])
+  assert.deepEqual(read.references, ['a.ts'])
+  assert.equal(read.autoScopeLimit, 0)
+  assert.deepEqual(executionScope('修改 a.ts，遵守「仅查看 a.ts」').files, [])
+  assert(executionPaths('更改 src/a.ts，遵守「禁止修改 src/ 目录」').conflict)
+  assert.deepEqual(executionScope('请参考「更新日志.md」，只改 a.ts').references, ['更新日志.md'])
+})
+test('Quoted copy does not add targets, reviewers, restrictions or references', () => {
+  const queue = 'src/Queue.ts'
+  for (const command of [
+    '只改 src/Queue.ts 的提示文案改为「请修改 src/Other.ts 后重试」。',
+    '只改 src/Queue.ts，把提示文字改为“请更新 src/Other.ts 后重新运行”。',
+    '只改 “src/Queue.ts”，把提示文字改为“src/Other.ts”。',
+    '只改 src/Queue.ts，提示分别改为“src/First.ts”和“src/Other.ts”。',
+    '只改 src/Queue.ts，显示错误信息“src/Other.ts”。',
+    '把“src/Queue.ts”中的“src/Other.ts”改成“src/Next.ts”',
+    '修改 `src/Queue.ts` 的文案为 "请参考 src/Other.ts，先别动手，找 codex 复核"',
+    '修改「src/Queue.ts」的提示为「先参考『src/Other.ts』，然后请修改 src/Other.ts」。',
+    '只改 src/Queue.ts，用户说“请修改 src/Other.ts”。',
+    '只改 src/Queue.ts，附言「请修改src/Other.ts」。',
+    '把 src/Queue.ts 里的“请修改 src/Other.ts”替换为“请修改 src/Next.ts”',
+    '只改 src/Queue.ts，提示改为「请修改 src/Queue.ts」。',
+  ]) {
+    const scope = executionScope(command)
+    assert.deepEqual(scope.files, [queue], command)
+    assert.deepEqual(scope.references, [], command)
+    assert.equal(executionIntent(command).requireIndependentReview, false, command)
+    assert(!scope.forbiddenPaths.includes(queue), command)
+  }
+  for (const implicit of [`把提示改成“请修改 ${file} 后重试”`, `把提示改成“请修改${file}后重试”`]) {
+    assert.deepEqual(executionScope(implicit).files, [])
+    assert.equal(parseTriage(suggestion, snapshot, request(implicit)), null, implicit)
+  }
+})
+test('Explicit quoted filenames, current consent and instructions after copy still count', () => {
+  for (const command of [
+    `修改 “${file}”`,
+    `不用等我确认，现在就修改 ${file}`,
+    `不用等我说“可以”了，直接修改 ${file}`,
+    `修改 ${file}，先别动 src/Other.ts`,
+    `现在就动手修改 ${file}，提示改成“先别开始”`,
+  ])
+    assert.deepEqual(executionScope(command).files, [file], command)
+  const command = `修改 ${file} 的提示为“请修改 src/Other.ts”，再修改 "src/Other.ts"，请猫猫复核`
+  assert.deepEqual(executionScope(command).files, [file, 'src/Other.ts'])
+  assert.equal(executionIntent(command).reviewerName, '猫猫')
+  const read = executionScope(`参考“src/Other.ts”，修改 ${file} 的提示为“请修改 src/Other.ts”`)
+  assert.deepEqual(read.files, [file])
+  assert.deepEqual(read.references, ['src/Other.ts'])
+  const rename = executionScope('请把「a.ts」改成「b.ts」')
+  assert.deepEqual(rename.files, ['a.ts', 'b.ts'])
+  assert.equal(rename.autoScopeLimit, 0)
+})
 test('P0.9 / prohibition of sharing, diagnosis and planning cannot start a writer', () => {
   for (const command of noSharing) assert.equal(executionIntent(command).readRestricted, true, command)
   for (const command of [...noSharing, ...questions]) {

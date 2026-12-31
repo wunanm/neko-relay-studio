@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core'
 import { verificationRoot } from '../../backend/scripts/verification-temp.mts'
 import { tcpPort } from '../../backend/src/tcpPort.mts'
 import { auditProfile } from './audit-profile.mts'
-import { sampleProject } from './release-fixture.mts'
+import { sampleProject, upgradeFixture } from './release-fixture.mts'
 
 assert.equal(process.platform, 'win32')
 const desktop = path.resolve(import.meta.dirname, '..')
@@ -303,7 +303,7 @@ async function connect() {
 }
 async function deliver(baseline?: string) {
   const old = baseline === '2.6.2'
-  const legacyDialog = !!baseline && baseline !== '7.0.0'
+  const legacyDialog = baseline && upgradeFixture(baseline, latest)?.legacyDialog
   const wizard = await connect()
   const example = button(old ? '试用示例任务' : '试做待办网页', wizard)
   await example.focus()
@@ -538,10 +538,7 @@ async function launchAndCheck(version: string, expected: unknown, phase: string)
 }
 async function upgrade() {
   const old = process.env.NEKO_CHECK_BASELINE ?? '2.6.2'
-  assert.ok(
-    ['2.6.2', '3.0.1', '3.6.0', '3.6.1', '6.4.0', '7.0.0'].includes(old) && old !== latest,
-    'Unsupported installer baseline'
-  )
+  assert.ok(upgradeFixture(old, latest), 'Unsupported installer baseline')
   await install(old)
   await start()
   await deliver(old)

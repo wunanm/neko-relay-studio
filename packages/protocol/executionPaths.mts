@@ -1,4 +1,5 @@
 import { executionIntent } from './executionIntent.mts'
+import { attachedOperation, executionText } from './executionText.mts'
 export function excludedPath(name: string, excludes: readonly string[]) {
   const key = pathKey(name)
   return excludes.some((item) => (item.endsWith('/') ? key.startsWith(pathKey(item)) : key === pathKey(item)))
@@ -80,13 +81,14 @@ export function validCompanionModule(value: string) {
 
 const negative =
   /(?:不(?:要|能|可|用|许|得|准|需要)?|别|禁止|勿|无需|避免|严禁|不能)(?:再|去|去动|直接|随便)?(?:修改|改动?|更改|动|碰|编辑|写|更新|删除|触碰|调整|修)|保持.{0,12}不变|\b(?:do\s+not|don't|never|avoid)\s+(?:edit|change|modify|touch|update|write|delete)/i
-const reference = /参考|参照|对照|模仿|借鉴|只读|只看|阅读|\b(?:refer to|based on|read only|consult)\b/i
+const reference =
+  /参考|参照|对照|模仿|借鉴|只读|只看|阅读|仅读取|仅查看|\b(?:refer to|based on|read only|consult)\b/i
 const positive =
   /修改|调整|修复?|改|区分|引用|更新|替换|抽到|移到|拆到|提取|新增|添加|创建|补(?:充|上|一)|优化|重构|复用|实现|同步|写入|删除|重命名|完善|适配|\b(?:edit|modify|change|update|fix|replace|move|add|create|refactor|patch|write)\b/i
-const operation = /(?:改|修|调整|添加|新增|创建|更新|补充|优化|抽到|抽成|移到|拆到|提取|复用)/
+const operation = /(?:改|修|调整|添加|新增|创建|更新|替换|补充|优化|抽到|抽成|移到|拆到|提取|复用)/
 const hardToken =
-  /(?:^|[\s/\\，。；、()（）"'「」\x60,:：])(?:\.env(?:\.[\w.-]+)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.[\w.-]+)?|\.git|\.ssh|\.aws|\.agents|\.claude)(?=$|[\s/\\，。；、()（）"'「」\x60,:：])/i
-const tokens = /[^\s，。；、（）()<>："'「」\x60,;!?！？]+/gu
+  /(?:^|[\s/\\，。；、()（）"'「」『』“”‘’\x60,:：])(?:\.env(?:\.[\w.-]+)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:\.[\w.-]+)?|\.git|\.ssh|\.aws|\.agents|\.claude)(?=$|[\s/\\，。；、()（）"'「」『』“”‘’\x60,:：])/i
+const tokens = /[^\s，。；、（）()<>："'「」『』“”‘’\x60,;!?！？]+/gu
 type Intent = 'forbid' | 'reference' | 'modify' | 'mention'
 // "Add tests for X" names the subject under test. It does not grant a
 // worker permission to rewrite the implementation or invent a test path.
@@ -189,10 +191,7 @@ function collectPathIntents(command: string) {
   }
   for (const clause of command
     .slice(0, 65536)
-    .replace(
-      /(不要改动?|禁止修改|别动|别改|勿改|不改|参考|参照|修改|改动|修复|更新|调整|编辑|只修|只改|改|把|在)(?=[a-zA-Z_.@][\w./-]*\.)/gu,
-      '$1 '
-    )
+    .replace(attachedOperation, '$1 ')
     .replace(/(\.[a-zA-Z0-9]+)(?=里的?|的|中|内|下|不要|别动|保持|不改|和[\w./-]+\.|并)/gu, '$1 ')
     .replace(/(\.[a-zA-Z0-9]+) 和(?=[\w./-]+\.)/gu, '$1 和 ')
     .split(
@@ -223,7 +222,28 @@ function collectPathIntents(command: string) {
   return { found, requested, issues }
 }
 export function executionPaths(command: string) {
-  const { found, requested, issues } = collectPathIntents(command)
+  const { text, guard, quoted } = executionText(command)
+  const { found, requested, issues } = collectPathIntents(text)
+  if (quoted) {
+    // Still enforce protected-file checks on the original text. A filename
+    // that only occurs inside copy cannot re-enter through auto-selection.
+    // A Chinese suffix can touch the extension in UI copy. Split it here
+    // only for exclusions, never to manufacture an editable filename.
+    const original = collectPathIntents(command.replace(/(\.[a-z\d]+)(?=\p{Script=Han})/giu, '$1 '))
+    if (!issues.length) issues.push(...original.issues)
+    for (const [key, { name }] of original.found) {
+      if (!found.has(key)) found.set(key, { name, action: 'forbid' })
+    }
+    // Outside a UI substitution, a quoted restriction can narrow an existing
+    // grant. It cannot authorize a file or supply an extra reference.
+    if (guard !== text) {
+      for (const [key, { action }] of collectPathIntents(guard).found) {
+        const current = found.get(key)
+        if (current && (action === 'forbid' || (action === 'reference' && current.action === 'modify')))
+          current.action = action
+      }
+    }
+  }
   const intentInfo = executionIntent(command)
   const denied = intentInfo.forbiddenDirectories
   const names = (kind: Intent) => [...found.values()].filter((x) => x.action === kind).map((x) => x.name)
@@ -249,7 +269,7 @@ export function executionScope(command: string) {
   const { modify, forbiddenPaths, references, conflict } = executionPaths(command)
   const editable = executionIntent(command).mode === 'edit' && !conflict
   const files = modify.length <= 3 ? modify : []
-  const planTests = references.length > 0 && addTests.test(command)
+  const planTests = references.length > 0 && addTests.test(executionText(command).text)
   return {
     files,
     references,

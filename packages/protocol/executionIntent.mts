@@ -1,5 +1,7 @@
 // Interpret the whole command before looking at individual operands.
 // No quoted history or model answer can enable a write or pick a reviewer.
+import { executionText } from './executionText.mts'
+
 export type ExecutionIntent = {
   mode: 'explain' | 'plan' | 'edit' | 'clarify'
   forbiddenDirectories: string[]
@@ -19,7 +21,18 @@ function diagnosisOnly(text: string) {
   )
 }
 const plan =
-  /(?:先|只)(?:给我|出|给|提供|列|做|写|看|讨论|制定|生成|看下|看一下|要|需要|进行){0,3}(?:个|一份|一下)?(?:方案|计划|建议|思路)|(?:等|待|经)我(?:先)?(?:审核|同意|确认|批准)|确认后再(?:动|改|写|执行)|\bplan only\b/iu
+  /(?:先|只)(?:给我|出|给|提供|列|做|写|看|讨论|制定|生成|看下|看一下|要|需要|进行){0,3}(?:个|一份|一下)?(?:方案|计划|建议|思路)|\bplan only\b/iu
+const pause =
+  /(?:别|不要|禁止|勿|不许|不得|不能|不准|暂不|先不|不用|无需)\s*(?:急着|马上|直接|现在|先|再)?\s*(?:动手|开始|开工|执行|动工|动笔|实施|落地)|(?:不|别|不要)急着(?:修|改|写|动)|(?:确认|同意|点头|批准|回复)(?:之?后|了)?再(?:动|改|写|执行|开始|做|开工)/u
+function waitsForApproval(text: string) {
+  const pending = text.replace(/(?:不用|不必|无需|不需要|不要|别)\s*等(?:待)?\s*我/gu, '')
+  return (
+    pause.test(pending) ||
+    /(?:等|待|经)\s*我\s*(?:先)?(?:审核|同意|确认|批准|点头|说|发话|许可|允许|回复|答复|发令|通知|一下|一会儿?|(?=$|[，。；、,;!！?？\n]))/u.test(
+      pending
+    )
+  )
+}
 // A workspace may include context outside the write set. Fail before any
 // recon, attachment collection or provider request for explicit no-read rules.
 const noRead =
@@ -65,40 +78,43 @@ function forbiddenDirs(clause: string, directories: Set<string>) {
   return conflict
 }
 export function executionIntent(command: string): ExecutionIntent {
-  const text = command.trim().normalize('NFC')
+  const { text, guard, incomplete } = executionText(command)
   const directories = new Set<string>()
   let conflict = false
   const names = new Set<string>()
   let requireIndependentReview = false
-  const clauses = text
+  const clauses = guard
     .replace(/([/\\]\*{0,2})\s*[,，]\s*(?=[a-zA-Z_.@][\w@./\\-]*[/\\])/gu, '$1、')
     .split(/[，。；,;!！?？\n]|但是|不过|但|只(?=在|改|修|动|更新)/u)
-  for (const clause of clauses) {
+  for (const clause of text.split(/[，。；,;!！?？\n]|但是|不过|但|只(?=在|改|修|动|更新)/u)) {
     if (reviewClause(clause, names)) requireIndependentReview = true
+  }
+  for (const clause of clauses) {
     if (forbiddenDirs(clause, directories)) conflict = true
   }
   // A scoped "only change X, nothing else" restricts X, not the whole task.
   const global = generalBan.test(
-    text
+    guard
       .replace(/(?:其他|其它)(?:文件|代码)(?:都)?(?:不要|别|不)(?:动|改)/gu, '')
       .replace(/(?:不要|别|不)(?:动|改)(?:其他|其它)(?:文件|代码)/gu, '')
   )
-  const readRestricted = noRead.test(text)
+  const readRestricted = noRead.test(command) || noRead.test(guard)
   const denialOnly =
-    scopedBan.test(text) &&
+    scopedBan.test(guard) &&
     clauses.every((c) => !c.trim() || scopedBan.test(c) || /^(?:请|仅|先)?(?:参考|只读|参照)/u.test(c.trim()))
   const inspectionOnly =
     /^(?:请|帮我|请帮我)?(?:只读|只看|仅读取|仅查看)/u.test(text) &&
     !/修改|修复|更新|优化|调整|替换|编辑|只改|只修/u.test(text)
-  const mode = readRestricted
-    ? 'clarify'
-    : plan.test(text)
-      ? 'plan'
-      : global || denialOnly || inspectionOnly || explain.test(text) || diagnosisOnly(text)
-        ? 'explain'
-        : conflict || names.size > 1
-          ? 'clarify'
-          : 'edit'
+  const mode =
+    readRestricted || incomplete
+      ? 'clarify'
+      : plan.test(guard) || waitsForApproval(guard)
+        ? 'plan'
+        : global || denialOnly || inspectionOnly || explain.test(guard) || diagnosisOnly(text)
+          ? 'explain'
+          : conflict || names.size > 1
+            ? 'clarify'
+            : 'edit'
   return {
     mode,
     ...(readRestricted && { readRestricted }),
