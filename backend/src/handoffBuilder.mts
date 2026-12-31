@@ -113,11 +113,39 @@ export async function ensureWorkspace(workspacePath: string) {
   return physical
 }
 
+function concurrentOnly<T>(load: (dir: string) => Promise<T>) {
+  const pending = new Map<string, Promise<T>>()
+  return (dir: string) => {
+    const active = pending.get(dir)
+    if (active) return active
+    const request = load(dir).finally(() => pending.delete(dir))
+    pending.set(dir, request)
+    return request
+  }
+}
+
+function directoryChecks() {
+  return { stat: concurrentOnly(statIfPresent), physical: concurrentOnly((dir) => realpath(dir)) }
+}
+
+// One automatic probe over a canonical root. Siblings may await the same
+// directory operation, never a completed result or another leaf's checks.
+export function reconFileValidator(root: string, protectedPaths: string[] = []) {
+  const parents = directoryChecks()
+  return (relative: string) => checkWorkspaceFile(root, relative, { protectedPaths }, parents)
+}
+
+type FileOptions = { protectedPaths?: string[]; internal?: boolean }
+export function validateWorkspaceFile(workspacePath: string, relPath: string, options: FileOptions = {}) {
+  return checkWorkspaceFile(workspacePath, relPath, options)
+}
+
 // 同时检查目录链，防止已有符号链接或 Windows Junction 绕过字符串校验。
-export async function validateWorkspaceFile(
+async function checkWorkspaceFile(
   workspacePath: string,
   relPath: string,
-  { protectedPaths = [], internal = false }: { protectedPaths?: string[]; internal?: boolean } = {}
+  { protectedPaths = [], internal = false }: FileOptions,
+  parents?: ReturnType<typeof directoryChecks>
 ) {
   if (typeof workspacePath !== 'string' || !workspacePath.trim() || !localWorkspace(workspacePath))
     throw httpError(403, '请选择本机非敏感项目目录。')
@@ -127,51 +155,17 @@ export async function validateWorkspaceFile(
   const root = path.resolve(workspacePath)
   const target = resolveSafePath(root, relative)
 
-  const rootInfo = await statIfPresent(root)
+  const rootInfo = await (parents?.stat ?? statIfPresent)(root)
 
   if (!rootInfo?.isDirectory() || rootInfo.isSymbolicLink()) {
     throw httpError(400, '工作区不存在或不是安全目录。')
   }
 
-  const physicalRoot = await realpath(root)
+  const physicalRoot = await (parents?.physical ?? realpath)(root)
+  if (parents && comparablePath(root) !== comparablePath(physicalRoot))
+    throw httpError(400, '工作区真实路径已改变。')
   if (!localWorkspace(physicalRoot)) throw httpError(403, '禁止使用敏感配置目录。')
-  const parts = relative.split('/')
-
-  let current = root
-
-  for (let index = 0; index < parts.length; index += 1) {
-    current = path.join(current, parts[index])
-
-    const info = await statIfPresent(current)
-
-    if (!info) {
-      break
-    }
-
-    if (info.isSymbolicLink()) {
-      throw httpError(400, '禁止通过符号链接或目录联接访问文件。')
-    }
-
-    const physical = await realpath(current)
-
-    if (!isInside(physicalRoot, physical)) {
-      throw httpError(400, '文件真实路径超出工作区。')
-    }
-
-    if (index < parts.length - 1 && !info.isDirectory()) {
-      throw httpError(400, '目标文件的父路径不是目录。')
-    }
-
-    if (index === parts.length - 1) {
-      if (!info.isFile()) {
-        throw httpError(400, '目标必须是普通文件。')
-      }
-
-      if (info.nlink > 1) {
-        throw httpError(400, '禁止访问具有多个硬链接的文件。')
-      }
-    }
-  }
+  await checkPathComponents(root, physicalRoot, relative, parents)
 
   const physicalTarget = path.resolve(physicalRoot, relative)
 
@@ -188,6 +182,56 @@ export async function validateWorkspaceFile(
   return {
     relative,
     absolute: target,
+  }
+}
+
+async function checkPathComponents(
+  root: string,
+  physicalRoot: string,
+  relative: string,
+  parents?: ReturnType<typeof directoryChecks>
+) {
+  const parts = relative.split('/')
+
+  let current = root
+
+  for (let index = 0; index < parts.length; index += 1) {
+    current = path.join(current, parts[index])
+
+    const directory = index < parts.length - 1 ? parents : undefined
+    const info = await (directory?.stat ?? statIfPresent)(current)
+
+    if (!info) {
+      if (parents) throw httpError(400, '检索路径已不存在。')
+      break
+    }
+
+    if (info.isSymbolicLink()) {
+      throw httpError(400, '禁止通过符号链接或目录联接访问文件。')
+    }
+
+    const physical = await (directory?.physical ?? realpath)(current)
+
+    if (
+      !isInside(physicalRoot, physical) ||
+      (parents && comparablePath(current) !== comparablePath(physical))
+    ) {
+      throw httpError(400, '文件真实路径超出工作区。')
+    }
+
+    if (index < parts.length - 1 && !info.isDirectory()) {
+      throw httpError(400, '目标文件的父路径不是目录。')
+    }
+
+    if (index === parts.length - 1) {
+      if (!info.isFile()) {
+        throw httpError(400, '目标必须是普通文件。')
+      }
+
+      if (info.nlink > 1) {
+        throw httpError(400, '禁止访问具有多个硬链接的文件。')
+      }
+    }
   }
 }
 

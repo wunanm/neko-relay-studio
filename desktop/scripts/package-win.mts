@@ -5,6 +5,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkBudgets } from '../../scripts/check-budgets.mts'
+import { sampleDesktop } from '../../scripts/sample-desktop.mts'
 import { brand, version } from './branding.mts'
 import cleanup from './installer-cleanup.cts'
 import { stageApplication } from './package-files.mts'
@@ -111,6 +112,13 @@ try {
   const candidate = { exe: path.join(stage, 'neko.exe'), artifact: setup }
   if (preview && process.env.NEKO_VERIFY_STABILITY === '1') await checkWindowsSeries(candidate)
   else await checkBudgets(candidate)
+  // Check the opt-out against the staged application, outside the three
+  // default-mode measurements. A development Electron binary is not a package.
+  if (process.env.NEKO_VERIFY_PACKAGE === '1') {
+    const separate = await sampleDesktop(candidate.exe, version, [], true)
+    if (!separate.workingSetsKiB.every((sample) => sample.gpu > 0)) throw Error('独立图形进程未启动')
+    console.log('PASS packaged separate GPU mode')
+  }
   signer.verify?.(setup)
   const digest = createHash('sha256')
   for await (const chunk of createReadStream(setup)) digest.update(chunk)

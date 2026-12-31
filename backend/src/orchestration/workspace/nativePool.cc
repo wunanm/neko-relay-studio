@@ -981,7 +981,11 @@ void guardWorkspace(Root root, const char* name) {
   std::cout << "CONFIRMED " << files.size() << std::endl;
   accept("RELEASE");
   parallel(files.size(), [&](size_t i) { files[i].pinned->done(); });
-  dirs.clear();
+  // Retain all directory pins until HANDOFF. On Windows Server the last
+  // close of .git can deliver a deferred last-write notification. Closing
+  // it here invalidates an unchanged grant. Keep every watch filter active
+  // through authorization. The parent waits for process exit (all pins
+  // closed) before exposing the path to a member.
   change.check();
   std::cout << "RELEASED " << files.size() << std::endl;
   // Keep the root and the recursive watch alive while the host checks the

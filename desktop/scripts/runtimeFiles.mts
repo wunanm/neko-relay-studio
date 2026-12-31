@@ -149,10 +149,11 @@ export async function frontendFiles(root: string) {
   return files.sort()
 }
 
-// On Windows each static ESM dependency adds work before Electron can initialize.
+// On Windows and macOS each static ESM dependency adds work before Electron can initialize.
 // Rebuild both entries from the traced graph for installation and byte checks.
-export async function runtimeContent(root: string, file: string) {
-  if (process.platform !== 'win32' || !isProcessEntry(file)) return readFile(runtimePath(root, file))
+export async function runtimeContent(root: string, file: string, platform = process.platform) {
+  if ((platform !== 'win32' && platform !== 'darwin') || !isProcessEntry(file))
+    return readFile(runtimePath(root, file))
   root = path.join(root, '.dist-node')
   const base = path.join(root, 'desktop')
   const result = await build({

@@ -1,13 +1,17 @@
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import child from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import fs from 'node:fs'
-import path from 'node:path'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { maintenance } from '../maintenance.mts'
 import { archiveRuntime, inspectRuntime, readRuntime, sealRuntime } from '../portableRuntime.mts'
 import { artifactName, updateStore } from '../updates.mts'
 import { inspectPackage } from './platform-matrix.mts'
+import inventory from './runtime-inventory.cts'
 
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex')
 const save = (name: string, text = 'content') => {
@@ -68,6 +72,68 @@ function fixture(t: import('node:test').TestContext, platform = 'linux-x64') {
     return { slot, resources, app, exe, marker, main, stale, version, setup, release }
   }
   return { root, config, old: make('5.9.0', 'gone.js'), next: make('6.0.0', 'new.js') }
+}
+
+for (const failure of ['none', 'signature', 'inventory']) {
+  test(`macOS startup waits for both concurrent checks · ${failure}`, async (t) => {
+    const { root, config, next } = fixture(t, 'darwin-arm64')
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+    assert(platform)
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    t.after(() => {
+      Object.defineProperty(process, 'platform', platform)
+      t.mock.restoreAll()
+      syncBuiltinESMExports()
+    })
+    if (failure === 'inventory') save(next.main, 'tampered')
+    const order: string[] = []
+    const hashed = Promise.withResolvers<void>()
+    const verify = inventory.verifyFiles
+    t.mock.method(inventory, 'verifyFiles', (...args: Parameters<typeof verify>) => {
+      order.push('inventory')
+      hashed.resolve()
+      return verify(...args)
+    })
+    let finish: (error: Error | null) => void = () => assert.fail('codesign was not started')
+    t.mock.method(child, 'execFileSync', () => assert.fail('startup blocked on synchronous codesign'))
+    t.mock.method(
+      child,
+      'execFile',
+      (command: string, args: string[], options: object, callback: typeof finish) => {
+        assert.equal(command, '/usr/bin/codesign')
+        assert.deepEqual(args, ['--verify', '--deep', '--strict', next.slot])
+        assert.deepEqual(options, { timeout: 120000 })
+        order.push('codesign')
+        finish = callback
+      }
+    )
+    syncBuiltinESMExports()
+    const api = maintenance({
+      profile: path.join(root, 'profile'),
+      version: next.version,
+      config,
+      exe: next.exe,
+      pick: async () => undefined,
+      confirm: async () => false,
+      openFolder: () => assert.fail(),
+      idle: async () => {},
+      quit: () => {},
+      shutdown: async () => {},
+      relaunch: () => assert.fail(),
+    })
+    t.after(() => api.close())
+    const boot = api.beforeStart()
+    const settled = boot.then(
+      () => order.push('ready'),
+      () => order.push('failed')
+    )
+    await Promise.race([hashed.promise, settled])
+    await nextTurn()
+    assert.deepEqual(order, ['codesign', 'inventory'])
+    finish(failure === 'signature' ? Error('bad signature') : null)
+    if (failure === 'none') await boot
+    else await assert.rejects(boot, failure === 'signature' ? /bad signature/ : /Incomplete installation/)
+  })
 }
 
 for (const platform of ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64']) {

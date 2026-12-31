@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { runtimeContent } from './runtimeFiles.mts'
 import { createStage, retireStage } from './staging-cleanup.mts'
 
-test('runtime / Windows main entry folds static modules and keeps the worker and lazy imports separate', async (t) => {
+test('runtime / Windows and macOS main entry folds static modules and keeps the worker and lazy imports separate', async (t) => {
   const project = path.resolve(import.meta.dirname, '..')
   const stage = await createStage(project)
   t.after(async () => {
@@ -35,7 +35,12 @@ test('runtime / Windows main entry folds static modules and keeps the worker and
   await writeFile(probe, 'export const state = "before"')
 
   const bytes = await runtimeContent(root, main)
-  if (process.platform !== 'win32') {
+  const windows = await runtimeContent(root, main, 'win32')
+  const macOS = await runtimeContent(root, main, 'darwin')
+  assert.doesNotMatch(macOS.toString(), /from\s*['"]\.\/engineHost\.mjs['"]/)
+  assert.deepEqual(macOS, windows)
+  assert.equal((await runtimeContent(root, main, 'linux')).toString(), source)
+  if (process.platform !== 'win32' && process.platform !== 'darwin') {
     assert.equal(bytes.toString(), source)
     return
   }

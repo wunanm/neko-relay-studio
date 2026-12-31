@@ -4,12 +4,20 @@ import os from 'node:os'
 import path from 'node:path'
 import { crashpadPipeObserver, standaloneEnvironment } from '../desktop/scripts/verifyCrashpad.mts'
 
-export function probeEnvironment(folder: string) {
+// Disposable, simulated startup profiles have no secrets. Keep macOS login
+// keychain prompts out of the non-interactive probe. The installed app and
+// the separate package integration check still use the real OS keychain.
+export function probeKeychainArgs(platform: string) {
+  return platform === 'darwin' ? ['--use-mock-keychain'] : []
+}
+
+export function probeEnvironment(folder: string, separateGpu = false) {
   const env = standaloneEnvironment(process.env)
   for (const name of Object.keys(env))
     if (/^(?:NEKO_|ELECTRON_|NODE_OPTIONS|NODE_PATH|MOONSHOT_|KIMI_)|API_KEY|TOKEN|PASSWORD/i.test(name))
       delete env[name]
   return Object.assign(env, {
+    ...(separateGpu ? { NEKO_SEPARATE_GPU: '1' } : {}),
     NEKO_HOME: path.join(folder, 'profile'),
     NEKO_VERIFY_WINDOW: 'hidden',
     NEKO_VERIFY_BUDGET: '1',
@@ -82,10 +90,15 @@ export function launchMetrics(
   return { coldStartMs, idleKiB, rssKiB, pssSamplesKiB, samples, workingSetsKiB, milestonesMs }
 }
 
-export async function sampleDesktop(executable: string, version: string, args: string[] = []) {
+export async function sampleDesktop(
+  executable: string,
+  version: string,
+  args: string[] = [],
+  separateGpu = false
+) {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'neko-budget-'))
   try {
-    const env = probeEnvironment(folder)
+    const env = probeEnvironment(folder, separateGpu)
     for (const dir of [env.NEKO_HOME, env.APPDATA, env.LOCALAPPDATA]) await mkdir(dir)
     if (process.platform === 'darwin') {
       for (const name of ['Application Support', 'Caches', 'Preferences', 'Logs'])
@@ -96,6 +109,7 @@ export async function sampleDesktop(executable: string, version: string, args: s
       executable,
       [
         ...args,
+        ...probeKeychainArgs(process.platform),
         `--user-data-dir=${env.NEKO_HOME}`,
         '--enable-logging=file',
         `--log-file=${folder}/electron.log`,

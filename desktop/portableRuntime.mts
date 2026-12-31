@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { createHash, createPublicKey, sign, verify } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -148,7 +148,7 @@ export function readRuntime(
   return validate(JSON.parse(payload), config.platform, version)
 }
 
-export function inspectRuntime(
+function runtimeChecks(
   exe: string,
   config: ReleaseConfig | undefined,
   version: string,
@@ -163,13 +163,42 @@ export function inspectRuntime(
   const marker = resolveEntry(slot, `${spec.resources}/neko-runtime.json`)
   const expectedFiles = readRuntime(marker, config, version, expected)
   const files = entries(slot, platform)
-  inventory.verifyFiles(files, expectedFiles)
-  if (binarySha && inventory.digest(exe) !== binarySha) throw Error('应用入口校验失败。')
-  if (files.size !== Object.keys(expectedFiles).length)
-    throw Error('运行目录存在额外文件。请保留个人文件并使用系统安装器完整替换旧版本。')
-  if (process.platform === 'darwin' && isMac(platform))
-    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', slot], { timeout: 120000 })
-  return { files, expectedFiles }
+  function checkFiles() {
+    inventory.verifyFiles(files, expectedFiles)
+    if (binarySha && inventory.digest(exe) !== binarySha) throw Error('应用入口校验失败。')
+    if (files.size !== Object.keys(expectedFiles).length)
+      throw Error('运行目录存在额外文件。请保留个人文件并使用系统安装器完整替换旧版本。')
+    return { files, expectedFiles }
+  }
+  const signing =
+    process.platform === 'darwin' && isMac(platform) ? ['--verify', '--deep', '--strict', slot] : undefined
+  return { checkFiles, signing }
+}
+
+export function inspectRuntime(...args: Parameters<typeof runtimeChecks>) {
+  const { checkFiles, signing } = runtimeChecks(...args)
+  const result = checkFiles()
+  if (signing) execFileSync('/usr/bin/codesign', signing, { timeout: 120000 })
+  return result
+}
+
+// Start codesign after the manifest and paths are authenticated. Neither
+// success nor failure may reach recovery while the other check is in flight.
+export async function inspectStartupRuntime(...args: Parameters<typeof runtimeChecks>) {
+  const { checkFiles, signing } = runtimeChecks(...args)
+  if (!signing) return checkFiles()
+  const signature = new Promise<void>((resolve, reject) => {
+    execFile('/usr/bin/codesign', signing, { timeout: 120000 }, (error) =>
+      error ? reject(error) : resolve()
+    )
+  })
+  const [inventoryResult, signatureResult] = await Promise.allSettled([
+    Promise.resolve().then(checkFiles),
+    signature,
+  ])
+  if (inventoryResult.status === 'rejected') throw inventoryResult.reason
+  if (signatureResult.status === 'rejected') throw signatureResult.reason
+  return inventoryResult.value
 }
 
 // Native package managers replace protected trees. Copy future retirements to a

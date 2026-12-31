@@ -3,7 +3,7 @@ import { lstat, open, opendir } from 'node:fs/promises'
 import path from 'node:path'
 import { commandPaths, excludedPath } from '../../../packages/protocol/index.mts'
 import type { DraftInput, ReconSnapshot } from '../contracts.mjs'
-import { normalizeRelativePath, validateWorkspaceFile } from '../handoffBuilder.mts'
+import { normalizeRelativePath, reconFileValidator, validateWorkspaceFile } from '../handoffBuilder.mts'
 import { localWorkspace, protectedFile } from '../runtimeSafety.mts'
 import { hasWatchedIndex, locateCode } from './codeIndex.mts'
 import { exclusion, localDirectory } from './workspace/policy.mts'
@@ -427,6 +427,7 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
     await collect()
     if (p?.conversationExecution && p.autoScopeLimit && names.length) {
       const excluded = [...(p.forbiddenPaths ?? []), ...(p.references ?? []), ...(p.test ? [p.test] : [])]
+      const validateSource = reconFileValidator(root, options.protectedPaths)
       snapshot.candidateHints = await locateCode(
         indexKey(root, snapshot.headCommit, stamp),
         names,
@@ -435,7 +436,7 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
         async (file, signal, end) => {
           const warm = { signal, end }
           checkTime(warm)
-          const { absolute } = await validateWorkspaceFile(root, file, options)
+          const { absolute } = await validateSource(file)
           checkTime(warm)
           const stat = await lstat(absolute)
           const bytes = await boundedFile(absolute, stat, 256 * 1024, warm)

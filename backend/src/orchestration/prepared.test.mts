@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile, unlink } from 'node:fs/promises'
+import { unlinkSync, writeFileSync } from 'node:fs'
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { test, type TestContext } from 'node:test'
+import { type TestContext, test } from 'node:test'
 import { required } from '../required.mts'
 import { hostTools } from './hostTools.mts'
 import { startNativePreparation } from './nativePreparation.mts'
@@ -185,11 +185,16 @@ if (process.platform === 'win32' && canUseNativePool) {
       [3, '.git/refs/heads/late'],
       [4, '模块/entry-0'],
       [4, '.git/HEAD'],
+      [4, '.git/transient'],
     ] as const) {
       const { lease, root } = await prepare()
       let checks = 0
       const authorized = () => {
-        if (++checks === when) writeFileSync(path.join(root, file), 'late')
+        if (++checks === when) {
+          const target = path.join(root, file)
+          writeFileSync(target, 'late')
+          if (file === '.git/transient') unlinkSync(target)
+        }
         return true
       }
       await assert.rejects(lease.claim({ ...grant, authorized }), { code: 'PREPARED_CHANGED' })

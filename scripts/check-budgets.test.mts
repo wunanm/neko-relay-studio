@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { assetBytes, dependencyCounts, desktopLimits, initialAssets, violations } from './check-budgets.mts'
-import { launchMetrics, median, probeEnvironment, sampleDesktop } from './sample-desktop.mts'
+import {
+  launchMetrics,
+  median,
+  probeEnvironment,
+  probeKeychainArgs,
+  sampleDesktop,
+} from './sample-desktop.mts'
 
 test('budgets / entry imports count once, lazy files only count when opened at startup', async (t) => {
   const web = await mkdtemp(path.join(tmpdir(), 'neko-assets-'))
@@ -118,6 +124,18 @@ test('budgets / count the engine, GPU and every renderer in the same working set
   assert.throws(() => workingSets([...rows, row(7, 'Utility', NaN)], 5, 3))
 })
 
+test('budgets / separate GPU is opt-in and cannot affect the default startup sample', () => {
+  const old = process.env.NEKO_SEPARATE_GPU
+  process.env.NEKO_SEPARATE_GPU = '1'
+  try {
+    assert.equal(probeEnvironment(tmpdir()).NEKO_SEPARATE_GPU, undefined)
+    assert.equal(probeEnvironment(tmpdir(), true).NEKO_SEPARATE_GPU, '1')
+  } finally {
+    if (old === undefined) delete process.env.NEKO_SEPARATE_GPU
+    else process.env.NEKO_SEPARATE_GPU = old
+  }
+})
+
 test('budgets / isolated startup never inherits a different Crashpad instance', () => {
   const key = 'CHROME_CRASHPAD_PIPE_NAME'
   const previous = process.env[key]
@@ -227,4 +245,9 @@ test('budgets / new modules are capped and retired paths get no transferable wai
   assert.deepEqual((await sourceBudgets(root)).over, [])
   await fs.appendFile(path.join(root, file), 'export {}')
   assert.deepEqual((await sourceBudgets(root)).over, [`${file} 501 > 500`])
+})
+
+test('budgets / a simulated macOS startup does not open the login keychain', () => {
+  assert.deepEqual(probeKeychainArgs('darwin'), ['--use-mock-keychain'])
+  for (const platform of ['linux', 'win32']) assert.deepEqual(probeKeychainArgs(platform), [])
 })

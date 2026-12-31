@@ -3,7 +3,7 @@ import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { installFromFolder, installMemory, memoryInstalled } from './memoryAssets.mts'
 import { trimPackages } from './packageRetention.mts'
-import { archiveRuntime, inspectRuntime } from './portableRuntime.mts'
+import { archiveRuntime, inspectRuntime, inspectStartupRuntime } from './portableRuntime.mts'
 import { exists, profileStore, readJson, writeJson } from './profileStore.mts'
 import type { ReleaseConfig } from './updates.mts'
 import { checkSetup, compare, feedAddress, installOnExit, updateStore } from './updates.mts'
@@ -91,11 +91,24 @@ export function maintenance({
     // release or advertising it as the new rollback point.
     const pending = state.pending?.target === version ? state.pending : undefined
     if (pending?.runtimeSha256 || (config?.runtimeFormat === 1 && (pending || state.version !== version))) {
-      inspectRuntime(exe, config, version, pending?.runtimeSha256, pending?.executableSha256)
+      const args: Parameters<typeof inspectRuntime> = [
+        exe,
+        config,
+        version,
+        pending?.runtimeSha256,
+        pending?.executableSha256,
+      ]
+      if (process.platform === 'darwin') return inspectStartupRuntime(...args)
+      inspectRuntime(...args)
     }
   }
   function failureMessage(error: unknown) {
     return error instanceof Error ? error.message : String(error)
+  }
+  function recoverInstallation() {
+    // An older installer may have been cancelled after preparing the previous
+    // task database. Do not open that database in the still-installed version.
+    return store.recover(!!state.pending?.prepared && state.pending.target !== version)
   }
   async function beforeStart() {
     // On Windows the first asynchronous fs completion can be delayed until
@@ -106,10 +119,9 @@ export function maintenance({
       state = JSON.parse(readFileSync(settings, 'utf8').replace(/^\uFEFF/, ''))
     else if (windows ? info : await exists(settings)) state = await readJson(settings)
     else state = { source: config?.feed || '', auto: !!config?.feed }
-    verifySwitch()
-    // An older installer may have been cancelled after preparing the previous
-    // task database. Do not open that database in the still-installed version.
-    booting = await store.recover(!!state.pending?.prepared && state.pending.target !== version)
+    const verification = verifySwitch()
+    if (verification) await verification
+    booting = await recoverInstallation()
     if (state.pending) {
       const { target, source, backup, restore, from, installed } = state.pending
       if (target === version) {
