@@ -55,7 +55,9 @@ export async function measureStartup(
   console.info('[neko-budget] interactive')
   await delay(3000)
   const samples = [],
-    workingSetsKiB = []
+    workingSetsKiB = [],
+    pssSamplesKiB = []
+  const readPss = process.platform === 'linux' ? (await import('./linux-pss.mts')).linuxPssKiB : undefined
   for (let i = 0; i < 5; i++) {
     if (i) await delay(500)
     const rows = app.getAppMetrics()
@@ -63,11 +65,19 @@ export async function measureStartup(
     const { total, byRole } = workingSets(rows, contents.getOSProcessId(), enginePid, child)
     samples.push(total)
     workingSetsKiB.push(byRole)
+    if (readPss) pssSamplesKiB.push(await readPss(process.pid, rows.map((r) => r.pid).concat(enginePid)))
   }
   if (!(await contents.executeJavaScript(visible))) throw Error('首屏空闲检查失败')
   const assets = await contents.executeJavaScript(`performance.getEntriesByType('resource')
     .map(entry=>new URL(entry.name)).filter(url=>url.origin===location.origin && url.pathname.startsWith('/assets/'))
     .map(url=>url.pathname)`)
-  const result = { samples, assets, version: app.getVersion(), workingSetsKiB, milestonesMs }
+  const result = {
+    samples,
+    assets,
+    version: app.getVersion(),
+    workingSetsKiB,
+    milestonesMs,
+    ...(readPss ? { pssSamplesKiB } : {}),
+  }
   console.info(`[neko-budget] measured ${JSON.stringify(result)}`)
 }

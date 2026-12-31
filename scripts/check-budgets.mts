@@ -170,6 +170,8 @@ export async function checkBudgets(options = {} as { exe?: string; artifact?: st
       coldStartMs: median(runs.map((run) => run.coldStartMs)),
       idleKiB: median(runs.map((run) => run.idleKiB)),
       maxIdleKiB: Math.max(...runs.map((run) => run.idleKiB)),
+      rssKiB: median(runs.map((run) => run.rssKiB)),
+      maxRssKiB: Math.max(...runs.map((run) => run.rssKiB)),
       firstJsBytes: first.jsBytes,
       firstCssBytes: first.cssBytes,
     })
@@ -177,12 +179,20 @@ export async function checkBudgets(options = {} as { exe?: string; artifact?: st
   const source = await sourceBudgets(root)
   const failures = [...violations(metrics, limits, exe ? runs : undefined), ...source.over]
   const target = artifact ? `${process.platform}-${process.arch}` : 'web'
+  const idleMetric = process.platform === 'linux' ? 'PSS' : 'workingSetSum'
+  if (artifact)
+    console.log(
+      'Neko idle KiB',
+      idleMetric,
+      JSON.stringify(runs.map(({ idleKiB, rssKiB }) => ({ idleKiB, rssKiB })))
+    )
   const at = new Date().toISOString()
   const report = {
     version,
     release,
     at,
     target,
+    ...(artifact ? { idleMetric } : {}),
     metrics,
     limits,
     entries,

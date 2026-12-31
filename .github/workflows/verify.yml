@@ -42,7 +42,7 @@ jobs:
           @'
           const fs = require('node:fs')
           const path = require('node:path')
-          const root = fs.realpathSync.native(process.env.RUNNER_TEMP)
+          const root = fs.realpathSync.native(process.platform === 'win32' ? require('node:os').tmpdir() : process.env.RUNNER_TEMP)
           const scratch = fs.mkdtempSync(path.join(root, 'neko-'))
           if (fs.realpathSync.native(scratch) !== scratch) throw Error('Unexpected temporary directory redirect')
           for (const key of ['TEMP', 'TMP', 'TMPDIR']) fs.appendFileSync(process.env.GITHUB_ENV, key + '=' + scratch + '\n')

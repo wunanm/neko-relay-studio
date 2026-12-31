@@ -40,13 +40,19 @@ export function launchMetrics(
   coldStartMs: number,
   report: {
     samples: number[]
+    pssSamplesKiB?: number[]
     workingSetsKiB: Record<string, number>[]
     milestonesMs: Record<string, number>
-  }
+  },
+  platform: string = process.platform
 ) {
   const { samples, workingSetsKiB, milestonesMs } = report
   if (!Array.isArray(samples) || samples.length !== 5) throw Error('需要五次空闲内存采样')
-  const idleKiB = median(samples)
+  const rssKiB = median(samples)
+  const pssSamplesKiB = platform === 'linux' ? report.pssSamplesKiB : undefined
+  if (platform === 'linux' && (!Array.isArray(pssSamplesKiB) || pssSamplesKiB.length !== samples.length))
+    throw Error('Linux 需要五次完整的 PSS 样本')
+  const idleKiB = pssSamplesKiB ? median(pssSamplesKiB) : rssKiB
   if (!Array.isArray(workingSetsKiB) || workingSetsKiB.length !== samples.length)
     throw Error('进程内存采样不完整')
   for (const [i, parts] of workingSetsKiB.entries()) {
@@ -73,7 +79,7 @@ export function launchMetrics(
     loaded > coldStartMs
   )
     throw Error('启动阶段计时无效')
-  return { coldStartMs, idleKiB, samples, workingSetsKiB, milestonesMs }
+  return { coldStartMs, idleKiB, rssKiB, pssSamplesKiB, samples, workingSetsKiB, milestonesMs }
 }
 
 export async function sampleDesktop(executable: string, version: string, args: string[] = []) {
@@ -81,6 +87,10 @@ export async function sampleDesktop(executable: string, version: string, args: s
   try {
     const env = probeEnvironment(folder)
     for (const dir of [env.NEKO_HOME, env.APPDATA, env.LOCALAPPDATA]) await mkdir(dir)
+    if (process.platform === 'darwin') {
+      for (const name of ['Application Support', 'Caches', 'Preferences', 'Logs'])
+        await mkdir(path.join(folder, 'Library', name), { recursive: true })
+    }
     const start = performance.now()
     const child = spawn(
       executable,
@@ -97,7 +107,11 @@ export async function sampleDesktop(executable: string, version: string, args: s
         stdio: ['ignore', 'pipe', 'pipe'],
       }
     )
-    const timer = setTimeout(() => child.kill('SIGKILL'), 40000)
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, 40000)
     let stream = '',
       coldStartMs = 0
     try {
@@ -106,7 +120,11 @@ export async function sampleDesktop(executable: string, version: string, args: s
         pipeError = true
       }
       // Each channel can end in a partial line. Never join fragments across channels.
+      let diagnostic = ''
       child.stderr.on('data', crashpadPipeObserver(reportPipeError))
+      child.stderr.on('data', (data) => {
+        diagnostic = (diagnostic + data.toString()).slice(-8192)
+      })
       const observeStdout = crashpadPipeObserver(reportPipeError)
       child.stdout.setEncoding('utf8').on('data', (chunk) => {
         stream = (stream + chunk).slice(-65536)
@@ -124,7 +142,23 @@ export async function sampleDesktop(executable: string, version: string, args: s
       crashpadPipeObserver(reportPipeError)(log)
       if (pipeError) throw Error('Crashpad TransactNamedPipe (0xE9) during desktop startup')
       const line = stream.match(/^\[neko-budget\] measured (\{.*\})\r?$/m)?.[1]
-      if (status !== 0 || !coldStartMs || !line) throw Error(`Electron 未返回完整首屏样本，退出码 ${status}`)
+      if (status !== 0 || !coldStartMs || !line) {
+        // Never print complete child output, session keys or Chromium logs.
+        const progress = stream.match(/\[neko-budget\] stage \w+ \d+/g)
+        const errors = diagnostic.match(
+          /(?:Linux PSS [^\r\n]{1,125}|Invalid Pss for PID \d+|\bE[A-Z_]{3,28}\b|\w*Error: [\u4e00-\u9fa5，。]{3,48})/g
+        )
+        throw Error(
+          `Electron 未返回完整首屏样本，退出码 ${status} ${JSON.stringify({
+            timedOut,
+            signal: child.signalCode,
+            progress,
+            coldStartMs,
+            measured: !!line,
+            errors: errors?.slice(-4),
+          })}`
+        )
+      }
       const report = JSON.parse(line)
       const { assets, version: observed } = report
       if (observed !== version || !Array.isArray(assets) || !assets.length)

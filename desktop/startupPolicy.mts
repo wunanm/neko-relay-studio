@@ -21,7 +21,13 @@ export function desktopStartup(
 ) {
   const windows = platform === 'win32'
   const software = windows && env.NEKO_HARDWARE_ACCELERATION !== '1'
-  if (software) app.disableHardwareAcceleration()
+  if (software) {
+    app.disableHardwareAcceleration()
+    // Share the browser process for CPU compositing. Leave hardware GPU
+    // drivers isolated and allow independent software compositing on demand.
+    if (env.NEKO_SEPARATE_GPU !== '1' && !app.commandLine.hasSwitch('in-process-gpu'))
+      app.commandLine.appendSwitch('in-process-gpu')
+  }
   if (windows && !app.commandLine.hasSwitch('js-flags')) {
     app.commandLine.appendSwitch('js-flags', software ? compactRenderer : '--optimize-for-size')
   }
@@ -29,6 +35,7 @@ export function desktopStartup(
   const milestonesMs: Record<string, number> = {}
   function markBoot(key: string) {
     milestonesMs[key] = Math.round(performance.now() - start)
+    if (env.NEKO_VERIFY_BUDGET === '1') console.info(`[neko-budget] stage ${key} ${milestonesMs[key]}`)
   }
 
   async function ready(maintenance: () => Promise<void>, preload: () => void) {

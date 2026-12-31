@@ -136,6 +136,7 @@ const milestones = { ready: 1, maintenance: 0, window: 2, engine: 3, loaded: 4 }
 function measurement(overrides: object) {
   return JSON.stringify({
     samples: [10, 10, 10, 10, 10],
+    pssSamplesKiB: [10, 10, 10, 10, 10],
     workingSetsKiB: Array(5).fill(parts),
     milestonesMs: milestones,
     assets: ['/assets/main.js'],

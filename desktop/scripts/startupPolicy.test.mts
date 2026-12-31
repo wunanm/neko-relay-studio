@@ -28,7 +28,11 @@ test('startup / compact renderer policy is Windows-only and respects explicit V8
     '--gc-memory-reducer-start-delay-ms=1000',
     '--memory-reducer-delay-ms=1000',
   ].join(' ')
-  assert.deepEqual(harness().switches, [['js-flags', flags]])
+  assert.deepEqual(harness().switches, [
+    ['in-process-gpu', undefined],
+    ['js-flags', flags],
+  ])
+  assert.deepEqual(harness('win32', { NEKO_SEPARATE_GPU: '1' }).switches, [['js-flags', flags]])
   assert.deepEqual(
     harness('win32', { NEKO_VERIFY_WINDOW: 'hidden', NEKO_VERIFY_BUDGET: '1' }).switches,
     harness().switches
@@ -37,7 +41,8 @@ test('startup / compact renderer policy is Windows-only and respects explicit V8
   assert.deepEqual(accelerated.calls, [])
   assert.deepEqual(accelerated.switches, [['js-flags', '--optimize-for-size']])
   assert.deepEqual(harness('win32', { NEKO_HARDWARE_ACCELERATION: '1' }, true).switches, [])
-  assert.deepEqual(harness('win32', {}, true).switches, [])
+  assert.deepEqual(harness('win32', {}, true).switches, [['in-process-gpu', undefined]])
+  assert.deepEqual(harness('win32', { NEKO_SEPARATE_GPU: '1' }, true).switches, [])
   assert.deepEqual(harness('linux').switches, [])
   assert.deepEqual(harness('darwin').switches, [])
 })
