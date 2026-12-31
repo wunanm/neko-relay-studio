@@ -24,6 +24,7 @@ test('startup / compact renderer policy is Windows-only and respects explicit V8
   const flags = [
     '--optimize-for-size',
     '--memory-saver-mode',
+    '--invocation-count-for-feedback-allocation=256',
     '--gc-memory-reducer-start-delay-ms=1000',
     '--memory-reducer-delay-ms=1000',
   ].join(' ')

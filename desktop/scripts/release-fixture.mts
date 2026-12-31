@@ -1,5 +1,5 @@
-import path from 'node:path'
 import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 
 export function upgradeFixture(version: string, latest: string) {
   if (version === latest) return

@@ -3,6 +3,9 @@
 export const compactRenderer = [
   '--optimize-for-size',
   '--memory-saver-mode',
+  // Like the engine, avoid allocating V8 feedback vectors for infrequent
+  // startup handlers. Repeated interactions still get normal JIT feedback.
+  '--invocation-count-for-feedback-allocation=256',
   '--gc-memory-reducer-start-delay-ms=1000',
   '--memory-reducer-delay-ms=1000',
 ].join(' ')

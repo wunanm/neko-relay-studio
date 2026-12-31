@@ -49,13 +49,17 @@ test('budgets / every launch must fit the idle limit, even when the median passe
   const limits = desktopLimits('win32')
   const { idleKiB: cap } = limits
   const check = (values: number[]) =>
-    violations({ ...limits, idleKiB: median(values) }, limits, values.map((idleKiB) => ({ idleKiB })))
+    violations(
+      { ...limits, idleKiB: median(values) },
+      limits,
+      values.map((idleKiB) => ({ idleKiB }))
+    )
   assert.deepEqual(check([cap, cap, cap]), [])
   assert.deepEqual(check([462800, 458140, 454480]), ['idleKiB[1] 462800 > 460800'])
   for (let i = 0; i < 3; i++) {
     const values = [cap - 1, cap, cap - 2]
     values[i] = cap + 1
-    assert.deepEqual(check(values), ['idleKiB[' + (i + 1) + '] 460801 > 460800'])
+    assert.deepEqual(check(values), [`idleKiB[${i + 1}] 460801 > 460800`])
   }
   assert.equal(check([cap + 1, cap + 2, cap + 3]).length, 3)
   assert.throws(() => check([cap, cap]), /三次/)

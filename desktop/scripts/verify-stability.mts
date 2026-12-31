@@ -14,7 +14,10 @@ export async function threeRounds(measure: (round?: 2 | 3) => Promise<unknown>) 
     try {
       await measure(round)
     } catch (e) {
-      if (!(e instanceof Error && /^(?:(?:idleKiB(?:\[[123]\])?|coldStartMs) \d+ > \d+\n?)+$/.test(e.message))) throw e
+      if (
+        !(e instanceof Error && /^(?:(?:idleKiB(?:\[[123]\])?|coldStartMs) \d+ > \d+\n?)+$/.test(e.message))
+      )
+        throw e
       errors.push(`round ${round ?? 1}: ${e.message}`)
     }
   }

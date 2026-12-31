@@ -39,9 +39,9 @@ export function violations(
     // A low median across launches cannot hide a single over-budget launch.
     if (name === 'idleKiB' && runs) {
       return runs.flatMap(({ idleKiB }, i) => {
-        const key = 'idleKiB[' + (i + 1) + ']'
-        if (!Number.isSafeInteger(idleKiB) || idleKiB <= 0) return [key + ' 缺少有效测量值']
-        return idleKiB > cap ? [key + ' ' + idleKiB + ' > ' + cap] : []
+        const key = `idleKiB[${i + 1}]`
+        if (!Number.isSafeInteger(idleKiB) || idleKiB <= 0) return [`${key} 缺少有效测量值`]
+        return idleKiB > cap ? [`${key} ${idleKiB} > ${cap}`] : []
       })
     }
     const value = metrics[name]
