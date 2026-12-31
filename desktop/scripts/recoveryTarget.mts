@@ -84,6 +84,41 @@ export const listenerOwners = String.raw`$pattern = '^\s*TCP\s+127\.0\.0\.1:' + 
     ForEach-Object { if ($_ -match $pattern) { [int]$Matches[1] } })
   if ($LASTEXITCODE -ne 0) { throw 'Cannot verify loopback owner' }`
 
+// Keep the critical section independent of PowerShell module discovery.
+// Each variable-length field is strict UTF-8 in a delimiter-safe alphabet.
+export const encodeIdentity = `
+  $utf8 = [Text.UTF8Encoding]::new($false, $true)
+  $fields = foreach ($item in @($browser, $engine)) {
+    [string]$item.pid
+    [string]$item.parent
+    [Convert]::ToBase64String($utf8.GetBytes([string]$item.exe))
+    [Convert]::ToBase64String($utf8.GetBytes([string]$item.command))
+    [string]$item.time
+  }
+  $proof = ($fields -join '|') + '|' + ($owners -join ',')`
+
+export function decodeIdentity(raw: string): Proof {
+  const fields = raw.split('|')
+  assert.equal(fields.length, 11)
+  function pid(s: string) {
+    assert.ok(/^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s)))
+    return Number(s)
+  }
+  function field(s: string) {
+    const bytes = Buffer.from(s, 'base64')
+    assert.ok(bytes.length && bytes.toString('base64') === s)
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  }
+  const row = (i: number) => ({
+    pid: pid(fields[i]),
+    parent: pid(fields[i + 1]),
+    exe: field(fields[i + 2]),
+    command: field(fields[i + 3]),
+    time: fields[i + 4],
+  })
+  return { browser: row(0), engine: row(5), owners: fields[10].split(',').map(pid) }
+}
+
 const inspect = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -107,7 +142,7 @@ try {
   [Console]::WriteLine('probe listener')
   ${listenerOwners}
   [Console]::WriteLine('probe proof')
-  $proof = [ordered]@{browser=$browser; engine=$engine; owners=$owners} | ConvertTo-Json -Compress -Depth 4
+  ${encodeIdentity}
   if ($b.HasExited -or $e.HasExited) { throw 'Process already exited' }
   if (!$expected) { [Console]::WriteLine($proof) }
   else {
@@ -179,7 +214,7 @@ function inspectWindows(target: Target, verified = '') {
 
 function readIdentity(target: Target) {
   const raw = inspectWindows(target)
-  const proof: unknown = JSON.parse(raw)
+  const proof = decodeIdentity(raw)
   assertWindowsTarget(proof, target)
   return { proof, raw }
 }

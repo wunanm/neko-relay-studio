@@ -8,6 +8,8 @@ import {
   assertRecoveryTarget,
   assertWindowsGeneration,
   assertWindowsTarget,
+  decodeIdentity,
+  encodeIdentity,
   inspectionEnvironment,
   listenerOwners,
 } from './recoveryTarget.mts'
@@ -69,6 +71,64 @@ test('the Windows fork belongs to this isolated desktop session and its exact lo
   assertWindowsTarget(snapshot, target)
   const cmd = `"${exe.toUpperCase()}" ${engineFlags.join(' ')} "${entry}"`
   assertWindowsTarget({ ...snapshot, engine: { ...snapshot.engine, command: cmd } }, target)
+})
+
+test('recovery identity preserves all fields and rejects malformed or ambiguous proofs', () => {
+  const b64 = (text: string) => Buffer.from(text).toString('base64')
+  const fields = [snapshot.browser, snapshot.engine].flatMap((item) => [
+    item.pid,
+    item.parent,
+    b64(item.exe),
+    b64(item.command),
+    item.time,
+  ])
+  const raw = [...fields, engine.id].join('|')
+  const proof = decodeIdentity(raw)
+  assert.deepEqual(proof, snapshot)
+  assertWindowsTarget(proof, target)
+  for (const broken of [
+    `${raw}|`,
+    raw.slice(raw.indexOf('|') + 1),
+    raw.replace(b64(exe), 'bad!'),
+    raw.replace(b64(exe), '/w=='),
+    `0${raw}`,
+  ]) {
+    assert.throws(() => decodeIdentity(broken))
+  }
+  assert.throws(() => assertWindowsTarget(decodeIdentity(`${raw},${engine.id}`), target))
+  assert.throws(() => assertWindowsTarget(decodeIdentity(raw.replace(b64(exe), b64(`${exe}.old`))), target))
+})
+
+test('Windows can serialize identity with module autoload disabled', {
+  skip: process.platform !== 'win32',
+}, () => {
+  const row = (p: typeof snapshot.browser) =>
+    `[ordered]@{pid=${p.pid};parent=${p.parent};exe='${p.exe}';command='${p.command}';time='${p.time}'}`
+  const command = `
+$ErrorActionPreference = 'Stop'
+$PSModuleAutoLoadingPreference = 'None'
+$browser = ${row(snapshot.browser)}
+$engine = ${row(snapshot.engine)}
+$owners = @(${engine.id})
+${encodeIdentity}
+[Console]::WriteLine($proof)`
+  const shell = path.join(
+    process.env.SystemRoot ?? 'C:\\Windows',
+    'System32/WindowsPowerShell/v1.0/powershell.exe'
+  )
+  const result = spawnSync(
+    shell,
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', command],
+    {
+      env: inspectionEnvironment(),
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 15000,
+    }
+  )
+  if (result.error) throw result.error
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(decodeIdentity(result.stdout.trim()), snapshot)
 })
 
 test('the first Windows exit requires the initial process, then a newer fork from the same parent', () => {
