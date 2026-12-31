@@ -5,7 +5,7 @@ import { dialog, net, safeStorage, utilityProcess } from 'electron'
 import type { BrowserCase } from './browserAcceptance.mts'
 import { rpcPeer } from './enginePort.mts'
 import { watchHeartbeat } from './engineRecovery.mts'
-import { forkEngine } from './engineTransport.mts'
+import { forkEngine, standaloneEngine } from './engineTransport.mts'
 import type { EngineSample } from './startupProbe.mts'
 import { type DirectoryReply, localDirectoryTarget } from './terminalDirectories.mts'
 
@@ -25,7 +25,7 @@ export function discardWarmEngine() {
 }
 
 function takeEngine() {
-  if (process.platform !== 'win32') return utilityProcess.fork(entry, [], { serviceName: 'Neko Engine' })
+  if (!standaloneEngine()) return utilityProcess.fork(entry, [], { serviceName: 'Neko Engine' })
   const child = prepared ?? forkEngine(entry)
   prepared = undefined
   return child

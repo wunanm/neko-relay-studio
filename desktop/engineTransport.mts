@@ -1,6 +1,11 @@
 import { fork } from 'node:child_process'
 
-// Only the standalone Windows engine uses this environment. Electron owns
+// The host and child must agree on Node IPC vs Electron's utility port.
+export function standaloneEngine(platform = process.platform) {
+  return platform === 'win32' || platform === 'darwin'
+}
+
+// Only the standalone engine uses this environment. Electron owns
 // the IPC and crash reporting settings for Chromium's own child processes.
 export function forkEnvironment(parent: NodeJS.ProcessEnv) {
   const env = { ...parent }
@@ -79,7 +84,7 @@ export function engineParent(): {
   postMessage(message: object): void
   on(event: 'message', listener: (event: { data: object }) => void): void
 } {
-  if (process.platform !== 'win32') return process.parentPort
+  if (!standaloneEngine()) return process.parentPort
   const lost = () => process.exit(1)
   process.once('disconnect', lost)
   if (!process.send || !process.connected) return lost()

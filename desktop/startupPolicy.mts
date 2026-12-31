@@ -1,4 +1,4 @@
-// Reduce idle heap retention on Windows software rendering. Leave raster
+// Reduce idle heap retention on macOS and Windows software rendering. Leave raster
 // concurrency, heap limits and the accelerated path unchanged.
 export const compactRenderer = [
   '--optimize-for-size',
@@ -28,8 +28,9 @@ export function desktopStartup(
     if (env.NEKO_SEPARATE_GPU !== '1' && !app.commandLine.hasSwitch('in-process-gpu'))
       app.commandLine.appendSwitch('in-process-gpu')
   }
-  if (windows && !app.commandLine.hasSwitch('js-flags')) {
-    app.commandLine.appendSwitch('js-flags', software ? compactRenderer : '--optimize-for-size')
+  if ((windows || platform === 'darwin') && !app.commandLine.hasSwitch('js-flags')) {
+    const compact = software || platform === 'darwin'
+    app.commandLine.appendSwitch('js-flags', compact ? compactRenderer : '--optimize-for-size')
   }
   const start = performance.now()
   const milestonesMs: Record<string, number> = {}

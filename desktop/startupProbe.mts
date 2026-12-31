@@ -20,8 +20,8 @@ export function workingSets(rows: Metric[], renderer: number, engine: number, ch
     else if (row.type === 'GPU') byRole.gpu += size
     else byRole.other += size
   }
-  // A forked Windows Node runtime is outside Chromium's process list.
-  // On Windows Node's RSS is the working set in bytes. Count it exactly once.
+  // A forked Node runtime can be outside Chromium's process list.
+  // Include its full RSS in bytes, converted to KiB, exactly once.
   if (!rows.some((r) => r.pid === engine)) {
     if (child?.pid !== engine || !Number.isSafeInteger(child.bytes) || child.bytes <= 0)
       throw Error('未采集到独立引擎')

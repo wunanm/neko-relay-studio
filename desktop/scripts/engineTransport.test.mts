@@ -4,10 +4,16 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { engineFlags, forkEngine, forkEnvironment } from '../engineTransport.mts'
+import { engineFlags, forkEngine, forkEnvironment, standaloneEngine } from '../engineTransport.mts'
 
 const transport = JSON.stringify(new URL('../engineTransport.mts', import.meta.url).href)
-const windows = { skip: process.platform !== 'win32', timeout: 20000 }
+const standalone = { skip: !standaloneEngine(), timeout: 20000 }
+
+test('engine transport / host and child select the same channel by platform', () => {
+  assert.equal(standaloneEngine('win32'), true)
+  assert.equal(standaloneEngine('darwin'), true)
+  assert.equal(standaloneEngine('linux'), false)
+})
 
 test('the Electron worker reduces idle memory without a hard heap cap', () => {
   assert.deepEqual(engineFlags, [
@@ -40,7 +46,7 @@ test('engine fork strips startup overrides without mutating the parent environme
 
 test(
   'engine fork preserves binary RPC, early exit listeners and shutdown idempotence',
-  windows,
+  standalone,
   async (t) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'neko-engine-ipc-'))
     t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -77,7 +83,7 @@ test(
   }
 )
 
-test('a preloaded engine exits on IPC disconnect even with an active event loop', windows, async (t) => {
+test('a preloaded engine exits on IPC disconnect even with an active event loop', standalone, async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'neko-engine-ipc-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const entry = path.join(dir, 'engine.mjs')
@@ -95,7 +101,7 @@ test('a preloaded engine exits on IPC disconnect even with an active event loop'
   assert.equal(await new Promise<number>((resolve) => child.once('exit', resolve)), 1)
 })
 
-test('a preloaded engine cannot outlive a lost host', windows, (t) => {
+test('a preloaded engine cannot outlive a lost host', standalone, (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'neko-engine-loss-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const entry = path.join(dir, 'engine.mjs')

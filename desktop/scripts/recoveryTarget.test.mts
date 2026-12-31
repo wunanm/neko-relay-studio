@@ -124,6 +124,18 @@ test('reject unrelated, recycled and ambiguous Windows process identities', () =
     assert.throws(() => assertWindowsTarget(invalid, target))
 })
 
+test('recovery inspection can only resolve tools and providers inside the Windows system tree', {
+  skip: process.platform !== 'win32',
+}, () => {
+  const env = inspectionEnvironment()
+  const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+  const home = path.join(system, 'WindowsPowerShell/v1.0')
+  assert.deepEqual(env.PATH.split(';'), [system, path.join(system, 'Wbem'), home])
+  assert.equal(env.PSModulePath, path.join(home, 'Modules'))
+  assert.equal(env.PATHEXT, '.EXE')
+  assert.equal('NEKO_VERIFY_PROOF' in env, false)
+})
+
 test('Windows recovery checks can resolve the owner of their own listener in the restricted shell', {
   skip: process.platform !== 'win32',
 }, async (t) => {

@@ -20,7 +20,7 @@ function harness(platform: NodeJS.Platform = 'win32', env: NodeJS.ProcessEnv = {
   )
   return { calls, ready, startup, switches }
 }
-test('startup / compact renderer policy is Windows-only and respects explicit V8 flags', () => {
+test('startup / compact renderer policy respects explicit V8 flags and hardware settings', () => {
   const flags = [
     '--optimize-for-size',
     '--memory-saver-mode',
@@ -44,7 +44,11 @@ test('startup / compact renderer policy is Windows-only and respects explicit V8
   assert.deepEqual(harness('win32', {}, true).switches, [['in-process-gpu', undefined]])
   assert.deepEqual(harness('win32', { NEKO_SEPARATE_GPU: '1' }, true).switches, [])
   assert.deepEqual(harness('linux').switches, [])
-  assert.deepEqual(harness('darwin').switches, [])
+  const mac = harness('darwin')
+  assert.deepEqual(mac.switches, [['js-flags', flags]])
+  assert.deepEqual(mac.calls, [])
+  assert.deepEqual(harness('darwin', {}, true).switches, [])
+  assert.deepEqual(harness('darwin', { NEKO_VERIFY_BUDGET: '1' }).switches, mac.switches)
 })
 test('startup / preloads only after maintenance and waits for Electron before serving', async () => {
   const { calls, ready, startup } = harness()

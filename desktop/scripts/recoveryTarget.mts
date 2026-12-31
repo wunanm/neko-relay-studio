@@ -87,22 +87,26 @@ export const listenerOwners = String.raw`$pattern = '^\s*TCP\s+127\.0\.0\.1:' + 
 const inspect = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-$expected = [Console]::ReadLine()
+[Console]::WriteLine('probe handles')
+$expected = $env:NEKO_VERIFY_PROOF
 $b = [Diagnostics.Process]::GetProcessById([int]$env:NEKO_VERIFY_BROWSER)
 $e = [Diagnostics.Process]::GetProcessById([int]$env:NEKO_VERIFY_ENGINE)
-function Get-TargetIdentity($p) {
-  [void]$p.Handle
-  $rows = @(Get-CimInstance -ClassName Win32_Process -Filter ("ProcessId=" + $p.Id))
-  if ($rows.Count -ne 1 -or $p.HasExited) { throw 'Missing process' }
-  $row = $rows[0]
+function Get-TargetIdentity($p, $role) {
+  [Console]::WriteLine('probe ' + $role)
+  $row = [wmi]('Win32_Process.Handle="' + $p.Id + '"')
+  if ($row.ProcessId -ne $p.Id -or $p.HasExited) { throw 'Missing process' }
   if ($p.MainModule.FileName -ine $row.ExecutablePath) { throw 'Inconsistent image' }
   [ordered]@{pid=$row.ProcessId; parent=$row.ParentProcessId; exe=$row.ExecutablePath
     command=$row.CommandLine; time=$p.StartTime.ToFileTimeUtc().ToString()}
 }
 try {
-  $browser = Get-TargetIdentity $b
-  $engine = Get-TargetIdentity $e
+  [void]$b.Handle
+  [void]$e.Handle
+  $browser = Get-TargetIdentity $b 'browser'
+  $engine = Get-TargetIdentity $e 'engine'
+  [Console]::WriteLine('probe listener')
   ${listenerOwners}
+  [Console]::WriteLine('probe proof')
   $proof = [ordered]@{browser=$browser; engine=$engine; owners=$owners} | ConvertTo-Json -Compress -Depth 4
   if ($b.HasExited -or $e.HasExited) { throw 'Process already exited' }
   if (!$expected) { [Console]::WriteLine($proof) }
@@ -120,7 +124,8 @@ try {
 }
 `
 
-const windowsHome = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32/WindowsPowerShell/v1.0')
+const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+const windowsHome = path.join(system, 'WindowsPowerShell/v1.0')
 export function inspectionEnvironment() {
   return {
     SystemRoot: process.env.SystemRoot,
@@ -128,6 +133,7 @@ export function inspectionEnvironment() {
     USERPROFILE: process.env.USERPROFILE,
     TEMP: process.env.TEMP,
     TMP: process.env.TMP,
+    PATH: [system, path.join(system, 'Wbem'), windowsHome].join(';'),
     // Windows PowerShell otherwise treats even an absolute netstat.exe path as a document.
     PATHEXT: '.EXE',
     PSModulePath: path.join(windowsHome, 'Modules'),
@@ -141,7 +147,8 @@ function inspectWindows(target: Target, verified = '') {
     path.join(windowsHome, 'powershell.exe'),
     ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', inspect],
     {
-      input: `${verified}\n`,
+      cwd: windowsHome,
+      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       encoding: 'utf8',
       timeout: 30000,
@@ -150,13 +157,24 @@ function inspectWindows(target: Target, verified = '') {
         NEKO_VERIFY_BROWSER: String(target.browser),
         NEKO_VERIFY_ENGINE: String(target.engine),
         NEKO_VERIFY_PORT: String(target.port),
+        NEKO_VERIFY_PROOF: verified,
       },
     }
   )
-  if (child.error) throw child.error
+  const lines = (child.stdout ?? '').trim().split(/\r?\n/)
+  const stages = ['handles', 'browser', 'engine', 'listener', 'proof']
+  let stage = 'launch'
+  for (const next of stages) {
+    if (lines[0] !== `probe ${next}`) break
+    stage = next
+    lines.shift()
+  }
+  if (child.error) throw Error(`Windows engine inspection stopped at ${stage}`, { cause: child.error })
   if (child.status !== 0 || child.stderr.trim())
-    throw Error(`Windows engine identity check failed: ${child.stderr.split(/\r?\n/)[0].slice(0, 160)}`)
-  return child.stdout.trim()
+    throw Error(`Windows engine check failed at ${stage}: ${child.stderr.split(/\r?\n/)[0].slice(0, 160)}`)
+  assert.equal(stage, 'proof')
+  assert.equal(lines.length, 1)
+  return lines[0]
 }
 
 function readIdentity(target: Target) {
