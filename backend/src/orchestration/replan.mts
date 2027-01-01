@@ -7,6 +7,7 @@ import { planDigest } from './planner.mts'
 import { changedFiles, snapshot, templateNodes } from './project.mts'
 import { amendmentNote } from './readBoundary.mts'
 import { countedCalls } from './recovery.mts'
+import { recoveryPatch } from './recoveryPatch.mts'
 import { logRevision, testOwners } from './repair.mts'
 import {
   assignedTo,
@@ -23,70 +24,7 @@ function conflict(code: string, message: string): never {
   throw Object.assign(Error(message), { status: 409, code })
 }
 
-// R3 asks for a patch to unfinished work. Permissions, roles, budgets and acceptance
-// criteria have no representation in the patch and are inherited from the approved plan.
-export const recoverySchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['why', 'steps'],
-  properties: {
-    why: { type: 'string' },
-    steps: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['id', 'goal'],
-        properties: { id: { type: 'string' }, goal: { type: 'string' } },
-      },
-    },
-  },
-}
-
-export function recoveryPrompt(task: JobRecord) {
-  const s = task.orchestration
-  const hint = required(s.recoveryPlan, 'recoveryPlan')
-  return [
-    '仅为未完成的步骤增量重排。保留已成功的工作、依赖、职责和验收标准。',
-    '按原顺序逐项给出修订目标，解决故障并遵守每步的文件范围。新增路径需要另行申请，不能直接写入。',
-    '仅输出 JSON {"why":"调整原因","steps":[{"id":"原步骤 ID","goal":"修订目标"}]}。以下是需求与数据。',
-    JSON.stringify({
-      requirement: task.command,
-      failure: hint.reason,
-      feedback: hint.feedback,
-      kept: hint.kept,
-      steps: s.plan.nodes
-        .filter((n) => hint.rerun.includes(n.id))
-        .map(({ id, goal, dependsOn, writeScope, role }) => ({ id, goal, dependsOn, writeScope, role })),
-    }),
-  ].join('\n')
-}
-
-function recoveryPatch(text: string, rerun: string[]) {
-  if (text.length > 64000) throw Error('oversized patch')
-  const decoded: unknown = JSON.parse(text)
-  const exact = (v: unknown, keys: string[]): v is Record<string, unknown> =>
-    !!v &&
-    typeof v === 'object' &&
-    !Array.isArray(v) &&
-    Object.keys(v).length === keys.length &&
-    keys.every((k) => Object.hasOwn(v, k))
-  const short = (v: unknown): v is string =>
-    typeof v === 'string' && !!v.trim() && v.length <= 2000 && v.isWellFormed() && !v.includes('\0')
-  if (
-    !exact(decoded, ['why', 'steps']) ||
-    !short(decoded.why) ||
-    !Array.isArray(decoded.steps) ||
-    decoded.steps.length !== rerun.length
-  )
-    throw Error('bad patch')
-  const goals = new Map<string, string>()
-  for (const [i, step] of decoded.steps.entries()) {
-    if (!exact(step, ['id', 'goal']) || step.id !== rerun[i] || !short(step.goal)) throw Error('bad step')
-    goals.set(rerun[i], step.goal)
-  }
-  return { why: decoded.why, goals }
-}
+export { recoveryPrompt, recoverySchema } from './recoveryPatch.mts'
 
 export function finishRecovery(
   state: JobState,
@@ -380,11 +318,18 @@ function makeHint(
   // Time spent waiting for a person to reopen a stopped review can consume
   // nearly the whole original window. Offer a fresh clock only with explicit
   // plan approval. Do not grant any extra calls unless the old cap is spent.
-  const renewal = reviewOnly
-    ? { maxCalls: Math.max(maxCalls, required), maxWallMs, resetClock: true }
-    : renew && exhausted
-      ? { maxCalls: Math.max(maxCalls, required + 1), maxWallMs, resetClock }
-      : undefined
+  const renewal = proposedRenewal()
+  function proposedRenewal() {
+    const keepLimits =
+      reviewOnly && reason === 'INVALID_REVIEW' && s.mode === 'smart' && !!s.planning?.team?.parallelAuthors
+    return keepLimits
+      ? undefined
+      : reviewOnly
+        ? { maxCalls: Math.max(maxCalls, required), maxWallMs, resetClock: true }
+        : renew && exhausted
+          ? { maxCalls: Math.max(maxCalls, required + 1), maxWallMs, resetClock }
+          : undefined
+  }
   const hint = {
     ...(reviewOnly && { reviewOnly: true }),
     changed,
@@ -428,6 +373,49 @@ export function proposeContinuation(s: JobState, hash: (value: unknown) => strin
     '继续未完成的工作，保留已通过的步骤并重新验收。'
   logRevision(s, 'proposal', hint.reason, hint.rerun, hint.feedback, now)
   return revise(s, { hint }, hash, now)
+}
+
+function retryReviewer(
+  s: JobState,
+  hint: ReplanHint,
+  node: JobState['plan']['nodes'][number],
+  candidates: RuntimeMember[],
+  hash: (value: unknown) => string
+) {
+  // A malformed verdict is not a provider failure. If there is no alternate,
+  // revalidate the vacated seat against all current and past authors.
+  if (
+    hint.reviewOnly &&
+    hint.reason === 'INVALID_REVIEW' &&
+    s.mode === 'smart' &&
+    s.planning.team?.parallelAuthors &&
+    node.independenceRequired &&
+    s.policy.approval.plan === 'required' &&
+    s.policy.approval.merge === 'required'
+  ) {
+    const from = assignedTo(s, node)
+    const last = s.invocations.at(-1)
+    const review = s.reviews?.at(-1)
+    if (
+      s.documents &&
+      last?.kind === 'review' &&
+      last.status === 'succeeded' &&
+      last.nodeId === node.id &&
+      last.agentId === from &&
+      last.modelId &&
+      last.targetHash === hash(s.documents) &&
+      review?.invocationId === last.id &&
+      !review.passed &&
+      review.subjectHash === last.targetHash
+    ) {
+      const authors = { ...s.plan, nodes: s.plan.nodes.filter((n) => n.id !== node.id) }
+      const same = candidates.filter((a) => a.agentId === from && a.modelId === last.modelId)
+      if (chooseRecoveryReviewer({ ...s, plan: authors }, node, same)) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 export async function prepareReplan(
@@ -522,7 +510,12 @@ export async function prepareReplan(
       s,
       agents.filter((a) => !a.metered && !a.priced)
     )
-    choice = replacement(s, node, hint.reason, withProfiles(pool))
+    const candidates = withProfiles(pool)
+    choice = replacement(s, node, hint.reason, candidates)
+    if (!choice && retryReviewer(s, hint, node, candidates, hash)) {
+      hint.from = hint.to = assignedTo(s, node)
+      return { hint, sources }
+    }
     if (!choice) conflict('NO_ELIGIBLE_MEMBER', '原候选中没有其他符合分工的可用成员。已保留原计划。')
     hint.from = assignedTo(s, node)
     hint.to = choice.agentId
@@ -598,7 +591,8 @@ export function revise(
       buildResult: undefined,
       projectRun: undefined,
       localCheckAt: undefined,
-      workspaces: (choice || hint.renewal) && !hint.changed.length ? s.workspaces : undefined,
+      workspaces:
+        (choice || hint.renewal || hint.reviewOnly) && !hint.changed.length ? s.workspaces : undefined,
       project: s.project && { ...s.project, ...sources },
       documents: undefined,
       outputs: Object.fromEntries(Object.entries(s.outputs ?? {}).filter(([id]) => hint.kept.includes(id))),

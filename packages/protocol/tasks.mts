@@ -513,6 +513,7 @@ export type Task = {
       reading?: string
       conflictingReading?: string | null
       previousResolved?: boolean | null
+      invalidField?: 'json' | 'quote' | 'reading' | 'conflictingReading' | 'issue' | 'previousResolved'
     }[]
     documents?: Record<string, string | null>
     winner?: string

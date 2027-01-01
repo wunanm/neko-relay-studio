@@ -30,7 +30,16 @@ export function reviewPrompt(
         ]),
     ...(previousIssue ? ['复审时用当前原文重新核实上次指出的问题是否消除，并独立检查新问题。'] : []),
     structured
-      ? 'quote 逐字摘录关键连续原文；reading 简述实际含义；conflictingReading 写冲突读法；issue 写具体问题和改法。无冲突或问题时对应字段填 null。previousResolved 表示上次问题是否解决，初审填 null。每项限一句。'
+      ? [
+          'quote 只能从 JSON 解码后的 submission 逐字摘一段非空的连续原文。不要摘 requirement 或 acceptance。保留空格和符号，不能拼接、缩写或添加行号。',
+          ...(acceptance
+            ? ['优先摘一个文件中的一行关键代码。审查范围仍包括全部文件，跨文件结论写在 reading 中。']
+            : []),
+          'reading 用一句非空的话概括实际含义。conflictingReading 写冲突读法，issue 写具体问题和改法。没有冲突或问题的字段用 JSON null，不能用空字符串。',
+          previousIssue
+            ? '复审 previousResolved 必须用布尔值，原问题已解决填 true，仍存在填 false。'
+            : '初审 previousResolved 必须填 JSON null。',
+        ].join('\n')
       : '完全符合且无实质歧义只回复 PASS，否则回复 REVISE: 加原文、问题和具体改法。',
     ...(acceptance && !structured ? ['合格只写 PASS。不要输出分析。'] : []),
     ...(verification && !structured
@@ -68,18 +77,20 @@ export function readReview(
   try {
     report = JSON.parse(verdict)
   } catch {
-    return { passed: false }
+    return { passed: false, invalidField: 'json' as const }
   }
   const { quote, reading, conflictingReading, issue, previousResolved } = report ?? {}
   const nonempty = (value: string) => typeof value === 'string' && value.trim().length > 0
-  if (
-    !nonempty(quote) ||
-    !submission.includes(quote) ||
-    !nonempty(reading) ||
-    ![conflictingReading, issue].every((value) => value === null || nonempty(value)) ||
-    (previousIssue ? typeof previousResolved !== 'boolean' : previousResolved !== null)
-  ) {
-    return { passed: false }
+  // Preserve the failing field without retaining untrusted excerpts or treating them as repair requests.
+  if (!nonempty(quote) || !submission.includes(quote))
+    return { passed: false, invalidField: 'quote' as const }
+  if (!nonempty(reading)) return { passed: false, invalidField: 'reading' as const }
+  if (conflictingReading !== null && !nonempty(conflictingReading)) {
+    return { passed: false, invalidField: 'conflictingReading' as const }
+  }
+  if (issue !== null && !nonempty(issue)) return { passed: false, invalidField: 'issue' as const }
+  if (previousIssue ? typeof previousResolved !== 'boolean' : previousResolved !== null) {
+    return { passed: false, invalidField: 'previousResolved' as const }
   }
   // An unresolved objection or a conflicting interpretation always prevents approval.
   const reason = issue || conflictingReading || (previousResolved === false ? previousIssue : undefined)

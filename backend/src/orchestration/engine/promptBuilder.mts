@@ -1,10 +1,10 @@
-import type { StepSpec, JobState, JobRecord } from '../../contracts.mjs'
-import { visualId, visualPrompt } from '../visualComparison.mts'
+import type { JobRecord, JobState, StepSpec } from '../../contracts.mjs'
 import { usesTools } from '../engineering.mts'
-import { contextText } from '../projectContext.mts'
-import { planningPrompt, isPlanning } from '../planner.mts'
+import { isPlanning, planningPrompt } from '../planner.mts'
 import { projectPrompt, reviewText } from '../project.mts'
+import { contextText } from '../projectContext.mts'
 import { reviewPrompt } from '../review.mts'
+import { visualId, visualPrompt } from '../visualComparison.mts'
 
 export function previousFeedback(state: JobState, nodeId?: string) {
   const round = nodeId && state.nodeStates[nodeId]?.repairRound
@@ -36,7 +36,7 @@ export function promptFor(
       JSON.stringify(state.memory.notes.map((n) => n.text))
     : ''
   const references = conventions + contextText(state, node, stats)
-  const retry = state.nodeStates[node.id]?.retryReason
+  const retry = node.role !== 'reviewer' && node.writeScope.length && state.nodeStates[node.id]?.retryReason
   const last = state.replans?.findLast((r) => r.reason === 'USER_AMENDMENT' && r.previous)
   const previous = last?.previous
   const previousDelivery =
