@@ -2,13 +2,13 @@
 
 <img src="frontend/public/sprites/star-gem.webp" width="76" alt="Neko"/>
 
-# Neko 2.1.2
+# Neko 2.1.3
 
 **在会话里和 AI 工友讨论，按回车发起修改，在右侧看清差异，再决定是否写回。**
 
-[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.2)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
+[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.3)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
 
-[![开源版本 2.1.2](https://img.shields.io/badge/Neko-2.1.2-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.2)
+[![开源版本 2.1.3](https://img.shields.io/badge/Neko-2.1.3-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.3)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-3577b8)](#下载与升级)
 [![代码许可 MIT](https://img.shields.io/badge/code-MIT-427965)](LICENSE)
 
@@ -18,7 +18,14 @@
 
 *桌面构建 7.0.0 · 工友已完成修改，原文件还没变。右侧可以审阅差异，左侧保留未发送的草稿与附件。截图使用演示数据。*
 
-## 2.1.2 有哪些变化
+## 2.1.3 有哪些变化
+
+- **本机命令和启动。** Codex 命令完成通知迟到时，按原会话与任务编号核对状态。macOS 启动时减少小批量文件检查之间的等待，仍逐项验证文件与签名。
+- **用日常说法查找提示。** 中文检索会对照同一条界面文字中的动作、对象和状态，区分借出和归还、开放和关闭。描述越具体，越容易排除同名文件。仍可直接指定相对路径。
+- **只给出必要的源文件。** 例如「只改 src/Cart.ts，把负数归零。禁止读取和修改 src/Price.ts。」范围清楚时，任务只用指定文件快照，跳过全项目检索、历史和原生工作区。范围冲突、附件或额外检查需要更大权限时会暂停。请先核对需要修改的文件。
+- **明确要求不同模型并行开发。** 例如「请用三位不同模型，两位并行开发，修改 src/list.ts 和 src/price.ts，各负责一个文件，最后由第三位工友独立审核全部变更。」请同时写明每个文件的具体需求。系统会检查可用成员、互不重叠的写入范围和依赖关系。席位不足时会提示调整。只要求规划时可以先查看依赖图。审核回复无效时，可在符合原预算和独立性要求下重新批准复审，保留两位开发者的成果。最终写入仍需确认。
+
+### 2.1.2 的变化
 
 - **降低桌面空闲内存。** Windows 和 macOS 默认采用软件绘制，将图形合成放在主进程内，减少一份进程开销。合成器发生故障时可能影响主窗口。需要独立合成进程时，退出 Neko，设置环境变量 `NEKO_SEPARATE_GPU=1` 再启动。设置 `NEKO_HARDWARE_ACCELERATION=1` 可开启硬件加速，使用独立 GPU 进程。
 - **每一次启动都要达标。** 三次冷启动分别检查 450 MiB 空闲内存上限。Windows x64 三次空闲工作集分别为 393.22、399.28、395.89 MiB，冷启动中位数 1046 ms。[查看逐次采样](docs/PERFORMANCE.md)
@@ -132,20 +139,20 @@
 
 ## 下载与升级
 
-**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.2/Neko-Relay-Studio-7.1.2-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.2/Neko-Relay-Studio-7.1.2-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.2/Neko-Relay-Studio-7.1.2-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.2)
+**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.3/Neko-Relay-Studio-7.1.3-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.3/Neko-Relay-Studio-7.1.3-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.3/Neko-Relay-Studio-7.1.3-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.3)
 
-**Neko 2.1.2 对应 Windows x64 桌面构建 7.1.2。** 从 2.1.1 更新后，打开「版本与数据」，确认版本从 7.1.1 变为 7.1.2。
+**Neko 2.1.3 对应 Windows x64 桌面构建 7.1.3。** 从 2.1.2 更新后，打开「版本与数据」，确认版本从 7.1.2 变为 7.1.3。
 
 **请先在「版本与数据」创建备份。** 让正在执行的任务结束或安全暂停。退出程序后另存完整资料和项目，再安装到原目录。如果从 7.0.0 升级，首次启动会迁移任务库。回到 7.0.0 时请同时恢复升级前的任务备份，提前留存新版数据。项目文件需要单独备份和恢复。[升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
 
 在下载目录打开 PowerShell，计算哈希并与下方完整值核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.1.2-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.1.3-win-x64.exe
 ```
 
 ```text
-36133dcfbafa6d822f5953c0ee92dc9059ffa514724fbdd02aac47e3588846bc
+20ef82745613158efeceb465142c6cf610ff4c6b51b0ad57860f6a521a8821f5
 ```
 
 这个构建使用本机测试签名，尚无 Windows 受信任发布者签名。哈希可用来核对文件是否一致。哈希不符或系统拦截时请停止安装，保留系统防护，不要导入测试签名证书。
