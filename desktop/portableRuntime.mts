@@ -181,8 +181,14 @@ function runtimeChecks(
     // manifest order using the same no-follow, descriptor-based verifier.
     const entries = Object.entries(expectedFiles)
     const batch = 64
+    // Leave the first batch on its own turn so Chromium can start. Then
+    // share an 8 ms slice across cheap batches, yielding after slow ones.
+    let deadline = 0
     for (let i = 0; i < entries.length; i += batch) {
-      await nextTurn()
+      if (i <= batch || performance.now() >= deadline) {
+        await nextTurn()
+        deadline = performance.now() + 8
+      }
       inventory.verifyFiles(files, Object.fromEntries(entries.slice(i, i + batch)))
     }
     return finishChecks()

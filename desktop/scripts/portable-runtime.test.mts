@@ -6,9 +6,15 @@ import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { setImmediate as nextTurn } from 'node:timers/promises'
+import timers, { setImmediate as nextTurn } from 'node:timers/promises'
 import { maintenance } from '../maintenance.mts'
-import { archiveRuntime, inspectRuntime, readRuntime, sealRuntime } from '../portableRuntime.mts'
+import {
+  archiveRuntime,
+  inspectRuntime,
+  inspectStartupRuntime,
+  readRuntime,
+  sealRuntime,
+} from '../portableRuntime.mts'
 import { artifactName, updateStore } from '../updates.mts'
 import { inspectPackage } from './platform-matrix.mts'
 import inventory from './runtime-inventory.cts'
@@ -75,17 +81,60 @@ function fixture(t: import('node:test').TestContext, platform = 'linux-x64', ext
   return { root, config, old: make('5.9.0', 'gone.js'), next: make('6.0.0', 'new.js') }
 }
 
-for (const failure of ['none', 'signature', 'inventory', 'ready', 'last batch']) {
+function macPlatform(t: import('node:test').TestContext) {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+  assert(platform)
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  t.after(() => {
+    Object.defineProperty(process, 'platform', platform)
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+  })
+}
+
+test('macOS startup combines quick inventory batches and yields again after slow work', async (t) => {
+  const { config, next } = fixture(t, 'darwin-arm64', 256)
+  macPlatform(t)
+  const turns = t.mock.method(timers, 'setImmediate')
+  t.mock.method(child, 'execFile', (_cmd: string, _args: string[], _opts: object, done: () => void) => done())
+  syncBuiltinESMExports()
+  let ms = 0
+  t.mock.method(performance, 'now', () => ms)
+  const checked: string[] = []
+  const batches: number[] = []
+  const verify = inventory.verifyFiles
+  t.mock.method(inventory, 'verifyFiles', (...args: Parameters<typeof verify>) => {
+    batches.push(turns.mock.callCount())
+    checked.push(...Object.keys(args[1]))
+    verify(...args)
+    ms += batches.length === 3 ? 20 : 1
+  })
+  const result = await inspectStartupRuntime(next.exe, config, next.version)
+  assert.deepEqual(checked, Object.keys(result.expectedFiles))
+  assert.deepEqual(batches, [1, 2, 2, 3, 3])
+})
+
+for (const failure of [
+  'none',
+  'signature',
+  'inventory',
+  'ready',
+  'last batch',
+  'journal denied',
+  'data denied',
+]) {
   test(`macOS startup waits for both concurrent checks · ${failure}`, async (t) => {
     const { root, config, next } = fixture(t, 'darwin-arm64', failure === 'last batch' ? 64 : 0)
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')
-    assert(platform)
-    Object.defineProperty(process, 'platform', { value: 'darwin' })
-    t.after(() => {
-      Object.defineProperty(process, 'platform', platform)
-      t.mock.restoreAll()
-      syncBuiltinESMExports()
-    })
+    macPlatform(t)
+    const profile = path.join(root, 'profile')
+    const denied = failure === 'journal denied' ? 'maintenance/switch.json' : 'data'
+    if (failure.endsWith('denied')) {
+      const stat = fs.lstatSync
+      t.mock.method(fs, 'lstatSync', (...args: Parameters<typeof stat>) => {
+        if (args[0] === path.join(profile, denied)) throw Object.assign(Error('denied'), { code: 'EACCES' })
+        return stat(...args)
+      })
+    }
     if (failure === 'inventory' || failure === 'last batch') save(next.main, 'tampered')
     const order: string[] = []
     const hashed = Promise.withResolvers<void>()
@@ -110,7 +159,7 @@ for (const failure of ['none', 'signature', 'inventory', 'ready', 'last batch'])
     )
     syncBuiltinESMExports()
     const api = maintenance({
-      profile: path.join(root, 'profile'),
+      profile,
       version: next.version,
       config,
       exe: next.exe,
@@ -158,7 +207,8 @@ for (const failure of ['none', 'signature', 'inventory', 'ready', 'last batch'])
       await assert.rejects(boot, /Chromium failed/)
     } else {
       ready.resolve()
-      await boot
+      if (failure.endsWith('denied')) await assert.rejects(boot, { code: 'EACCES' })
+      else await boot
     }
   })
 }

@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process'
-import path from 'node:path'
 import { buildVersion } from '../../../productVersion.mts'
 import { required } from '../../../required.mts'
 import { childEnv } from '../../../runtimeSafety.mts'
 import { jsonLines } from '../../../streams.mts'
 import { relayTool } from '../relayTool.mts'
-import type { Account, CommandItem, Message, Params } from './events.mjs'
+import type { Account, Message, Params } from './events.mjs'
 import type { RateLimits } from './limits.mts'
 import { resolveCodexCommand } from './limits.mts'
+import { commandReceipts, nativeEvent } from './nativeEvents.mts'
 import { textCatalog } from './text.mts'
 
 // Scope the smaller prompt to standalone text tasks. Project work keeps Codex's coding instructions.
@@ -173,13 +173,14 @@ export async function codexStream({
         })
       })
     }
-    function finishConsultation(reuse: boolean) {
+    function finishSettled(reuse: boolean) {
+      if (native) return finishNative(false)
       stop(false, reuse)
       resolve(required(settled, 'turn result'))
     }
     function fail(message: string) {
       if (closed) return
-      if (settled) return finishConsultation(false)
+      if (settled) return finishSettled(false)
       stop()
       if (!submitted && native?.threadId && /already has an active writer/i.test(message))
         return reject(Object.assign(Error('Codex 会话仍在使用中'), { code: 'NATIVE_SESSION_BUSY' }))
@@ -188,7 +189,7 @@ export async function codexStream({
     }
     function cancel() {
       if (closed) return
-      if (settled) return finishConsultation(false)
+      if (settled) return finishSettled(false)
       const error = Object.assign(Error('Codex 已取消'), { code: 'CLI_INTERRUPTED' })
       if (!submitted || !child.pid) {
         stop()
@@ -322,6 +323,18 @@ export async function codexStream({
         },
       })
     }
+    const receipts = native && commandReceipts(publish, write, (id, text) => native.output?.delta(id, text))
+    function publish(item: NonNullable<Params['item']>, done: boolean) {
+      if (!native || closed) return
+      const event = nativeEvent(item, workspacePath, done)
+      if (!event) return
+      native.output?.command(item, event, done)
+      try {
+        native.onEvent(event)
+      } catch {
+        fail('Codex 事件保存失败')
+      }
+    }
     function recordNative(msg: Message, p: Params) {
       if (native?.output) {
         if (msg.method === 'item/commandExecution/outputDelta') native.output.delta(p.itemId, p.delta)
@@ -330,17 +343,20 @@ export async function codexStream({
         if (msg.method === 'item/completed' && p.item?.type === 'agentMessage')
           native.output.messageEnd(p.item.text)
       }
-      if (native && ['item/started', 'item/completed'].includes(msg.method ?? '') && p.item) {
-        const event = nativeEvent(p.item, workspacePath, msg.method === 'item/completed')
-        if (event) {
-          native.output?.command(p.item, event, msg.method === 'item/completed')
-          try {
-            native.onEvent(event)
-          } catch {
-            return fail('Codex 事件保存失败')
-          }
-        }
+      if (receipts && ['item/started', 'item/completed'].includes(msg.method ?? '') && p.item) {
+        const done = msg.method === 'item/completed'
+        if (p.item.type === 'commandExecution') receipts.observe(p.item, done)
+        else publish(p.item, done)
       }
+    }
+    function finishNative(graceful = true) {
+      if (closed || !settled) return
+      const answer = settled
+      settled = undefined
+      receipts?.flush(true)
+      if (closed) return
+      if (graceful) write({ id: 6, method: 'thread/unsubscribe', params: { threadId } })
+      Promise.resolve(stop(graceful)).then(() => resolve(answer))
     }
     function recordTokens(p: Params) {
       const total = p.tokenUsage?.total
@@ -386,23 +402,30 @@ export async function codexStream({
         reasoningEffort,
         turnId: p.turn.id,
       }
-      if (native) {
+      if (native && receipts && threadId) {
         try {
           native.onComplete?.(outcome)
         } catch {} // Keep the normal result path even if auxiliary evidence fails.
-        write({ id: 6, method: 'thread/unsubscribe', params: { threadId } })
-        required(stop(true), 'stop').then(() => resolve(outcome))
+        settled = outcome
+        clearTimeout(timer)
+        timer = setTimeout(finishNative, 1500)
+        if (!receipts.complete(p.turn, threadId)) finishNative()
       } else if (connection) {
         // The answer is already final. An unsupported unsubscribe only
         // retires the process and must never resubmit or discard this turn.
         settled = outcome
         clearTimeout(timer)
-        timer = setTimeout(() => finishConsultation(false), 1500)
+        timer = setTimeout(() => finishSettled(false), 1500)
         write({ id: 6, method: 'thread/unsubscribe', params: { threadId } })
       } else {
         stop()
         resolve(outcome)
       }
+    }
+    function receiveSettled(msg: Message) {
+      if (receipts && threadId) {
+        if (receipts.supplement(msg, threadId)) finishNative()
+      } else if (msg.id === 6) finishSettled(msg.result?.status === 'unsubscribed' && !msg.error)
     }
     function receive(msg: Message) {
       if (closed) return
@@ -410,10 +433,7 @@ export async function codexStream({
         write({ id: msg.id, error: { code: -32601, message: 'Unsupported request' } })
         return
       }
-      if (settled) {
-        if (msg.id === 6) return finishConsultation(msg.result?.status === 'unsubscribed' && !msg.error)
-        return
-      }
+      if (settled) return receiveSettled(msg)
       if (msg.error) return fail(String(msg.error.message || 'Codex 请求失败'))
 
       if (msg.id === 1 && msg.result) return openThread()
@@ -421,9 +441,13 @@ export async function codexStream({
       recordTurn(msg)
     }
     function recordTurn(msg: Message) {
-      if (msg.id === 3 && msg.result?.turn?.id) onRequestId?.(msg.result.turn.id)
+      if (msg.id === 3 && msg.result?.turn?.id) {
+        receipts?.begin(msg.result.turn.id)
+        onRequestId?.(msg.result.turn.id)
+      }
       const p = msg.params
       if (!p || p.threadId !== threadId) return
+      if (receipts && !receipts.matches(p)) return
 
       recordNative(msg, p)
       if (closed) return
@@ -461,37 +485,4 @@ export async function codexStream({
   })
 }
 
-export function nativeEvent(item: CommandItem, root: string, done: boolean) {
-  if (!['commandExecution', 'fileChange'].includes(item.type)) return
-  const action = item.commandActions?.[0]
-  const command = item.command ?? ''
-  const kind =
-    item.type === 'fileChange'
-      ? 'edit'
-      : /(?:^|[\s"'])(?:node(?:\.exe)?\s+(?:--test|["']?(?:[^\s"']+[./\\])?(?:test|spec)\.[cm]?[jt]s)|(?:npm|pnpm|yarn|cargo|go)\s+(?:run\s+)?test|pytest|vitest|jest|python(?:3)?\s+-m\s+(?:pytest|unittest))(?=$|[\s"'])/i.test(
-            command
-          )
-        ? 'test'
-        : /\bGet-ChildItem\b/i.test(command) && /\bGet-Content\b/i.test(command)
-          ? 'command'
-          : (({ read: 'read', search: 'search', listFiles: 'list' } as Record<string, string>)[
-              action?.type ?? ''
-            ] ??
-            (/\bGet-ChildItem\b/i.test(command)
-              ? 'list'
-              : /\bGet-Content\b/i.test(command)
-                ? 'read'
-                : 'command'))
-  const file = item.changes?.[0]?.path ?? action?.path
-  let name: string | undefined
-  if (typeof file === 'string') {
-    const rel = path.relative(root, path.resolve(root, file))
-    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel) && !/[\r\n]/.test(rel))
-      name = rel.replaceAll('\\', '/').slice(0, 160)
-  }
-  const failed =
-    item.status === 'failed' ||
-    item.status === 'declined' ||
-    (Number.isInteger(item.exitCode) && item.exitCode !== 0)
-  return { kind, status: done ? (failed ? 'failed' : 'completed') : 'running', ...(name && { file: name }) }
-}
+export { nativeEvent } from './nativeEvents.mts'

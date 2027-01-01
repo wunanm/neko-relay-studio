@@ -278,7 +278,9 @@ export function profileStore(profile: string, version: string) {
   }
   async function recover(force = false) {
     const pending =
-      process.platform === 'win32' ? lstatSync(journal, { throwIfNoEntry: false }) : await exists(journal)
+      process.platform === 'win32' || process.platform === 'darwin'
+        ? lstatSync(journal, { throwIfNoEntry: false })
+        : await exists(journal)
     if (!pending) return false
     const state = await readJson(journal)
     if (state.phase === 'committed') {

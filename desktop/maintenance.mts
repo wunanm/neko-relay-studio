@@ -113,8 +113,7 @@ export function maintenance({
   async function beforeStart(waitForReady?: () => Promise<void>) {
     // Async fs callbacks can wait on Chromium. Start macOS codesign before
     // that wait, reading only small, regular bootstrap files inline.
-    const windows = process.platform === 'win32'
-    const early = windows || process.platform === 'darwin'
+    const early = process.platform === 'win32' || process.platform === 'darwin'
     const info = early ? lstatSync(settings, { throwIfNoEntry: false }) : undefined
     if (info?.isFile() && info.size <= 65536)
       state = JSON.parse(readFileSync(settings, 'utf8').replace(/^\uFEFF/, ''))
@@ -123,9 +122,9 @@ export function maintenance({
     const verification = verifySwitch()
     if (verification) await verification
     if (waitForReady) await waitForReady()
-    await acceptInstallation(windows)
+    await acceptInstallation(early)
   }
-  async function acceptInstallation(windows: boolean) {
+  async function acceptInstallation(early: boolean) {
     booting = await recoverInstallation()
     if (state.pending) {
       const { target, source, backup, restore, from, installed } = state.pending
@@ -155,7 +154,7 @@ export function maintenance({
     } else if (
       !booting &&
       state.version !== version &&
-      (windows ? lstatSync(store.live, { throwIfNoEntry: false }) : await exists(store.live)) &&
+      (early ? lstatSync(store.live, { throwIfNoEntry: false }) : await exists(store.live)) &&
       (await readdir(store.live)).length
     ) {
       await store.save('before-upgrade')
