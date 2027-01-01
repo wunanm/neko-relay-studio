@@ -106,7 +106,9 @@ export function useExecution(chat: Delivery) {
   )
   const [cost, setCost] = useState(2)
   const [permit, setPermit] = useState('')
-  const native = workers.length > 0 && workers.every((worker) => worker.route.nativeExecution)
+  const intent = executionIntent(executing ? command : '')
+  const native =
+    !intent.readRestricted && workers.length > 0 && workers.every((worker) => worker.route.nativeExecution)
   const testKey = JSON.stringify([
     binding,
     channel.id,
@@ -170,6 +172,7 @@ export function useExecution(chat: Delivery) {
   }, [executing, confirmed])
   const quote = draft.quote ? chat.byId.get(draft.quote) : undefined
   const canShare =
+    !intent.readRestricted &&
     (chat.direct || chat.history) &&
     (!draft.quote || (workers.length === 1 && workers[0].member === quote?.sender))
   const members = channel.members.map((m) => m.id)
@@ -186,7 +189,6 @@ export function useExecution(chat: Delivery) {
   const included = effectiveHistory(selected)
   const history = included.map((x) => x.row.id)
   const excerpts = included.map((x) => x.excerpt)
-  const intent = executionIntent(executing ? command : '')
   const review = resolveReviewer(intent, workers)
   const unsupported = !!(draft.taskId || draft.resolveRound || draft.handoff || chat.materials)
   function reason() {
@@ -212,7 +214,12 @@ export function useExecution(chat: Delivery) {
             '」'
         )
         .join('、')
-    if (intent.readRestricted)
+    if (
+      intent.readBoundary &&
+      (draft.quote || files.length || bindings.length || runCompanion || draftUnit || projectTypes)
+    )
+      return '限读任务仅使用指定文件快照，请移除引用、附件、配套检查和外部文件授权。'
+    if (intent.readRestricted && (!intent.readBoundary || paths.conflict))
       return '检测到禁止读取或外发的要求，本轮不会扫描项目或发起执行。请核对可用资料。'
     if (paths.conflict || intent.mode === 'clarify') return '任务范围或复核人有冲突，请先核对'
     if (intent.mode !== 'edit')

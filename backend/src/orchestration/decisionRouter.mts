@@ -8,6 +8,7 @@ import type {
 } from '../contracts.mjs'
 import { channelFileAllowed } from '../workspaceFilePolicy.mts'
 import { usesProjectTests } from './adapterCatalog.mts'
+import { parallelRequest } from './parallelAuthors.mts'
 import { safeReconPath } from './recon.mts'
 
 export interface RouteDecision {
@@ -137,6 +138,7 @@ export function routeDecision(input: Request, snapshot: ReconSnapshot): RouteDec
       ((!input.planning.files?.length && !input.planning.autoScopeLimit) ||
         input.planning.files?.some((file) => executionTier(file) > 1))) ||
     requiresPlanning(input) ||
+    (input.planning?.conversationExecution && parallelRequest(command)) ||
     collaborative.test(work) ||
     intent.requireIndependentReview ||
     paths.size >= 4 ||

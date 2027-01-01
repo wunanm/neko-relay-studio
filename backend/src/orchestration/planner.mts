@@ -155,7 +155,9 @@ export function planningPrompt(task: JobRecord) {
             ? '交付 Python project，按指定的 .py 文件拆分业务模块。pytest 自动发现已有测试，禁止修改测试、依赖或配置。集成步骤依赖所有需要联调的实现。'
             : resolvePlanningPythonPython(),
     ...(task.orchestration.verificationTier === 'V2' && planning.team?.size > 1
-      ? ['最后安排独立 reviewer 核对完整交付，预留一个独立成员席位，遵守指定人数及职责。']
+      ? planning.team.parallelAuthors && !planning.independentReview && planning.memberCount === 2
+        ? ['仅有两个席位，都用于并行开发。不要增加 reviewer，交由用户确认计划和最终结果。']
+        : ['最后安排独立 reviewer 核对完整交付，预留一个独立成员席位，遵守指定人数及职责。']
       : []),
     ...conversationHints(task),
     ...(planning.team
@@ -276,6 +278,9 @@ function validateShape(value: unknown, schema: Schema, batches: boolean, key = '
 function requireTeamReview(state: JobState, steps: Parameters<typeof teamPlan>[1]['steps']) {
   if (state.verificationTier === 'V2' && !steps.some((step) => step.duty === 'reviewer')) {
     const team = state.planning.team
+    // A recommended review cannot consume one of the two requested author slots.
+    // V2 still requires manual approval of both the plan and the final candidate.
+    if (team.parallelAuthors && !state.planning.independentReview && state.planning.memberCount === 2) return
     const slots = state.planning.engineering ? new Set(steps.map((node) => node.slot)).size : steps.length
     if (team.mode === 'auto' && slots < Math.min(team.size, state.planning.memberCount)) {
       steps.push({

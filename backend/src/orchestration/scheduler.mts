@@ -3,6 +3,7 @@ import { required } from '../required.mts'
 import { blendHistory, firstPassPrior } from './bayes.mts'
 import { minTasks, policyVersion } from './experience.mts'
 import { median } from './outcomes.mts'
+import { assignedTo, distinctProviders, modelKey, separateModel } from './parallelAuthors.mts'
 import { countedCalls } from './recovery.mts'
 
 // A preset may be overridden by the host. Task input selects only the preset.
@@ -35,13 +36,7 @@ export function allowed(agent: RuntimeMember, state: JobState, planning = false)
   )
 }
 
-import {
-  driverFailures,
-  lowCostModel,
-  modelFamily,
-  registration,
-  uncertainHealth,
-} from './drivers/catalog.mts'
+import { driverFailures, lowCostModel, registration, uncertainHealth } from './drivers/catalog.mts'
 export async function planningPool(state: JobState, agents: RuntimeMember[], signal?: AbortSignal) {
   return Promise.all(
     agents
@@ -380,6 +375,7 @@ export function replacement(state: JobState, node: StepSpec, reason: string, age
         !a.priced &&
         (!team || team.alternates?.includes(a.agentId)) &&
         !excluded.has(a.agentId) &&
+        separateModel(state, node, a, agents) &&
         !affected(a.agentId, from, reason)
     )
   )
@@ -425,19 +421,6 @@ export function chooseTriageModel(state: JobState, pool: RuntimeMember[]): Runti
   )
 }
 
-function distinctProviders(agents: RuntimeMember[]) {
-  const ids = new Map(agents.map((a) => [a.agentId, a]))
-  return (author: string, reviewer: string) => {
-    const a = ids.get(author),
-      b = ids.get(reviewer)
-    if (!a || !b) return false
-    if (a.providerId && b.providerId && a.providerId !== b.providerId) return true
-    const first = modelFamily(a),
-      second = modelFamily(b)
-    return !!first && !!second && first !== second
-  }
-}
-
 // Reuse the exact assignment solver for constrained teams. Never replace a
 // fixed seat or silently skip a planner in order to change model families.
 function reviewTeam(
@@ -445,9 +428,10 @@ function reviewTeam(
   choices: ReturnType<typeof rank>[],
   team: JobState['planning']['team'],
   planner: string | undefined,
-  different: ReturnType<typeof distinctProviders>
+  different: ReturnType<typeof distinctProviders>,
+  modelKeys?: ReadonlyMap<string, string | undefined>
 ) {
-  const initial = matchTeam(nodes, choices, team, planner)
+  const initial = matchTeam(nodes, choices, team, planner, modelKeys)
   const review = nodes.findIndex((n) => n.independenceRequired)
   if (
     review < 0 ||
@@ -461,7 +445,7 @@ function reviewTeam(
     )
     if (constrained.some((rows) => !rows.length)) continue
     try {
-      return matchTeam(nodes, constrained, team, planner)
+      return matchTeam(nodes, constrained, team, planner, modelKeys)
     } catch (error) {
       if (
         !(
@@ -542,7 +526,10 @@ export function assignPlan(plan: JobState['plan'], state: JobState, agents: Runt
       common,
       team,
       planner,
-      different
+      different,
+      team.parallelAuthors?.distinctModels
+        ? new Map(agents.map((a) => [a.agentId, modelKey(a.modelId)]))
+        : undefined
     )
     const owners = new Map([...groups.keys()].map((key, i) => [key, selected[i].agentId]))
     const standby: Record<string, string[]> = {}
@@ -620,6 +607,7 @@ export function chooseRecoveryReviewer(state: JobState, node: StepSpec, pool: Ru
     (a) =>
       (!state.planning.requestedReviewer || state.planning.requestedReviewer === a.agentId) &&
       !authors.has(a.agentId) &&
+      separateModel(state, node, a, pool) &&
       !a.explicit &&
       !a.metered &&
       !a.priced &&
@@ -632,8 +620,7 @@ export function chooseRecoveryReviewer(state: JobState, node: StepSpec, pool: Ru
   return best && decision(node, best, choices, state.planVersion + 1)
 }
 
-export const assignedTo = (state: JobState, node: StepSpec) =>
-  state.handoffs?.[node.id]?.to ?? state.assignments?.[node.id] ?? node.selection?.pinned
+export { assignedTo }
 
 // Approved assignments never change. A replacement gets its own invocation and reservation.
 export function handoff(
@@ -681,6 +668,7 @@ export function handoff(
                   state.attempts.some((t) => t.nodeId === n.id && t.agentId === a.agentId))
             ))) &&
       approved.includes(a.agentId) &&
+      separateModel(state, node, a, agents) &&
       !a.explicit &&
       !a.metered &&
       !a.priced &&

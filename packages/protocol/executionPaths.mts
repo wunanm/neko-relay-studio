@@ -83,6 +83,9 @@ const negative =
   /(?:不(?:要|能|可|用|许|得|准|需要)?|别|禁止|勿|无需|避免|严禁|不能)(?:再|去|去动|直接|随便)?(?:修改|改动?|更改|动|碰|编辑|写|更新|删除|触碰|调整|修)|保持.{0,12}不变|\b(?:do\s+not|don't|never|avoid)\s+(?:edit|change|modify|touch|update|write|delete)/i
 const reference =
   /参考|参照|对照|模仿|借鉴|只读|只看|阅读|仅读取|仅查看|\b(?:refer to|based on|read only|consult)\b/i
+// Bind direct commands, not discussion of a parallel development workflow.
+const parallelDevelopment =
+  /^\s*(?:请|帮我|请帮我)?\s*(?:安排|让|使用|采用|用|派出)?\s*(?:[两二三四234]\s*(?:名|位|个|人)?)?\s*(?:不同的?|跨|多)?\s*(?:模型|工友|成员)?\s*并行开发\s*$/u
 const positive =
   /修改|调整|修复?|改|区分|引用|更新|替换|抽到|移到|拆到|提取|新增|添加|创建|补(?:充|上|一)|优化|重构|复用|实现|同步|写入|删除|重命名|完善|适配|\b(?:edit|modify|change|update|fix|replace|move|add|create|refactor|patch|write)\b/i
 const operation = /(?:改|修|调整|添加|新增|创建|更新|替换|补充|优化|抽到|抽成|移到|拆到|提取|复用)/
@@ -97,6 +100,7 @@ const addTests =
 function intent(before: string, after: string, name: string): Intent {
   if (
     negative.test(before) ||
+    /(?:不(?!同)|禁止|别|避免|无需|勿).{0,12}并行开发\s*$/u.test(before) ||
     /^\s*(?:也|绝对)?(?:(?:不要|不能|不许|别|禁止|勿|不)(?:动|改|修改|更改|编辑|碰|写入)|保持原样|保持不变)/.test(
       after
     )
@@ -114,6 +118,7 @@ function intent(before: string, after: string, name: string): Intent {
   if (reference.test(before) || /^\s*(?:仅|只)?(?:供参考|作为参考|只读)/.test(after)) return 'reference'
   if (
     positive.test(before) ||
+    parallelDevelopment.test(before) ||
     (/(?:^|[\s请仅只并])(?:在|把|将|给)\s*[\x60「"]*$/.test(before) && operation.test(after)) ||
     /^\s*(?:里|中|内|下)?(?:的)?.{0,26}(?:改成|改为|补充|新增|添加|复用|修改|抽成|抽到|优化|补一|区分|引用|复用)/.test(
       after
@@ -223,7 +228,9 @@ function collectPathIntents(command: string) {
 }
 export function executionPaths(command: string) {
   const { text, guard, quoted } = executionText(command)
-  const { found, requested, issues } = collectPathIntents(text)
+  const intentInfo = executionIntent(command)
+  const boundary = intentInfo.readBoundary
+  const { found, requested, issues } = collectPathIntents(boundary?.instruction ?? text)
   if (quoted) {
     // Still enforce protected-file checks on the original text. A filename
     // that only occurs inside copy cannot re-enter through auto-selection.
@@ -244,20 +251,36 @@ export function executionPaths(command: string) {
       }
     }
   }
-  const intentInfo = executionIntent(command)
   const denied = intentInfo.forbiddenDirectories
   const names = (kind: Intent) => [...found.values()].filter((x) => x.action === kind).map((x) => x.name)
   const edits = names('modify')
   // If every explicit target is also denied, never reopen automatic selection.
-  const conflict = edits.some((f) => excludedPath(f, denied)) || (requested && !edits.length)
+  const restrictions = boundary?.forbidden ?? []
+  const conflict =
+    edits.some((f) => excludedPath(f, denied)) ||
+    (requested && !edits.length) ||
+    !!(
+      intentInfo.readRestricted &&
+      (!boundary ||
+        issues.length ||
+        !edits.length ||
+        edits.length > 3 ||
+        names('reference').length ||
+        names('mention').length ||
+        edits.some((f) => executionTier(f) !== 1 || excludedPath(f, restrictions)) ||
+        restrictions.some((f) => executionTier(f) === 3))
+    )
   return {
     blocked: issues.length > 0,
     allowed: issues.length === 0 && !conflict,
     issues,
-    modify: intentInfo.mode === 'edit' ? edits.filter((f) => !excludedPath(f, denied)) : [],
+    modify:
+      intentInfo.mode === 'edit' && !(intentInfo.readRestricted && conflict)
+        ? edits.filter((f) => !excludedPath(f, denied))
+        : [],
     conflict,
-    references: names('reference'),
-    forbiddenPaths: [...names('forbid'), ...denied],
+    references: intentInfo.readRestricted ? [] : names('reference'),
+    forbiddenPaths: [...new Set([...names('forbid'), ...denied, ...restrictions])],
     mentions: names('mention'),
   }
 }

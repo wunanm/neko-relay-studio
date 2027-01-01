@@ -8,6 +8,7 @@ export type ExecutionIntent = {
   requireIndependentReview: boolean
   reviewerName?: string
   readRestricted?: boolean
+  readBoundary?: { forbidden: string[]; instruction: string }
 }
 const generalBan =
   /(?:不(?:要|能|可|用|许|得|准|需要)?|别|禁止|勿|无需|避免|严禁)(?:再|去|直接|实际|真正|随便)?(?:修改|改动?|更改|动|碰|编辑|写入?|更新|删除|触碰|调整|修复?|写回)\s*(?:(?:任何|所有|项目|实际|原|源|我的|这些|一切|其它|其他)*(?:文件|代码|源码|项目|内容|它们|它|东西))?(?=$|[了呀哦吧，。；、,;!！?？\n])/iu
@@ -23,7 +24,7 @@ function diagnosisOnly(text: string) {
 const plan =
   /(?:先|只)(?:给我|出|给|提供|列|做|写|看|讨论|制定|生成|看下|看一下|要|需要|进行){0,3}(?:个|一份|一下)?(?:方案|计划|建议|思路)|\bplan only\b/iu
 const pause =
-  /(?:别|不要|禁止|勿|不许|不得|不能|不准|暂不|先不|不用|无需)\s*(?:急着|马上|直接|现在|先|再)?\s*(?:动手|开始|开工|执行|动工|动笔|实施|落地)|(?:不|别|不要)急着(?:修|改|写|动)|(?:确认|同意|点头|批准|回复)(?:之?后|了)?再(?:动|改|写|执行|开始|做|开工)/u
+  /(?:别|不要|禁止|勿|不许|不得|不能|不准|暂不|先不|不用|无需)\s*(?:急着|马上|直接|现在|先|再)?\s*(?:动手|开始|开工|执行|动工|动笔|实施|落地|做(?=\s*(?:$|[了啊吧呀哦，。；、,;!！?？\n])))|(?:不|别|不要)急着(?:修|改|写|动)|(?:确认|同意|点头|批准|回复)(?:之?后|了)?再(?:动|改|写|执行|开始|做|开工)/u
 function waitsForApproval(text: string) {
   const pending = text.replace(/(?:不用|不必|无需|不需要|不要|别)\s*等(?:待)?\s*我/gu, '')
   return (
@@ -33,20 +34,68 @@ function waitsForApproval(text: string) {
     )
   )
 }
-// A workspace may include context outside the write set. Fail before any
-// recon, attachment collection or provider request for explicit no-read rules.
+// Distribution bans and unresolved read restrictions stop before workspace discovery.
 const noRead =
-  /(?:不(?:要|能|可|准|得|许|用|需要)?|别|禁止|勿|严禁)\s*(?:去|再|向外|对外)?(?:(?:把|将)[^，。；,;!！?？\n]{1,600}?)?(?:读取?|访问|查看|打开|扫描|检索|外发|发送|上传|分享|外传|发给|发到|传给|传到|提供给|交给|转发|传出)|\b(?:do not|don't|never)\s+(?:read|access|open|share|upload|send)\b/iu
+  /禁读|(?:不(?:允许|要|能|可|准|得|许|用|需要)?|别|禁止|勿|严禁)\s*(?:去|再|向外|对外)?(?:(?:把|将)[^，。；,;!！?？\n]{1,600}?)?(?:被\s*)?(?:读取?|访问|查看|打开|扫描|检索|外发|发送|上传|分享|外传|发给|发到|传给|传到|提供给|交给|转发|传出)|\b(?:do not|don't|never)\s+(?:read|access|open|share|upload|send)\b/iu
+// A read veto is never a write grant. Only a separate directive with a
+// concrete operand can use the snapshot path. Keep the veto local to the host.
+// Require separation for Han-leading names. Unparsed words touching the path
+// could otherwise turn a denied target into a different filename.
+const noReadClause =
+  /^(?:请|但|也|并且|且|并|务必)?\s*(?:(?:不(?:要|能|可|准|得|许|用|需要)?|别|禁止|勿|严禁)\s*(?:去|再)?(?:读写(?=\s)|读取?|访问|查看|打开|扫描|检索)(?:\s*(?:和|或|及|并|与|、)\s*(?:修改|编辑|更改|改动?|写入|写回))?|禁读|(?:do not|don't|never)\s+(?:read|access|open)(?:\s+(?:or|and)\s+(?:edit|modify|change|write))?\b)(?:\s+|(?=[a-zA-Z_./@$0-9-]))(.+?)\s*$/iu
+const directEdit =
+  /^(?:请帮我|帮我|请|please\s+)?\s*(?:只|仅|只需|仅需|直接|only\s+)?(?:修改|改动?|修复?|调整|更新|编辑|edit|modify|change|update|fix)\s*[\p{L}\p{M}\p{N}._$@/\\-]+\.[\w-]+/iu
+function readBoundary(text: string) {
+  const forbidden: string[] = [],
+    instructions: string[] = []
+  let previousVeto = false
+  for (const value of text.split(/[，。；,;!！?？\n]/u)) {
+    const clause = value.trim()
+    if (!clause) continue
+    if (previousVeto && /^也(?:不要|别|不许|禁止)(?:修改|改动?|动)它$/u.test(clause)) {
+      previousVeto = false
+      continue
+    }
+    const match = noReadClause.exec(clause)
+    if (!match) {
+      // A dangling operand following a veto might belong to that list. Never
+      // reinterpret it as new authority or silently discard a second veto.
+      if (noRead.test(clause) || (previousVeto && /\.[\w-]+/u.test(clause) && !directEdit.test(clause)))
+        return
+      instructions.push(clause)
+      previousVeto = false
+      continue
+    }
+    for (const raw of match[1].split(/\s*、\s*|\s+(?:和|及|与|and)\s+/iu)) {
+      const name = raw.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\.$/, '')
+      if (
+        !/^[\p{L}\p{M}\p{N}._$@/-]+\.[\w-]+$/u.test(name) ||
+        // A mention marker or an extra verb can mask a collision with the allowed file.
+        /^(?:@|\p{Script=Han}+(?:[a-zA-Z_@$0-9-]|\.\.?\/))/u.test(name) ||
+        /\.[\w-]+\p{Script=Han}/u.test(name) ||
+        name.split('/').some((x) => !x || x.startsWith('.')) ||
+        name.length > 500 ||
+        forbidden.length >= 8
+      )
+        return
+      forbidden.push(name)
+    }
+    previousVeto = true
+  }
+  if (forbidden.length && instructions.some((c) => directEdit.test(c)))
+    return { forbidden, instruction: instructions.join('，') }
+}
 const scopedBan =
   /(?:不(?:要|能|可|用|许|得|准|需要)?|别|禁止|勿|无需|避免|严禁)(?:再|去|直接|随便)?(?:修改|改动?|更改|动|碰|编辑|写入?|更新|删除|触碰|调整|修复?)|保持(?:原样|不变)|\b(?:do not|don't|never|avoid)\s+(?:edit|modify|change|touch|write|update|delete)\b/iu
 const review =
-  /独立(?:审查|复查|核对|审核|复核|检查|评审)|交叉(?:复核|复查|审查|评审|审核|检查)|(?:另一个人|第二个人|(?:第二位|另一位|另一名|换个)(?:工友|成员|同事|人)?|别人|其他人).{0,10}(?:看|查|检查|审|核对|复核|验证)|\b(?:independent review|review_loop|second reviewer)\b/i
+  /独立(?:审查|复查|核对|审核|复核|检查|评审)|交叉(?:复核|复查|审查|评审|审核|检查)|(?:另一个人|第[二三]个?人|(?:第[二三]位|另一位|另一名|换个)(?:工友|成员|同事|人)?|别人|其他人).{0,10}(?:看|查|检查|审|核对|复核|验证|把关|验收)|\b(?:independent review|review_loop|second reviewer)\b/i
 const named =
   /(?:让|交给|请|找|由|叫|安排|(?:完成后|最后|再)给|@|^(?=[\p{L}\d_.-]{1,32}(?:\s|负责)))\s*@?([\p{L}\d_.-]{1,32}?)\s*(?:来|帮忙|帮我|给我|独立|再|进行|负责|做|一次|一下|交叉|最终|最后){0,5}(?:复核|复查|检查|核对|审查|评审|审核|把关|验收|看一遍|看看|review\b)/giu
 const anyPerson =
-  /^(?:独立|自己|另一个人|另一个|(?:另一位|另一名|第二位|换个)(?:工友|成员|同事|人)?|第二个人|其他人|其他工友|别人|人|工友|你|再|交叉|帮我|先|再帮我|再独立|单独|重新|仔细|我|最终|最后|做|进行|请|给我|please)$/iu
+  /^(?:独立|自己|另一个人|另一个|(?:另一位|另一名|第[二三]位|换个)(?:工友|成员|同事|人)?|第[二三]个?人|其他人|其他工友|别人|人|工友|你|再|交叉|帮我|先|再帮我|再独立|单独|重新|仔细|我|最终|最后|做|进行|请|给我|please)$/iu
 function reviewClause(clause: string, names: Set<string>) {
-  if (/(?:不用|无需|不需要|不要|别|禁止).{0,10}(?:复核|检查|复查|审查|评审)/u.test(clause)) return false
+  if (/(?:不用|无需|不需要|不要|别|禁止).{0,10}(?:复核|检查|复查|审查|评审|审核|把关|验收)/u.test(clause))
+    return false
   let required = review.test(clause)
   for (const match of clause.trim().matchAll(named)) {
     const person = match[1]
@@ -78,7 +127,10 @@ function forbiddenDirs(clause: string, directories: Set<string>) {
   return conflict
 }
 export function executionIntent(command: string): ExecutionIntent {
-  const { text, guard, incomplete } = executionText(command)
+  const { text, guard: originalGuard, incomplete, quoted } = executionText(command)
+  const readRestricted = noRead.test(command) || noRead.test(originalGuard)
+  const boundary = readRestricted && !incomplete && !quoted ? readBoundary(text) : undefined
+  const guard = boundary?.instruction ?? originalGuard
   const directories = new Set<string>()
   let conflict = false
   const names = new Set<string>()
@@ -98,15 +150,22 @@ export function executionIntent(command: string): ExecutionIntent {
       .replace(/(?:其他|其它)(?:文件|代码)(?:都)?(?:不要|别|不)(?:动|改)/gu, '')
       .replace(/(?:不要|别|不)(?:动|改)(?:其他|其它)(?:文件|代码)/gu, '')
   )
-  const readRestricted = noRead.test(command) || noRead.test(guard)
+  // Declining parallel work is not an implicit request to discover a different file.
+  // A separate explicit edit, e.g. 不要并行，只改 a.ts, remains actionable.
+  const parallelVeto =
+    /(?:不要|禁止|别|不许|不准|不能|不必|不得|避免|无需|不用|不需要|暂不|严禁|勿|取消).{0,16}(?:并行|并发)(?:开发|编写|改动|修改|实现|修复|处理|$)|不\s*并行(?:开发|$)|\b(?:do not|don't|avoid|no)\s+(?:develop in parallel|parallel development)\b/iu
   const denialOnly =
-    scopedBan.test(guard) &&
-    clauses.every((c) => !c.trim() || scopedBan.test(c) || /^(?:请|仅|先)?(?:参考|只读|参照)/u.test(c.trim()))
+    (clauses.some((c) => parallelVeto.test(c.trim())) &&
+      !clauses.some((c) => directEdit.test(c.trim()) && !scopedBan.test(c))) ||
+    (scopedBan.test(guard) &&
+      clauses.every(
+        (c) => !c.trim() || scopedBan.test(c) || /^(?:请|仅|先)?(?:参考|只读|参照)/u.test(c.trim())
+      ))
   const inspectionOnly =
     /^(?:请|帮我|请帮我)?(?:只读|只看|仅读取|仅查看)/u.test(text) &&
     !/修改|修复|更新|优化|调整|替换|编辑|只改|只修/u.test(text)
   const mode =
-    readRestricted || incomplete
+    (readRestricted && !boundary) || incomplete
       ? 'clarify'
       : plan.test(guard) || waitsForApproval(guard)
         ? 'plan'
@@ -118,6 +177,7 @@ export function executionIntent(command: string): ExecutionIntent {
   return {
     mode,
     ...(readRestricted && { readRestricted }),
+    ...(boundary && mode === 'edit' && { readBoundary: boundary }),
     forbiddenDirectories: [...directories],
     requireIndependentReview,
     ...(names.size === 1 && { reviewerName: [...names][0] }),

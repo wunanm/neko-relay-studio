@@ -46,8 +46,29 @@ export function conversationContext(actor: string, input: CommandBody, store: St
     fail(403, 'INVALID_EXECUTION', '请从桌面会话重新发起工程任务。')
   const scope = executionScope(input.command ?? '')
   const paths = executionPaths(input.command ?? '')
-  if (executionIntent(input.command ?? '').mode !== 'edit' || paths.conflict)
+  const intent = executionIntent(input.command ?? '')
+  if (intent.mode !== 'edit' || paths.conflict)
     fail(403, 'READ_ONLY_INTENT', '本轮仅讨论、等待确认或修改范围冲突，未发起工程调用。请核对需求。')
+  // A restricted edit cannot inherit authority over native checkouts, project
+  // tests, chat history or external inputs. Recompute this before any read.
+  if (
+    intent.readRestricted &&
+    (!intent.readBoundary ||
+      !scope.files.length ||
+      scope.references.length ||
+      planning.native !== false ||
+      context ||
+      execution.history.length ||
+      execution.attachments.length ||
+      execution.quotedMessageId ||
+      execution.omitQuotedQuestion ||
+      execution.runCompanion ||
+      execution.companionTest ||
+      execution.projectTypes ||
+      execution.reviewCompanionImports ||
+      execution.draftUnit)
+  )
+    fail(403, 'READ_ONLY_INTENT', '限读任务只能使用指定文件快照，不能附加历史、附件、原生工作区或其他检查。')
   const validPath = (file: string) =>
     executionTier(file) !== 3 &&
     (file.startsWith('.github/')

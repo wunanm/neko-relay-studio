@@ -9,6 +9,7 @@ import { requiresSpendCap } from '../drivers/memberRegistry.mts'
 import { acpBinding } from '../drivers/shared/acpBinding.mts'
 import { requireEnvironment } from '../environment.mts'
 import { discover } from '../exploration.mts'
+import { bindParallel } from '../parallelAuthors.mts'
 import { prepareContext } from '../projectContext.mts'
 import { resolveScripts } from '../projectScripts.mts'
 import { bindLocalChecks } from '../selectedCompanion.mts'
@@ -80,6 +81,11 @@ function selectChannelSeats(
     fail(403, 'CHANNEL_MEMBER', '请从本会话已邀请的成员中选择执行人。')
   if (input.conversation) {
     const seats = available.filter((a) => ids?.includes(a.agentId))
+    if (
+      executionIntent(input.command ?? '').readRestricted &&
+      (input.planning?.native || seats.some((seat) => routes.get(seat.key)?.agent.acpFiles))
+    )
+      fail(403, 'READ_ONLY_INTENT', '限读任务无法授权外部文件访问。')
     if (
       !ids?.length ||
       seats.length !== ids.length ||
@@ -177,6 +183,14 @@ export function taskCreation(
   }
   async function ensureWorkspace() {
     if (!id) checkLaunch(input, actor)
+    if (
+      !id &&
+      !input.conversation &&
+      typeof input.command === 'string' &&
+      executionIntent(input.command).readRestricted &&
+      (input.project || input.context || (input.planning && !input.planning.textOnly))
+    )
+      fail(403, 'READ_ONLY_INTENT', '限读任务请从桌面会话明确指定可修改的文件。')
     if (!id && (input.workspacePath === '' || input.workspacePath == null)) {
       await applyWorkspacePath()
     }
@@ -192,8 +206,9 @@ export function taskCreation(
     draft(input)
     const { workspacePath } = input
     let review: { reviewerId?: string; problem?: string } | undefined
+    let seats: ChannelSeat[] = []
     if (input.conversation) {
-      const seats = selectChannelSeats(actor, input, store, directoryForChat) ?? []
+      seats = selectChannelSeats(actor, input, store, directoryForChat) ?? []
       conversation = conversationContext(
         actor,
         input,
@@ -234,6 +249,7 @@ export function taskCreation(
     if (input.conversation) {
       Object.assign(prepared.orchestration.planning, {
         conversationExecution: true,
+        ...(executionIntent(input.command).readBoundary && { restrictReads: true }),
         independentReview: executionIntent(input.command).requireIndependentReview,
         requestedReviewer: review?.reviewerId,
         autoScopeLimit: input.planning?.autoScopeLimit,
@@ -241,6 +257,7 @@ export function taskCreation(
         runCompanion: input.conversation.runCompanion === true,
         ...(input.conversation.draftUnit === true && { draftUnit: true }),
       })
+      bindParallel(prepared.orchestration, input.command, seats)
       await bindLocalChecks(prepared, input.conversation, options)
     }
     function applyExpanded() {

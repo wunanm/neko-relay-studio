@@ -5,6 +5,7 @@ import { canAmend, canReviseFinal, revisionScope } from './amendScope.mts'
 import { writeTargets } from './incremental.mts'
 import { planDigest } from './planner.mts'
 import { changedFiles, snapshot, templateNodes } from './project.mts'
+import { amendmentNote } from './readBoundary.mts'
 import { countedCalls } from './recovery.mts'
 import { logRevision, testOwners } from './repair.mts'
 import {
@@ -702,8 +703,7 @@ export function amendTask(
   actor = 'local-user'
 ) {
   const s = task.orchestration
-  const note = typeof input.note === 'string' && input.note.trim()
-  if (!note || note.length > 4000) conflict('INVALID_NOTE', '补充需求应为 1 到 4000 字。')
+  const note = amendmentNote(input.note, conflict)
   if (!s.plan || !canAmend(s)) {
     conflict('INVALID_TRANSITION', '请在等待审批、测试、选稿或修改时补充需求。')
   }

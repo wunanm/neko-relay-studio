@@ -242,7 +242,7 @@ export function createWaveScheduler({
         const selection = selectPlanningMember(current, pool)
         if (!selection) return { ...current, status: 'blocked', blockedReason: 'NO_PLANNER' }
         const team = current.planning.team
-        if (team && current.planning.memberCount < (team.mode === 'auto' ? 1 : team.size))
+        if (team && current.planning.memberCount < planningMinimum(team) - 1)
           return { ...current, status: 'blocked', blockedReason: 'TEAM_UNAVAILABLE' }
         current.decisions.push(selection)
         return reserve(task, now, db, { ...plannerNode, selection: { pinned: selection.agentId } })

@@ -26,6 +26,7 @@ import { startNativePreparation } from '../nativePreparation.mts'
 import { isPlanning, plannerNode, schemaFor } from '../planner.mts'
 import { checkCandidate } from '../project.mts'
 import { contextText } from '../projectContext.mts'
+import { memberTask } from '../readBoundary.mts'
 import { recoveryPrompt, recoverySchema } from '../replan.mts'
 import { readReview } from '../review.mts'
 import { receiptId, reconcile } from '../settlement.mts'
@@ -37,9 +38,6 @@ import { compareImages, comparisonSchema, visualNode } from '../visualComparison
 import { previousFeedback, promptFor } from './promptBuilder.mts'
 import type { Services } from './services.mjs'
 
-function hasFileOperations(project: { fileOps?: unknown[] }) {
-  return Boolean(project.fileOps)
-}
 function copyFlightMetadata(
   p: FlightProgress,
   active: RecordedCall,
@@ -297,9 +295,11 @@ export function createTurnExecutor({
         }
         const usingTools = native && agent.functionCalling
         const images = usingTools || triage ? [] : ((await imagesFor?.(task, agent)) ?? [])
-        const skills = comparing || usingTools || triage || recovering ? null : await skillsFor?.(task, agent)
-        const compact =
-          native && !hasFileOperations(task.orchestration.project) && !sharedWriter(task.orchestration, node)
+        const { view, step, restricted } = memberTask(task, node)
+        const noSkills = comparing || usingTools || triage || recovering || restricted
+        const skills = noSkills ? null : await skillsFor?.(task, agent)
+        const hasOps = Boolean(task.orchestration.project?.fileOps)
+        const compact = native && !hasOps && !sharedWriter(task.orchestration, node)
         const page =
           compact && registration(agent.agentId)?.promptDialect === 'assembly' && node.duty === 'integrator'
             ? compilePage(task.orchestration, node, dependencies(task.orchestration, node), skills?.names)
@@ -327,12 +327,12 @@ export function createTurnExecutor({
                 ? assemblyPrompt(task, node, page, previousFeedback(task.orchestration, node.id))
                 : native
                   ? nativePrompt(task, node, previousFeedback(task.orchestration, node.id), skills?.names)
-                  : promptFor(task, node, agent, context))
+                  : promptFor(view, step, agent, context))
           )
         }
         function requestPrompt() {
-          if (recovering) return recoveryPrompt(task)
-          if (triage) return triagePrompt(task)
+          if (recovering) return recoveryPrompt(view)
+          if (triage) return triagePrompt(view)
           // Native steps use their own prompt builders. Give them the same bounded,
           // non-authoritative conversation references as file-block workers.
           const references =

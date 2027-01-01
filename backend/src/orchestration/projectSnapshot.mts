@@ -73,6 +73,15 @@ export async function snapshot(
   const identity = await workspaceIdentity(task.workspacePath)
   const { files, references, test, suite } = task.orchestration.project
   const state = task.orchestration
+  if (
+    state.planning?.restrictReads &&
+    (!state.planning.files.length ||
+      references.length ||
+      test ||
+      state.planning.native ||
+      state.planning.runCompanion)
+  )
+    throw problem('READ_ONLY_INTENT', '不能扩大限读任务的文件范围。', 403)
   if (!allowedConversationWrites(state.planning, files))
     throw problem('WRITE_OUT_OF_SCOPE', '计划包含只读、禁改或受保护文件。', 403)
   if (state.planning?.reviewRoot && state.planning.reviewRoot !== identity)

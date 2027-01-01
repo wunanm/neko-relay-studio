@@ -1,7 +1,12 @@
 import { constants, type Stats } from 'node:fs'
 import { lstat, open, opendir } from 'node:fs/promises'
 import path from 'node:path'
-import { commandPaths, excludedPath } from '../../../packages/protocol/index.mts'
+import {
+  commandPaths,
+  excludedPath,
+  executionIntent,
+  executionScope,
+} from '../../../packages/protocol/index.mts'
 import type { DraftInput, ReconSnapshot } from '../contracts.mjs'
 import { normalizeRelativePath, reconFileValidator, validateWorkspaceFile } from '../handoffBuilder.mts'
 import { localWorkspace, protectedFile } from '../runtimeSafety.mts'
@@ -367,8 +372,20 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
   const signal = AbortSignal.timeout(timedBudget)
   const deadline = { signal, end: start + timedBudget }
   const index = createIndex(input.command?.slice(0, 65536) ?? '', snapshot)
-  const files = requested(input)
   const p = input.planning
+  const command = input.command ?? ''
+  const restricted = executionIntent(command).readRestricted
+  const files = requested(input)
+  if (restricted) {
+    const allowed = executionScope(command).files
+    if (
+      !p?.conversationExecution ||
+      !allowed.length ||
+      allowed.length !== files.size ||
+      !allowed.every((f) => files.has(f))
+    )
+      return snapshot
+  }
   snapshot.requestedPaths = files.size
   const lines: Record<string, number> = {}
   async function probe(workspace: string) {
@@ -424,6 +441,8 @@ export async function recon(input: Partial<DraftInput>, options: Options = {}): 
     }
     await Promise.allSettled([...files].slice(0, 32).map(inspect))
     checkTime(deadline)
+    // Even the Git dirty-path probe can open unrelated files.
+    if (restricted) return
     await collect()
     if (p?.conversationExecution && p.autoScopeLimit && names.length) {
       const excluded = [...(p.forbiddenPaths ?? []), ...(p.references ?? []), ...(p.test ? [p.test] : [])]

@@ -1,3 +1,4 @@
+import { executionIntent } from './executionIntent.mts'
 import { executionScope, explicitTargets, sensitiveName } from './executionPaths.mts'
 import type { RequestOf } from './rpc.mts'
 
@@ -215,7 +216,7 @@ export function executionRequest(input: {
     planning: {
       tiered: true,
       engineering: true,
-      native,
+      native: native && !executionIntent(command).readRestricted,
       ...target,
       test: '',
       generateTests: false,

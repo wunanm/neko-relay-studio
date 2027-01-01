@@ -4,6 +4,7 @@ import { nodeEntry, projectAdapter } from './adapterCatalog.mts'
 import { businessFile } from './exploration.mts'
 import { assignOps, retainedPaths } from './fileOps.mts'
 import { sharedFiles } from './merge.mts'
+import { parallelHint, validateParallel } from './parallelAuthors.mts'
 import { names, projectPlan } from './project.mts'
 import { reservedFile } from './projectScripts.mts'
 
@@ -23,8 +24,11 @@ function error(code: string, message: string): never {
 }
 
 // A planning attempt must leave enough calls for every required contributor.
-export const planningMinimum = (team: { mode: string; size: number }) =>
-  team && team.mode !== 'auto' ? 1 + team.size : 2
+export const planningMinimum = (team: {
+  mode: string
+  size: number
+  parallelAuthors?: { minimum: number }
+}) => (team && team.mode !== 'auto' ? 1 + team.size : 1 + (team?.parallelAuthors?.minimum ?? 1))
 
 export function teamSettings(
   input: NonNullable<import('../contracts.mjs').DraftInput['team']>,
@@ -102,9 +106,11 @@ export function teamInstructions(
             : '每个文件只归一个步骤。') +
           '审查独占一个 slot。'
         : '一个步骤对应一名不同的正式成员。') +
-      (team.mode === 'auto'
-        ? `简单任务用一人，最多 ${team.size} 人。`
-        : `必须恰好 ${team.size} 人，不得减员。`),
+      (team.parallelAuthors
+        ? parallelHint
+        : team.mode === 'auto'
+          ? `简单任务用一人，最多 ${team.size} 人。`
+          : `必须恰好 ${team.size} 人，不得减员。`),
     'taskType 从 feature_development/bug_fix/refactor/testing/research/docs/integration/other 选择，difficulty 从 low/medium/high 选择。why 简述分工理由，acceptance 是 1 至 5 条可验证条件组成的字符串数组。使用中文描述分工。人数不得超出 memberCount，步骤数不得超出 callsForExecution。',
     'steps 依执行顺序列出。每项仅含 ' +
       (engineering ? 'slot、' : '') +
@@ -301,6 +307,7 @@ export function teamPlan(
   }
   if (projectMode) {
     project = applyProjectMode()
+    if (team.parallelAuthors) validateParallel(nodes, team.parallelism)
   } else if (files.length || test || references.length)
     error('PROJECT_REQUIRED', '指定交付路径时需要文件计划')
   const plan = {
@@ -326,23 +333,31 @@ export function matchTeam<T extends { agentId: string; score: number; priority: 
   nodes: StepSpec[],
   choices: T[][],
   team: { members: string[]; roles?: Record<string, string> },
-  planner?: string
+  planner?: string,
+  modelKeys?: ReadonlyMap<string, string | undefined>
 ) {
-  const ids = team.members
+  // With an explicit cross-model requirement each model is one column.
+  // Preserve the best eligible account per role, including any required planner.
+  const key = (id: string) => (modelKeys ? modelKeys.get(id) : id)
+  const ids = [...new Set(team.members.map(key).filter((k): k is string => !!k))]
   const count = nodes.length
-  const costs = choices.map((rows, i) =>
-    ids.map((id: string) => {
-      if (team.roles && Object.hasOwn(team.roles, id) && team.roles[id] !== nodes[i].duty) return Infinity
-      const row = rows.find((r) => r.agentId === id)
-      if (!row) return Infinity
-      const preference = Number.isFinite(row.priority) ? row.priority : ids.length
-      return (
+  const picks = choices.map((rows, i) => {
+    const columns = new Map<string, { cost: number; row: T }>()
+    for (const row of rows) {
+      const id = row.agentId
+      const column = key(id)
+      if (!column || !team.members.includes(id)) continue
+      if (team.roles && Object.hasOwn(team.roles, id) && team.roles[id] !== nodes[i].duty) continue
+      const preference = Number.isFinite(row.priority) ? row.priority : team.members.length
+      const cost =
         preference * (count + 1) -
         row.score -
-        (planner === id ? (count + 1) * (ids.length + 1) * (count + 1) : 0)
-      )
-    })
-  )
+        (planner === id ? (count + 1) * (team.members.length + 1) * (count + 1) : 0)
+      if (cost < (columns.get(column)?.cost ?? Infinity)) columns.set(column, { cost, row })
+    }
+    return columns
+  })
+  const costs = picks.map((columns) => ids.map((id) => columns.get(id)?.cost ?? Infinity))
   const u = Array(count + 1).fill(0),
     v = Array(ids.length + 1).fill(0)
   const owner = v.slice(),
@@ -389,7 +404,7 @@ export function matchTeam<T extends { agentId: string; score: number; priority: 
   }
   const picked = Array(count)
   for (let j = 1; j < owner.length; j++)
-    if (owner[j]) picked[owner[j] - 1] = choices[owner[j] - 1].find((r) => r.agentId === ids[j - 1])
+    if (owner[j]) picked[owner[j] - 1] = picks[owner[j] - 1].get(ids[j - 1])?.row
   if (planner && !picked.some((r) => r.agentId === planner))
     error('TEAM_ROLE_CONFLICT', '规划者无法在指定人数内承担分工')
   return picked

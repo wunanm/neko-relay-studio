@@ -1,4 +1,5 @@
 import type { ReconSnapshot } from '../contracts.mjs'
+import { labelScores } from './chineseRanking.mts'
 
 const dictionary = [
   '登录 登陆 login signin auth',
@@ -173,7 +174,7 @@ function namedExportBonus(hint: Hint, terms: Set<string>, pathHits: number) {
 }
 
 export function lookup(index: Index, terms: Set<string>, permitted: Set<string>, query: string) {
-  const matches = new Map<string, Hint>()
+  const matches: Map<string, Hint> = labelScores(index.postings, terms, permitted, query)
   const relevance = new Map<string, number>()
   const literals = new Map<string, number>()
   const pathHits = new Map<string, number>()

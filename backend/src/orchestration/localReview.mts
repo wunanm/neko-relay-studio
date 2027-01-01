@@ -8,6 +8,7 @@ export function conversationConsent(p: PlanningSettings | undefined) {
   if (!p?.conversationExecution) return {}
   return {
     forbiddenPaths: p.forbiddenPaths,
+    ...(p.restrictReads && { restrictReads: true }),
     independentReview: p.independentReview,
     requestedReviewer: p.requestedReviewer,
     autoScopeLimit: p.autoScopeLimit,

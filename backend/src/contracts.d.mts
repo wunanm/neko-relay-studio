@@ -616,6 +616,7 @@ export interface PlanningSettings {
     size: number
     members: string[]
     parallelism: number
+    parallelAuthors?: { minimum: number; distinctModels: boolean }
     alternates?: string[]
     roles?: Record<string, string>
   }
@@ -631,6 +632,7 @@ export interface PlanningSettings {
   test: string | null
   proposeFiles: boolean
   conversationExecution?: boolean
+  restrictReads?: true
   autoScopeLimit?: number
   forbiddenPaths?: string[]
   independentReview?: boolean
