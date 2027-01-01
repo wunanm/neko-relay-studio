@@ -4,6 +4,7 @@ import type { TokenCount } from '../contracts.mjs'
 import { errorInfo } from '../errorInfo.mts'
 import { validateWorkspaceFile } from '../handoffBuilder.mts'
 import { required } from '../required.mts'
+import { requestedHold } from './candidateFailure.mts'
 import { registration } from './drivers/catalog.mts'
 import type { AccountBinding, NativeRequest } from './drivers/runtime.mts'
 import { nativeBuildAccess } from './exploration.mts'
@@ -381,6 +382,9 @@ export async function runNativeStep({
     session.checkpointId = saved.workspace.checkpointId
     if (!checkpointAllowed(saved, node, inputs, session, state.planning?.discovery?.excluded ?? [], record))
       return { ...completed, status: 'failed', reason: 'WRITE_OUT_OF_SCOPE' }
+    // Preserve the receipt without requiring the worker to create a new file
+    // or complete a rename just to request a hold.
+    if (requestedHold(state, node.writeScope, completed)) return { ...completed, nativeFiles: {} }
 
     function applyResultContinueTools() {
       const turns = (state.workspaces?.[node.id]?.turns ?? 0) + 1

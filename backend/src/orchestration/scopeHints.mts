@@ -1,8 +1,82 @@
-import { excludedPath, executionTier } from '../../../packages/protocol/index.mts'
+import { excludedPath, executionText, executionTier } from '../../../packages/protocol/index.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { asksForPackageScript } from './decisionRouter.mts'
 import { allowedConversationWrites } from './executionScope.mts'
 import { companionCandidates } from './locationAdvice.mts'
+
+// Parse an imperative and its deliverable together. “创建” on a button
+// and “build” in an error report are not requests for a new resource.
+function creationClause(clause: string) {
+  // A request to split code into several named units allows a reviewed
+  // proposal. A reference to an existing split in an error report does not.
+  if (
+    /^(?:请|帮我|麻烦|再|先){0,3}(?:(?:把|将).{1,48}?)?(?:拆分为?|拆成|拆出|拆分成|拆为|分成).{0,48}?(?:两|[二三四五六七八九]|[2-9]|多个)\s*个?(?:独立的?|新的?)?(?:模块|组件|文件|脚本)$/u.test(
+      clause
+    ) &&
+    !/(?:已有|现有|原有|修复|点击|报错|失败|异常|之后|以后|不允许)/u.test(
+      clause.slice(clause.search(/拆|分成/u))
+    )
+  )
+    return true
+  const zh =
+    /^(?:请|帮我|麻烦|你|您|给我|帮忙|需要|想要|希望|能否|可以|从零|从头开始|再|顺便|另|同时|也|一并|另外|然后){0,6}((?:在|为|给|向).{1,32}?)?(?:新建|另建|创建|新增|添加|增加|编写|写|设计|生成|开发|搭建|制作|实现|做|建)\s*(.+)$/u.exec(
+      clause
+    )
+  if (zh) {
+    const [, prefix, object] = zh
+    if (/(?:点击|按下|选择|触发|点选|修复|修改|解决)/u.test(prefix ?? '')) return false
+    return /(?:文件|模块|资源|组件|页面|脚本|工具|程序|应用|项目|工程|示例|样例|模板|文档|说明书|样式表|图标|网页|网站|游戏|单测|单元测试)(?=$|吧|吗|呀|用于|用来|支持|以便|包含|放在|实现|提供|来)/u.test(
+      object
+    )
+  }
+  const en =
+    /^(?:(?:please|can you|could you|help me)\s+){0,3}(?:create|build|write|make|add|develop|generate|scaffold|implement)\s+(.+)$/iu.exec(
+      clause
+    )
+  if (!en) return false
+  const target = en[1].split(/\s+(?:for|in|with|to|that|which|using|inside|under)\s+/i)[0]
+  if (/\b(?:failed|failure|errors?|crash|click|existing)\b/i.test(target)) return false
+  return /\b(?:files?|scripts?|assets?|resources?|modules?|components?|pages?|templates?|tools?|utilities|utility|apps?|applications?|projects?|websites?|games?|examples?|documents?|tests?)\.?$/i.test(
+    target
+  )
+}
+
+// Only a current, unquoted request can opt into a reviewed creation.
+function requestsCreation(command: string) {
+  const { text, incomplete } = executionText(command)
+  if (incomplete) return false
+  const veto =
+    /(?:不要|不能|严禁|禁止|不许|无需|不必|不可|不得|别|不|do not|don't|never|without)\s*.{0,12}(?:新建|创建|新增|添加|另建|新文件|新模块|creat|add|new)/iu
+  if (veto.test(text)) return false
+  return text.split(/[，。；,;!！?？\n]|并且?|\band\b/iu).some((s) => creationClause(s.trim()))
+}
+
+export function missingEditTarget(task: JobRecord, proposed?: string[]) {
+  const { planning: p, recon } = task.orchestration
+  if (
+    !p?.conversationExecution ||
+    !p.engineering ||
+    !p.proposeFiles ||
+    p.files?.length ||
+    !recon ||
+    p.discovery ||
+    p.fileOps ||
+    p.directoryOps
+  )
+    return false
+  // Opting into checks is not a request to create arbitrary source files.
+  // Preserve the existing manifest or companion proposal as a single exception.
+  const exception = reviewedScope(task)?.file
+  if (!exception && requestsCreation(task.command)) return false
+  // A partial index can contain only the opposite state of a matched UI
+  // label. Keep its hints for inspection, never infer an edit from them.
+  if (recon.partial && !exception) return true
+  const located = (file: string) =>
+    file !== p.test &&
+    (file === exception || (!recon.partial && recon.candidatePaths.includes(file))) &&
+    allowedConversationWrites(p, [file])
+  return proposed ? !proposed.every(located) : !exception && !recon.candidatePaths.some(located)
+}
 
 function unitFile(task: JobRecord, source: string) {
   const { planning: p, recon } = task.orchestration
@@ -52,6 +126,7 @@ function proposedScope(task: JobRecord) {
   )
     return
   const refs = p.references ?? []
+  if (recon?.partial && !refs.length) return
   const eligible = (s: string) =>
     executionTier(s) === 1 && /\.[cm]?[jt]sx?$/i.test(s) && !/\.(?:test|spec|d)\./i.test(s)
   const words = new Set(task.command.match(/[A-Za-z_$][\w$]{2,}/g) ?? [])

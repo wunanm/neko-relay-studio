@@ -5,7 +5,8 @@ import { allowedConversationWrites } from './executionScope.mts'
 import { locationAdvice } from './locationAdvice.mts'
 import { escalateTriage, finishPlan, routineDraft } from './planner.mts'
 import { recon } from './recon.mts'
-import { needsUnitReview, newUnitTarget } from './scopeHints.mts'
+import { missingEditTarget, needsUnitReview, newUnitTarget } from './scopeHints.mts'
+import { fail } from './taskDefinition.mts'
 import { planningMinimum } from './team.mts'
 
 export async function prepareDecision(
@@ -32,6 +33,8 @@ export async function prepareDecision(
     dirtyPaths: [],
     headCommit: null,
   }
+  if (missingEditTarget(task))
+    fail(409, 'FILE_LOCATION_REQUIRED', '未定位到要改的文件，请补充相对路径或界面原文。')
   const createOnly =
     conversation &&
     input.team?.size === 1 &&
@@ -158,4 +161,16 @@ export function triagePrompt(task: JobRecord) {
     requiredPaths: planning.files,
     schema: triageSchema,
   })
+}
+
+export async function boundedTriage<T>(work: Promise<T> | T, signal: AbortSignal) {
+  const stop = Promise.withResolvers<{ status: 'unknown' }>()
+  const abort = () => stop.resolve({ status: 'unknown' })
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  try {
+    return await Promise.race([work, stop.promise])
+  } finally {
+    signal.removeEventListener('abort', abort)
+  }
 }

@@ -30,6 +30,7 @@ function chatInput(input: RoomRequest): ChatBody {
 import type { StoreHandle } from '../contracts.mjs'
 import { channelFiles } from './channelFiles.mts'
 import { detectRegistration } from './drivers/detectRegistration.mts'
+
 function prepareSeat(ctx: ChannelContext, id: string, input: RequestOf<'standby'>) {
   const channel = ctx.store.channel(id)
   const seat = channel.members.find((member) => member.key === input?.optionKey)
@@ -94,6 +95,8 @@ export async function channelRoute(
     const input = method === 'POST' ? read('changeRecycle') : undefined
     const archive =
       method === 'POST' &&
+      input?.action !== 'conversation' &&
+      input?.action !== 'channel' &&
       Array.isArray(input?.ids) &&
       input.ids.some((id: unknown) => typeof id === 'string' && !id.startsWith('core-'))
         ? await legacyTask?.()

@@ -1,5 +1,5 @@
 import type { ReconSnapshot } from '../contracts.mjs'
-import { labelScores } from './chineseRanking.mts'
+import { labelScores, literalTerms } from './chineseRanking.mts'
 
 const dictionary = [
   '登录 登陆 login signin auth',
@@ -174,7 +174,10 @@ function namedExportBonus(hint: Hint, terms: Set<string>, pathHits: number) {
 }
 
 export function lookup(index: Index, terms: Set<string>, permitted: Set<string>, query: string) {
-  const matches: Map<string, Hint> = labelScores(index.postings, terms, permitted, query)
+  const literalKeys = literalTerms(query, terms)
+  const eligible = (path: string, key: string, literal?: string) =>
+    permitted.has(path) && (!literal || literalKeys.has(key))
+  const matches: Map<string, Hint> = labelScores(index.postings, literalKeys, permitted, query)
   const relevance = new Map<string, number>()
   const literals = new Map<string, number>()
   const pathHits = new Map<string, number>()
@@ -200,7 +203,7 @@ export function lookup(index: Index, terms: Set<string>, permitted: Set<string>,
   for (const key of terms) {
     const seen = new Set<string>()
     for (const { path, symbol, literal, lines } of index.postings.get(key) ?? []) {
-      if (!permitted.has(path)) continue
+      if (!eligible(path, key, literal)) continue
       let hint = matches.get(path)
       if (!hint) {
         hint = { path, score: 0 }

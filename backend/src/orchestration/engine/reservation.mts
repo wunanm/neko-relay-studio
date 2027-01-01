@@ -3,7 +3,7 @@ import type { JobRecord, JobState, RuntimeMember, SqlStore, StepSpec } from '../
 import { errorInfo } from '../../errorInfo.mts'
 import { required as requireField } from '../../required.mts'
 import { budgetIssue } from '../dailyBudget.mts'
-import { registration } from '../drivers/catalog.mts'
+import { registration, triageTimeoutMs } from '../drivers/catalog.mts'
 import { toolPermissions, usesTools } from '../engineering.mts'
 import { integrationMeter } from '../integration.mts'
 import { quote, taskCommitment, toolQuote, validRates } from '../ledger.mts'
@@ -346,7 +346,7 @@ export function createReservation({
     const { grants } = limits
     const triage = isTriage(state)
     const runtime = Math.min(
-      triage ? 8000 : Infinity,
+      triage ? triageTimeoutMs(agent.agentId) : Infinity,
       maxWallMs - elapsed,
       ...grants.flatMap((g) => [g.limits.maxWallMs, Date.parse(g.expiresAt) - Date.parse(now)])
     )

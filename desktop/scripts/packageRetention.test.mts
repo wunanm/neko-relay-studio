@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { trimPackages } from '../packageRetention.mts'
+import { desktopProfile } from '../startupPolicy.mts'
 
 async function fixture(t: import('node:test').TestContext, suffix = 'win-x64.exe') {
   const base = await mkdtemp(path.join(os.tmpdir(), 'neko-retention-'))
@@ -140,3 +141,25 @@ for (const suffix of ['linux-x64.deb', 'darwin-arm64.dmg'])
     assert.equal((await readdir(path.dirname(malformed.file))).length, 3)
     assert.equal((await readdir(path.dirname(missing.file))).length, 2)
   })
+
+test('Windows startup / a redirected profile uses the actual folder without losing old package paths', async (t) => {
+  const { root, cache, seed, alias, load, obsolete, state } = await fixture(t)
+  const profile = desktopProfile(path.dirname(root), 'win32')
+  const real = await realpath(path.dirname(path.dirname(cache)))
+  assert.equal(profile, real)
+  assert.throws(() => desktopProfile('relative', 'win32'), /NEKO_HOME/)
+  const feed = await seed('2.0.0')
+  const previous = { ...state.previous, source: alias(state.previous.source) }
+  const result = await trimPackages(
+    path.join(profile, 'maintenance'),
+    { ...state, previous, source: alias(feed.source) },
+    load,
+    undefined,
+    root
+  )
+  assert.deepEqual(result, { count: 1, bytes: obsolete.version.length })
+  assert.deepEqual(
+    (await readdir(cache)).sort(),
+    [feed.sha256, state.installed, state.previous.sha256].sort()
+  )
+})

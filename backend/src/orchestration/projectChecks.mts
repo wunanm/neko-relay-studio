@@ -6,7 +6,7 @@ import type { CaseItem, JobRecord, JobState, StepSpec, TestReceipt, TurnResult }
 import { checkJavaScriptSyntax, normalizeRelativePath, parseFileBlocks } from '../handoffBuilder.mts'
 import { required } from '../required.mts'
 import { browserResult } from './browserCases.mts'
-import { unchangedSubmission } from './candidateFailure.mts'
+import { requestedHold, unchangedSubmission } from './candidateFailure.mts'
 import { companionReporter } from './companionReporter.mts'
 import { stageDirectories } from './directoryOps.mts'
 import { allowedConversationWrites } from './executionScope.mts'
@@ -25,6 +25,23 @@ export async function withScratch<T>(run: (dir: string) => Promise<T>) {
   }
 }
 
+function submissionStop(
+  node: Pick<StepSpec, 'writeScope'>,
+  result: TurnResult,
+  nativeFiles?: TurnResult['nativeFiles'],
+  task?: JobRecord
+): TurnResult | undefined {
+  if (result.status !== 'succeeded') return result
+  if (!allowedConversationWrites(task?.orchestration.planning, node.writeScope))
+    return { ...result, status: 'failed', reason: 'WRITE_OUT_OF_SCOPE' }
+  // Recognize a standalone stop response only after a settled writer call.
+  // Never promote the worker's private checkpoint or bypass a scope violation.
+  if (requestedHold(task?.orchestration, node.writeScope, result)) {
+    const outside = nativeFiles && Object.keys(nativeFiles).some((file) => !node.writeScope.includes(file))
+    return { ...result, status: 'failed', reason: outside ? 'WRITE_OUT_OF_SCOPE' : 'WORKER_REQUESTED_HOLD' }
+  }
+}
+
 export async function checkCandidate(
   node: Pick<StepSpec, 'writeScope'>,
   result: TurnResult,
@@ -34,8 +51,8 @@ export async function checkCandidate(
   python?: string,
   fileOptions?: TargetOptions
 ): Promise<TurnResult> {
-  if (!allowedConversationWrites(task?.orchestration.planning, node.writeScope))
-    return { ...result, status: 'failed', reason: 'WRITE_OUT_OF_SCOPE' }
+  const stop = submissionStop(node, result, nativeFiles, task)
+  if (stop) return stop
   let files: { path: string; content: string | null }[]
   try {
     files = nativeFiles

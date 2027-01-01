@@ -19,6 +19,7 @@ type Action = {
 type Options = {
   onChange?: () => void
   profile: string
+  configuredProfile?: string
   version: string
   config?: ReleaseConfig
   origin?: string
@@ -35,6 +36,7 @@ type Options = {
 export function maintenance({
   onChange,
   profile,
+  configuredProfile = profile,
   version,
   config,
   origin,
@@ -183,7 +185,13 @@ export function maintenance({
     if (config && !busy && !finished && !candidate && !state.pending && state.previous) {
       // Cache collection runs in the background. An explicit action waits for it
       // without competing with the initial automatic check.
-      cleanup = trimPackages(store.root, state, updates.load, candidate).then(
+      cleanup = trimPackages(
+        store.root,
+        state,
+        updates.load,
+        candidate,
+        path.join(configuredProfile, 'maintenance')
+      ).then(
         () => {},
         () => {}
       )

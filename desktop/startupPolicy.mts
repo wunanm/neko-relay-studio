@@ -1,3 +1,13 @@
+import { mkdirSync, realpathSync } from 'node:fs'
+import path from 'node:path'
+
+export function desktopProfile(directory: string, platform = process.platform) {
+  if (!path.isAbsolute(directory)) throw new Error('NEKO_HOME 需要指定绝对路径')
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  // A redirected Windows AppData path can reject exclusive temporary files on a junction.
+  return platform === 'win32' ? realpathSync.native(directory) : directory
+}
+
 // Reduce idle heap retention on macOS and Windows software rendering. Leave raster
 // concurrency, heap limits and the accelerated path unchanged.
 export const compactRenderer = [

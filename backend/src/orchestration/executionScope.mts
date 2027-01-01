@@ -32,6 +32,7 @@ export function canAutoRead(state: JobState, files: string[]) {
     state.launch?.autoStart &&
     state.launch.binding &&
     state.decisionTier === 'L1' &&
+    !state.recon?.partial &&
     p.proposeFiles &&
     !p.files.length &&
     p.autoScopeLimit === 3 &&

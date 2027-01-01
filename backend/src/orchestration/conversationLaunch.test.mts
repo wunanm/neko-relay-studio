@@ -18,8 +18,19 @@ const index = 'orchestration/channels'
 const file = 'shipping.mjs'
 const before = 'export const fee = 4\n'
 const after = 'export const fee = 8\n'
-async function setup(t: TestContext, kind = 'direct', native = true, replies = [after]) {
+const holdMarker = '<<<HOLD_FOR_CONFIRMATION>>>'
+async function setup(
+  t: TestContext,
+  kind = 'direct',
+  native = true,
+  reply: 'deliver' | 'hold' | 'unknown' | 'unchanged' = 'deliver'
+) {
   const seen: string[] = []
+  const stop = {
+    status: reply === 'unknown' ? 'unknown' : 'succeeded',
+    summary: holdMarker,
+    usage: { input: 15, output: 5 },
+  }
   const member = {
     agentId: 'codex',
     modelId: 'demo',
@@ -28,7 +39,8 @@ async function setup(t: TestContext, kind = 'direct', native = true, replies = [
     async run(req: AgentRun) {
       if (req.kind === 'consultation') return { status: 'succeeded', summary: '约定按箱计费' }
       seen.push(req.prompt)
-      const contents = replies[Math.min(seen.length, replies.length) - 1]
+      if (reply === 'hold' || reply === 'unknown') return stop
+      const contents = reply === 'unchanged' ? before : after
       return { status: 'succeeded', summary: `<<<FILE: shipping.mjs>>>\n${contents}<<<END_FILE>>>` }
     },
     ...(native && {
@@ -42,6 +54,7 @@ async function setup(t: TestContext, kind = 'direct', native = true, replies = [
         seen.push(prompt)
         assert.notEqual(native.workspacePath, workspacePath)
         native.onThread('isolated')
+        if (reply === 'hold' || reply === 'unknown') return stop
         await writeFile(path.join(native.workspacePath, file), after)
         return { status: 'succeeded', summary: '已更新运费' }
       },
@@ -131,26 +144,43 @@ for (const native of [true, false])
     assert.equal(seen.length, 1)
   })
 
-test('conversation rejects an unchanged submission and reviews only the corrected retry', async (t) => {
-  const { seen, request, launch, workspacePath } = await setup(t, 'group', false, [before, after])
-  const { task } = await launch()
-  const route = `${tasks}/${task.id}`
-  await waitFor(request, route, 'awaiting_merge_approval', 18000)
-  assert.equal(seen.length, 2)
-  assert.match(seen[1], /与原文件相同/)
-  const card = await request(`${route}/progress`)
-  assert.equal(card.hasDiff, true)
-  assert(!card.targeted.some((check: { status: string }) => check.status === 'failed'))
-  assert.equal(await readFile(path.join(workspacePath, file), 'utf8'), before)
-})
+for (const native of [true, false])
+  for (const reply of ['hold', 'unknown'] as const)
+    test(`conversation L0 / ${reply} stops once without draft or auto-repair (native=${native})`, async (t) => {
+      const { seen, request, launch, workspacePath, restart } = await setup(t, 'group', native, reply)
+      const { task } = await launch()
+      const route = `${tasks}/${task.id}`
+      const { orchestration: state } = await waitFor(request, route, 'blocked', 18000)
+      const unknown = reply === 'unknown'
+      assert.equal(state.blockedReason, unknown ? 'EXTERNAL_OUTCOME_UNKNOWN' : 'WORKER_REQUESTED_HOLD')
+      assert.equal(state.decisionTier, 'L0')
+      assert.equal(state.invocations.length, 1)
+      const [call] = state.invocations
+      assert.equal(call.status === 'unknown', unknown)
+      if (!unknown) {
+        assert.equal(call.providerCallState, 'executed')
+        assert.deepEqual(call.usage, { input: 15, output: 5 })
+      }
+      assert.equal(state.nodeStates[call.nodeId].status, 'blocked')
+      assert.equal(state.repairs?.length ?? 0, 0)
+      assert.equal(state.documents?.[file], undefined)
+      assert.equal(state.outputs?.[call.nodeId], undefined)
+      assert.equal((await request(`${route}/progress`)).hasDiff, false)
+      assert(seen[0].includes(holdMarker))
+      await restart()
+      assert.equal((await launch()).task.id, task.id)
+      assert.equal(seen.length, 1)
+      assert.equal(await readFile(path.join(workspacePath, file), 'utf8'), before)
+    })
 
-test('conversation never offers an unchanged draft for merge after the repair limit', async (t) => {
-  const { seen, request, launch, workspacePath } = await setup(t, 'group', false, [before])
+test('conversation stops on a complete unchanged draft without demanding an edit', async (t) => {
+  const { seen, request, launch, workspacePath } = await setup(t, 'group', false, 'unchanged')
   const { task } = await launch()
   const route = `${tasks}/${task.id}`
-  const { orchestration: state } = await waitFor(request, route, 'needs_revision', 18000)
-  assert.equal(state.failureReason, 'REWORK_LIMIT')
-  assert.equal(seen.length, 3)
+  const { orchestration: state } = await waitFor(request, route, 'blocked', 18000)
+  assert.equal(state.blockedReason, 'UNCHANGED_SUBMISSION')
+  assert.equal(seen.length, 1)
+  assert.equal(state.repairs?.length ?? 0, 0)
   const card = await request(`${route}/progress`)
   assert.equal(card.hasDiff, false)
   assert.equal(card.targeted[0].status, 'failed')

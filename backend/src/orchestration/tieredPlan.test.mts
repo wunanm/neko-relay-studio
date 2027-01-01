@@ -4,11 +4,10 @@ import path from 'node:path'
 import { type TestContext, test } from 'node:test'
 import type { AgentRun, JobRecord } from '../contracts.mjs'
 import { triageSchema } from './decisionRouter.mts'
-import { boundedTriage } from './engine/turnExecutor.mts'
 import { fixture, tasks, waitFor } from './fixture.mts'
 import { checkCandidate } from './project.mts'
 import { reviewerLimit } from './review.mts'
-import { triagePrompt } from './tieredPlan.mts'
+import { boundedTriage, triagePrompt } from './tieredPlan.mts'
 
 const textOnly = { textOnly: true, generateTests: false, proposeFiles: false }
 const team = { mode: 'auto', size: 1, parallelism: 1 }
@@ -31,17 +30,22 @@ const plan = {
   acceptance: ['说明原因'],
   steps: [{ goal: '说明原因', files: [] }],
 }
-async function sample(t: TestContext, answers: (object | string)[], name = 'writer-flash') {
+async function sample(
+  t: TestContext,
+  answers: (object | string)[],
+  name = 'writer-flash',
+  agentId = 'writer'
+) {
   const calls: AgentRun[] = []
   const localAgents = [
     {
-      agentId: 'writer',
+      agentId,
       modelId: name,
       health: { status: 'available' },
       capabilities: { tags: ['text'] },
       async run(req: AgentRun) {
         calls.push(req)
-        const answer = answers.shift()
+        const answer = await answers.shift()
         if (typeof answer === 'object' && 'status' in answer) return answer
         return {
           status: 'succeeded',
@@ -58,7 +62,7 @@ async function sample(t: TestContext, answers: (object | string)[], name = 'writ
       body: {
         ...input,
         mode: 'smart',
-        selection: { candidates: ['writer'] },
+        selection: { candidates: [agentId] },
         planning: { tiered: true, ...planning },
         approvalPolicy: { plan: 'required', merge: 'required' },
         budgets: { maxCalls: 5, maxWallMs: 120000 },
@@ -157,6 +161,29 @@ test('L1 sends exactly one bounded triage request and never sends the local topo
   assert.equal(calls[0].reasoningEffort, 'low')
   assert.doesNotMatch(calls[0].prompt, /secret-hidden-file/)
   assert.equal(s.invocations[0].usage.output, 10)
+})
+test('Codex L1 allows a cold CLI start and one reply within the task wall limit', async (t) => {
+  for (const maxWallMs of [120000, 6000]) {
+    const { launch, request, calls } = await sample(t, [triage, '完成'], 'gpt-codex', 'codex')
+    const { task } = await launch({}, { budgets: { maxCalls: 5, maxWallMs } })
+    const { orchestration: s } = await waitFor(request, `${tasks}/${task.id}`, 'completed')
+    assert.equal(s.plan.decisionTier, 'L1')
+    assert.equal(calls[0].timeoutMs, Math.min(maxWallMs, 45000))
+    assert.equal(calls[0].maxOutputTokens, 512)
+    assert.deepEqual(
+      calls.map((c) => c.kind),
+      ['planner', 'execution']
+    )
+  }
+})
+test('a triage deadline records an unresolved receipt without another request', async (t) => {
+  const { launch, request, calls } = await sample(t, [new Promise(() => {})], 'gpt-codex', 'codex')
+  const { task } = await launch({}, { budgets: { maxCalls: 5, maxWallMs: 1000 } })
+  const { orchestration: s } = await waitFor(request, `${tasks}/${task.id}`, 'blocked')
+  assert.equal(s.blockedReason, 'EXTERNAL_OUTCOME_UNKNOWN')
+  assert.equal(s.invocations[0].reason, 'TRIAGE_RECEIPT_TIMEOUT')
+  assert.equal(s.invocations[0].status, 'unknown')
+  assert.equal(calls.length, 1)
 })
 test('invalid L1 output spends one receipt before L2, never a second triage', async (t) => {
   const { launch, request, calls } = await sample(t, ['{bad', plan, '完成'])

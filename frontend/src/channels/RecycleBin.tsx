@@ -4,7 +4,7 @@ import { rpc } from '../services/api'
 import { DialogShell } from '../shared/DialogShell'
 
 type Item = { id: string; kind: 'task' | 'channel'; label: string; batch: string; at: string }
-type Change = { action: 'task' | 'channel' | 'project'; ids: string[]; path?: string }
+type Change = { action: 'task' | 'channel' | 'conversation' | 'project'; ids: string[]; path?: string }
 export function useRecycle(online: boolean) {
   const [items, set] = useState<Item[]>([]),
     [pending, ask] = useState<{ change: Change; title: string } | null>()
@@ -104,7 +104,9 @@ export function RecycleDialog({ bin: other }: { bin: Bin }) {
               ? `移除该目录下全部 ${person.change.ids.length} 条任务，包括搜索范围外的记录。`
               : person.change.action === 'task'
                 ? '从任务列表中移除这条任务及其专属会话。'
-                : '将此会话从列表中移除。'}
+                : person.change.action === 'conversation'
+                  ? '从消息列表中删除这个会话。关联任务仍可在「任务」中查看。'
+                  : '将此会话从列表中移除。'}
           </p>
         </>
       )}

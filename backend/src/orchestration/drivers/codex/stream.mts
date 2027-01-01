@@ -8,6 +8,7 @@ import type { Account, Message, Params } from './events.mjs'
 import type { RateLimits } from './limits.mts'
 import { resolveCodexCommand } from './limits.mts'
 import { commandReceipts, nativeEvent } from './nativeEvents.mts'
+import { textAnswer } from './receipt.mts'
 import { textCatalog } from './text.mts'
 
 // Scope the smaller prompt to standalone text tasks. Project work keeps Codex's coding instructions.
@@ -144,6 +145,7 @@ export async function codexStream({
     let closed = false,
       submitted = false,
       threadId: string | undefined,
+      requestId: string | undefined,
       usage: Usage | undefined,
       final = '',
       partial = '',
@@ -393,9 +395,12 @@ export async function codexStream({
       }
     }
     function completeTurn(p: Params) {
-      if (p.turn?.status !== 'completed') return fail(String(p.turn?.error?.message || 'Codex 未完成'))
+      if (p.turn?.status !== 'completed' || p.turn.error) return fail('Codex 未完成')
+      if (!native && (!requestId || p.turn.id !== requestId)) return fail('Codex 回执不匹配')
+      const rawResponse = native ? final || partial : textAnswer(p.turn, final || partial)
+      if (rawResponse === undefined) return fail('Codex 没有最终答复')
       const outcome = {
-        rawResponse: final || partial,
+        rawResponse,
         usage,
         ...(native && { totals }),
         model,
@@ -440,15 +445,17 @@ export async function codexStream({
       if (!submitted) return prepareTurn(msg)
       recordTurn(msg)
     }
+    const commentary = new Set<string>()
     function recordTurn(msg: Message) {
-      if (msg.id === 3 && msg.result?.turn?.id) {
-        receipts?.begin(msg.result.turn.id)
-        onRequestId?.(msg.result.turn.id)
+      if (msg.id === 3 && msg.result?.turn?.id && !requestId) {
+        requestId = msg.result.turn.id
+        receipts?.begin(requestId)
+        onRequestId?.(requestId)
       }
       const p = msg.params
       if (!p || p.threadId !== threadId) return
       if (receipts && !receipts.matches(p)) return
-
+      if (!native && ((p.turnId && p.turnId !== requestId) || (p.turn?.id && p.turn.id !== requestId))) return
       recordNative(msg, p)
       if (closed) return
       if (msg.method === 'thread/tokenUsage/updated') return recordTokens(p)
@@ -456,7 +463,13 @@ export async function codexStream({
       recordMessage(msg, p)
     }
     function recordMessage(msg: Message, p: Params) {
+      if (!native && p.item?.phase === 'commentary') {
+        if (p.item.id) commentary.add(p.item.id)
+        partial = ''
+        return
+      }
       if (msg.method === 'item/agentMessage/delta' && typeof p.delta === 'string') {
+        if (commentary.has(p.itemId)) return
         if (current !== p.itemId) {
           partial = ''
           current = p.itemId
@@ -466,9 +479,7 @@ export async function codexStream({
         onDelta?.({ type: 'message_delta', textDelta: p.delta })
       } else if (msg.method === 'item/reasoning/summaryTextDelta') {
         onDelta?.({ type: 'reasoning_delta', summaryDelta: p.delta })
-      } else if (msg.method === 'item/completed' && p.item?.type === 'agentMessage') {
-        final = p.item.text
-      }
+      } else if (msg.method === 'item/completed' && p.item?.type === 'agentMessage') final = p.item.text
     }
     if (connection) connection.listen(receive, fail)
     else required(child.stdout, 'child.stdout').setEncoding('utf8').on('data', jsonLines(receive))

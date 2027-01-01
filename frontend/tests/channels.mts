@@ -1,12 +1,13 @@
 const submit = (action: string, text = '', extra = {}) =>
   JSON.stringify({ action, text, to: '', question: '', options: [], ...extra })
-// Launch with a clean Electron runtime after building the frontend.
-import { app, BrowserWindow } from 'electron'
+
 import { strict as assert } from 'node:assert'
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+// Launch with a clean Electron runtime after building the frontend.
+import { app, BrowserWindow } from 'electron'
 import { createRelayServer } from '../../backend/src/server.mts'
 import { tcpPort } from '../../backend/src/tcpPort.mts'
 
@@ -219,7 +220,7 @@ require('electron').contextBridge.exposeInMainWorld('desktopAPI', {
     width: 1360,
     height: 860,
     useContentSize: true,
-    webPreferences: { preload, backgroundThrottling: false },
+    webPreferences: { preload, backgroundThrottling: false, offscreen: process.env.NEKO_UI_INBOX === '1' },
   })
   const wc = win.webContents
   const js = (s: string) => wc.executeJavaScript(s)
@@ -267,6 +268,7 @@ require('electron').contextBridge.exposeInMainWorld('desktopAPI', {
         `matchMedia('(max-width: 750px)').matches === ${width <= 750} && q('.n-index').clientWidth > 0`
       )
       const before = calls.length
+      if (!(await js("q('.n-access').open"))) await click('.n-access > summary')
       for (const [name, expected] of [
         ['Kimi', '还需配置 MOONSHOT_API_KEY、KIMI_MODEL、NEKO_KIMI_ENABLED'],
         ['OpenCode', '在接入配置与系统路径中未找到客户端。'],
@@ -398,6 +400,101 @@ require('electron').contextBridge.exposeInMainWorld('desktopAPI', {
       )
     }
     await start()
+    async function checkInbox() {
+      for (const name of ['排练厅预约', '水族馆读数', '星港票务', '周五圆桌']) {
+        await click('.n-index [aria-label=发起群聊]')
+        await until("all('.n-select').length===4")
+        await js(`fill('dialog input',${JSON.stringify(name)})`)
+        for (const person of ['猫猫', '小克', '小龙']) await choose('.n-select button.n-fill', person)
+        await click('.n-actions button')
+        await until(
+          `!q('dialog[open]') && q('.n-index-row .n-entry[aria-current=true] b')?.innerText===${JSON.stringify(name)}`
+        )
+      }
+      await js(
+        "q('.n-index-row:last-child .n-entry').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:innerWidth-1,clientY:innerHeight-1}))"
+      )
+      await until("!!q('.n-context')")
+      assert.ok(
+        await js(
+          "q('.n-context').getBoundingClientRect().right<=innerWidth && q('.n-context').getBoundingClientRect().bottom<=innerHeight && q('.n-entry[aria-current=true] b').innerText==='周五圆桌'"
+        )
+      )
+      await js("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))")
+      await until("!q('.n-context')")
+      await until("!!q('.n-index-row .n-entry[aria-current=true]')")
+      const selected = '.n-index-row .n-entry[aria-current=true]'
+      const title = await js("q('.n-index-row .n-entry[aria-current=true] b').innerText")
+      const present = `all('.n-index-row b').some(x=>x.innerText===${JSON.stringify(title)})`
+      await js(
+        `q('${selected}').dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'F10',shiftKey:true}))`
+      )
+      await until("document.activeElement.getAttribute('role')==='menuitem'")
+      await js(
+        "document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))"
+      )
+      await until(`!q('.n-context') && q('${selected}')===document.activeElement`)
+      await js(
+        `q('${selected}').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:176}))`
+      )
+      await until("!!q('.n-context .n-delete')")
+      if (output) {
+        wc.invalidate()
+        await delay(450)
+        writeFileSync(
+          path.join(path.dirname(output), 'chat-menu.png'),
+          (await wc.capturePage({ x: 0, y: 0, width: 312, height: 415 })).toPNG()
+        )
+      }
+      await click('.n-context .n-delete')
+      await choose('.neko-bin button', '取消')
+      await until(present)
+      await click('.n-index-row:has(.n-entry[aria-current=true]) .n-more')
+      await click('.n-context .n-delete')
+      await click('.neko-bin .bin-confirm')
+      await until(`!q('.neko-bin') && !${present}`)
+      await start()
+      await until("!!q('[aria-label=打开回收站]')")
+      assert.equal(await js(present), false)
+      await click('[aria-label=打开回收站]')
+      await choose('.neko-bin button', '恢复')
+      await until(present)
+      log('PASS conversation menu, keyboard, cancel, reload and recovery')
+
+      await choose('.n-rail button', '工友')
+      await until("!!q('.n-access') && !q('.n-access').open")
+      await click('.n-access > summary')
+      wc.invalidate()
+      await delay(500)
+      if (output)
+        writeFileSync(
+          path.join(path.dirname(output), 'connections.png'),
+          (await wc.capturePage({ x: 0, y: 0, width: 312, height: 695 })).toPNG()
+        )
+      await checkExperimentalGuides(1360, 860)
+      win.setContentSize(390, 750)
+      await choose('.n-rail button', '工友')
+      await checkExperimentalGuides(390, 750)
+      await choose('.n-rail button', '消息')
+      await delay(400)
+      await click('.n-index-row .n-more')
+      await until("!!q('.n-context .n-delete')")
+      wc.invalidate()
+      await delay(500)
+      if (output)
+        writeFileSync(path.join(path.dirname(output), 'chat-mobile.png'), (await wc.capturePage()).toPNG())
+      assert.ok(
+        await js(
+          "q('.n-context').getBoundingClientRect().right<=innerWidth && q('.n-index .n-scroll').scrollWidth <= q('.n-index .n-scroll').clientWidth+1"
+        )
+      )
+      assert.equal(calls.length, 0)
+      log('PASS responsive inbox actions with no invocation')
+    }
+    if (process.env.NEKO_UI_INBOX === '1') {
+      await checkInbox()
+      return
+    }
     // Wait for initial data and passive effects to settle before sending a single shortcut.
     await until("!!q('.n-search input') && !q('dialog[open],[role=dialog]')")
     await js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))')

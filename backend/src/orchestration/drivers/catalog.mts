@@ -20,6 +20,7 @@ export interface Registration {
   supportsSubtasks?: boolean
   promptDialect?: 'assembly' | 'markup' | 'tools'
   triageLowCost?: boolean
+  triageTimeoutMs?: number
   defaultEffort?: (model: string, planning: boolean) => string | undefined
   bayesFamily?: (
     model: string,
@@ -78,6 +79,10 @@ export const catalog: Registration[] = [
   ...opencode,
   { prefix: 'api-', chatDriver: 'desktop' },
 ]
+
+export function triageTimeoutMs(agentId: string) {
+  return registration(agentId)?.triageTimeoutMs ?? 8000
+}
 
 export function registration(agentId: string, entries = catalog) {
   return entries.find((entry) => entry.id === agentId || (entry.prefix && agentId.startsWith(entry.prefix)))

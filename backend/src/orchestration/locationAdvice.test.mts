@@ -8,7 +8,13 @@ import { canAutoRead } from './executionScope.mts'
 import { locationAdvice } from './locationAdvice.mts'
 import { planningPrompt } from './planner.mts'
 import { recon } from './recon.mts'
-import { needsUnitReview, newUnitTarget, reviewedScope, scopeGuidance } from './scopeHints.mts'
+import {
+  missingEditTarget,
+  needsUnitReview,
+  newUnitTarget,
+  reviewedScope,
+  scopeGuidance,
+} from './scopeHints.mts'
 import { triagePrompt } from './tieredPlan.mts'
 
 function request(command: string, candidates: string[], references: string[] = []) {
@@ -34,6 +40,95 @@ function request(command: string, candidates: string[], references: string[] = [
     },
   } as unknown as JobRecord
 }
+
+test('creation words in a feature name or existing defect never opt in to invented paths', () => {
+  const valid = ['src/Valid.ts']
+  for (const command of [
+    '修复拆分页面里创建按钮的颜色',
+    '拆分以后两个模块的说明文字太小，调大字号',
+    '拆分运费和计价两个模块，禁止新增文件',
+    '修复现有页面点击创建按钮时闪退的错误',
+    'Fix the build error in the existing project.',
+    '修复现有项目点击新建文件时的崩溃',
+    '新建文件按钮点了没反应，修一下',
+    '新建文件时，弹窗需要居中',
+    '在旧界面点击创建文件，修复应用崩溃',
+    '创建订单页面的字太小，请放大',
+    '把创建脚本的错误文案改成红色',
+    '弹框里添加一个红色提示',
+    '修改提示为“新建一个文件”',
+    'Update the Create new file button.',
+    'Build failed. Fix the existing script.',
+    '修复导出逻辑，请不要新建文件',
+  ]) {
+    assert.ok(missingEditTarget(request(command, [])), command)
+    const found = request(command, valid)
+    assert.equal(missingEditTarget(found, valid), false, command)
+    assert.ok(missingEditTarget(found, ['fake.js']), command)
+    assert.ok(missingEditTarget(found, [...valid, 'fake.js']), command)
+  }
+})
+
+test('explicit creation preserves reviewed proposals without granting automatic reads', () => {
+  for (const command of [
+    '拆分运费计算与发货明细两个模块，汇总明细需复用计价规则。请规划并行开发。',
+    '请把结账流程拆成两个独立组件。',
+    '帮我新建一个用于修改车速上限的文件',
+    '在这个项目里新增一个处理时间的模块',
+    '创建一个导出脚本，方便以后备份',
+    '写一份项目说明文档',
+    '给这个项目添加一张新的图标资源',
+    '新建记录按钮点击事件的脚本',
+    '新增一个文件用于记录错误和闪退',
+    '修改现有入口，并新建一个配置文件',
+    '从零搭建一个小工具',
+    'Please create a new utility module.',
+    'Write a standalone script to rename text files.',
+    'Add a new file for the sample settings.',
+    'Create a new file in the existing project.',
+    'Add a separate module for button click errors.',
+    'Build a small app to track my books.',
+  ]) {
+    const task = request(command, [])
+    assert.equal(missingEditTarget(task), false, command)
+    assert.equal(missingEditTarget(task, ['sample.js']), false, command)
+    assert.equal(canAutoRead(task.orchestration, ['sample.js']), false, command)
+  }
+})
+
+test('partial evidence cannot choose the opposite status even if the model picks its sole candidate', () => {
+  const wrong = 'dawn/Engine.ts'
+  const job = request('请修复“风机已停止”这条消息偶尔重复的问题。', [wrong])
+  const s = job.orchestration
+  s.decisionTier = 'L1'
+  assert.ok(s.recon)
+  s.recon.partial = true
+  assert.ok(missingEditTarget(job))
+  assert.ok(missingEditTarget(job, [wrong]))
+  assert.equal(canAutoRead(s, [wrong]), false)
+  assert.deepEqual(s.recon.candidatePaths, [wrong])
+  s.planning.files = [wrong]
+  assert.equal(missingEditTarget(job, [wrong]), false)
+  const fresh = request('新建一个辅助模块', [wrong])
+  assert.ok(fresh.orchestration.recon)
+  fresh.orchestration.recon.partial = true
+  assert.equal(missingEditTarget(fresh, ['fresh.ts']), false)
+})
+
+test('test preferences and script exceptions never grant arbitrary proposed implementation names', () => {
+  for (const preference of ['runCompanion', 'draftUnit'] as const) {
+    const noMatch = request('修复打印时的卡顿', [])
+    noMatch.orchestration.planning[preference] = true
+    assert.ok(missingEditTarget(noMatch))
+    const suite = request('给 decimal 补单测', ['lib/decimal.ts'])
+    suite.orchestration.planning[preference] = true
+    assert.equal(missingEditTarget(suite, ['lib/decimal.test.ts']), false)
+    assert.ok(missingEditTarget(suite, ['fake.js']))
+  }
+  const script = request('帮我加一个维护 npm 脚本', [])
+  assert.equal(missingEditTarget(script, ['package.json']), false)
+  assert.ok(missingEditTarget(script, ['fake.js']))
+})
 
 test('both planning prompts identify an existing module suite across directories, not an invented sibling', () => {
   const source = 'packages/cart/discount.ts'

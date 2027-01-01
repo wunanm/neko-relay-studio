@@ -32,7 +32,7 @@ import { readReview } from '../review.mts'
 import { receiptId, reconcile } from '../settlement.mts'
 import { leafModulePrompt, markupPacket } from '../staticContext.mts'
 import { taskOperations } from '../taskOperations.mts'
-import { triagePrompt } from '../tieredPlan.mts'
+import { boundedTriage, triagePrompt } from '../tieredPlan.mts'
 import { toolExchange } from '../toolExchange.mts'
 import { compareImages, comparisonSchema, visualNode } from '../visualComparison.mts'
 import { previousFeedback, promptFor } from './promptBuilder.mts'
@@ -143,7 +143,14 @@ export function createTurnExecutor({
     }
     const node = required(resolveNode(), '执行步骤')
     const timeoutMs = call.effectivePermissions.maxRuntimeMs
-    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 2147483647))
+    let timedOut = false
+    const timer = setTimeout(
+      () => {
+        timedOut = !controller.signal.aborted
+        controller.abort()
+      },
+      Math.min(timeoutMs, 2147483647)
+    )
     // Only provider-visible summaries belong on the timeline. No candidate code or raw model deltas.
     const terminal: TerminalEntry[] = []
     let publicSummary = '',
@@ -568,6 +575,8 @@ export function createTurnExecutor({
       finished = true
       clearTimeout(timer)
     }
+    if (triage && timedOut && result?.status === 'unknown')
+      result = { ...result, reason: 'TRIAGE_RECEIPT_TIMEOUT' }
     if (lifecycle.closed && !localCliCalls.get(call.id)?.cancelling) return
     if (
       controller.signal.aborted &&
@@ -643,16 +652,4 @@ export function createTurnExecutor({
   }
 
   return invoke
-}
-
-export async function boundedTriage<T>(work: Promise<T> | T, signal: AbortSignal) {
-  const stop = Promise.withResolvers<{ status: 'unknown' }>()
-  const abort = () => stop.resolve({ status: 'unknown' })
-  if (signal.aborted) abort()
-  else signal.addEventListener('abort', abort, { once: true })
-  try {
-    return await Promise.race([work, stop.promise])
-  } finally {
-    signal.removeEventListener('abort', abort)
-  }
 }

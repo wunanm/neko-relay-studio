@@ -67,7 +67,8 @@ export async function trimPackages(
   root: string,
   state: PackageState,
   load: ManifestLoader,
-  candidate?: { release?: { sha256?: string }; file?: string }
+  candidate?: { release?: { sha256?: string }; file?: string },
+  logicalRoot = root
 ) {
   const result = { count: 0, bytes: 0 }
   if (
@@ -80,7 +81,8 @@ export async function trimPackages(
     return result
   if (typeof state.previous.source !== 'string') return result
   await regular(root, true)
-  const logical = path.resolve(root, 'packages')
+  // Only use the original profile spelling to compare old receipts. File I/O stays under root.
+  const logical = path.resolve(logicalRoot, 'packages')
   const dir = path.join(await realpath(root), 'packages')
   await regular(dir, true)
   const matches = (file: string, declared: unknown) => aliasMatches(file, declared, logical, dir)

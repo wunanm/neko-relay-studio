@@ -546,3 +546,28 @@ test('an existing test is not opened as a new draft', async (t) => {
   )
   assert.ok(calls.every((req) => req.kind === 'planner' && !req.prompt.includes('private existing test')))
 })
+
+test('unlocated existing edits stop before a planner can invent a file', async (t) => {
+  for (const command of [
+    '帮我把气压报警的铃声改短一点，不要创建新文件',
+    '脚踏板踩一下就响两回，让它只响一次吧',
+    '请修改“新建文件”那几个字的颜色',
+  ]) {
+    await assert.rejects(run(t, command, ['chime.js'], { expect: 'awaiting_approval' }), {
+      code: 'FILE_LOCATION_REQUIRED',
+    })
+  }
+})
+
+test('a fallback plan cannot invent an implementation outside the matched candidates', async (t) => {
+  const { s, calls } = await run(t, '修复登录按钮一直闪烁的问题', ['chime.js'], { expect: 'blocked' })
+  assert.equal(s.blockedReason, 'FILE_LOCATION_REQUIRED')
+  assert.ok(!s.project)
+  assert.ok(calls.every((req) => req.kind === 'planner'))
+})
+
+test('an explicit request for a new file still accepts a proposed path for review', async (t) => {
+  const { s } = await run(t, '新建一个用于修改车速上限的文件', ['limit.js'], { expect: 'awaiting_approval' })
+  assert.deepEqual(s.project.files, ['limit.js'])
+  assert.ok(!s.project.source)
+})

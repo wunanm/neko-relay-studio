@@ -1,4 +1,5 @@
 import type { JobRecord, JobState, StepSpec } from '../contracts.mjs'
+import { holdInstructions } from './candidateFailure.mts'
 import { operationsFor } from './fileOps.mts'
 import { hasConflictMarkers, sharedWriter } from './merge.mts'
 import { dependencies, restoreOwner } from './nativeSession.mts'
@@ -35,6 +36,10 @@ export function markupIndex(files: Record<string, string>) {
 }
 
 export function nativePrompt(task: JobRecord, node: StepSpec, feedback?: string, skillNames: string[] = []) {
+  return holdInstructions(task.orchestration, node.writeScope) + nativeTask(task, node, feedback, skillNames)
+}
+
+function nativeTask(task: JobRecord, node: StepSpec, feedback: string | undefined, skillNames: string[]) {
   const s = task.orchestration
   const inputs = dependencies(s, node)
   const browserOnly =

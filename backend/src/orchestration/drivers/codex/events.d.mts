@@ -10,11 +10,12 @@ export type CommandItem = {
 }
 export type Params = {
   threadId: string
+  turnId?: string
   itemId: string
   delta: string
-  item?: CommandItem & { text: string; id: string; command: string }
+  item?: CommandItem & { text: string; id: string; command: string; phase?: string }
   tokenUsage?: { total?: { inputTokens: number; outputTokens: number; cachedInputTokens?: number } }
-  turn?: { status: string; error?: { message: string }; id: string }
+  turn?: { status: string; error?: { message: string }; id: string; items?: NonNullable<Params['item']>[] }
 }
 export type Message = {
   method?: string

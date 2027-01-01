@@ -132,6 +132,7 @@ export function createRepairFlow({
           'CLI_INTERRUPTED',
           'CLI_UNCONFIRMED',
           'CLI_INVALID_RESULT',
+          'TRIAGE_RECEIPT_TIMEOUT',
         ].includes(result.reason ?? '')
       )
         call.reason = result.reason
@@ -253,6 +254,11 @@ export function createRepairFlow({
 
     function applyValid() {
       call.reason = result?.reason ?? 'AGENT_FAILED'
+      if (call.reason === 'WORKER_REQUESTED_HOLD' || call.reason === 'UNCHANGED_SUBMISSION') {
+        state.nodeStates[node.id].status = 'blocked'
+        state.blockedReason ??= call.reason
+        return state
+      }
       if (
         call.reason === 'WRITE_OUT_OF_SCOPE' &&
         result?.proposal &&

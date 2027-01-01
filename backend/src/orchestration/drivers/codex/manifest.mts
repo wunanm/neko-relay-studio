@@ -4,6 +4,8 @@ export const entries = [
     supportsSubtasks: true,
     promptDialect: 'assembly' as const,
     triageLowCost: true,
+    // The same deadline covers CLI startup, subscription verification and the model reply.
+    triageTimeoutMs: 45000,
     async recoverReply(...args: Parameters<typeof import('./receipt.mts').recoverReply>) {
       return (await import('./receipt.mts')).recoverReply(...args)
     },

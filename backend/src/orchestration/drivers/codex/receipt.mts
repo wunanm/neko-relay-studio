@@ -28,6 +28,22 @@ import { required } from '../../../required.mts'
 import { resolveCodexCommand } from './limits.mts'
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
+type CodexTurn = NonNullable<CodexThread['turns']>[number]
+
+function finalAnswer(turn: CodexTurn) {
+  if (turn.status !== 'completed' || turn.error || !Array.isArray(turn.items)) return
+  const text = turn.items.findLast((x) => x?.type === 'agentMessage' && x.phase === 'final_answer')?.text
+  if (typeof text === 'string' && text.trim() && text.length <= 2000000) return text
+}
+
+// Legacy servers can omit phases entirely. Once the terminal packet labels
+// agent messages, its commentary must never promote a partial delta to final.
+export function textAnswer(turn: CodexTurn, streamed: string) {
+  if (Array.isArray(turn.items) && turn.items.some((x) => x?.type === 'agentMessage' && x.phase))
+    return finalAnswer(turn)
+  return streamed?.trim() ? streamed : undefined
+}
+
 export function completedTurn(thread: CodexThread, p: CodexPacket, workspacePath: string) {
   const turn = thread?.turns?.at(-1)
   if (
@@ -37,13 +53,11 @@ export function completedTurn(thread: CodexThread, p: CodexPacket, workspacePath
     !thread.cwd ||
     !path.isAbsolute(thread.cwd) ||
     path.relative(workspacePath, thread.cwd) ||
-    turn?.id !== p.requestId ||
-    turn.status !== 'completed' ||
-    turn.error
+    turn?.id !== p.requestId
   )
     return
-  const final = turn.items?.findLast((x) => x.type === 'agentMessage' && x.phase === 'final_answer')?.text
-  if (typeof final !== 'string' || !final.trim() || final.length > 2000000) return
+  const final = finalAnswer(turn)
+  if (!final) return
   const proof = p.completion
   if (proof && (proof.turnId !== turn.id || proof.hash !== sha(final))) return
   // Never substitute an interim token sample for a final meter.

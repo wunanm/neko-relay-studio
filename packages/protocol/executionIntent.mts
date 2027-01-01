@@ -25,11 +25,19 @@ const plan =
   /(?:先|只)(?:给我|出|给|提供|列|做|写|看|讨论|制定|生成|看下|看一下|要|需要|进行){0,3}(?:个|一份|一下)?(?:方案|计划|建议|思路)|\bplan only\b/iu
 const pause =
   /(?:别|不要|禁止|勿|不许|不得|不能|不准|暂不|先不|不用|无需)\s*(?:急着|马上|直接|现在|先|再)?\s*(?:动手|开始|开工|执行|动工|动笔|实施|落地|做(?=\s*(?:$|[了啊吧呀哦，。；、,;!！?？\n])))|(?:不|别|不要)急着(?:修|改|写|动)|(?:确认|同意|点头|批准|回复)(?:之?后|了)?再(?:动|改|写|执行|开始|做|开工)/u
+// Require a complete pause request. "修复暂停按钮" and quoted button
+// labels describe the product, not the user's authority to start this job.
+const defer =
+  /(?:^|[，。；、,;!！?？\n]|不过|但是|但)\s*(?:这个任务|这件事|这个|这次|这里|咱们|我们|你)?\s*(?:请|就|还是)?(?:先|暂时|稍微)?(?:把(?:这个任务|这件事|这个))?(?:放一?放|放着|放一会儿?|搁一?搁|搁置|搁着|缓一?缓|等等|等一下|等一?会儿?|稍等|暂停|暂缓|停一?停|停下)(?:一下|一会儿?|执行|处理|开工|动手|再说)?[啊呀吧了]?\s*(?=$|[，。；、,;!！?？\n])|(?:回头|晚点|稍后|过会儿?|以后|改天)再(?:说|弄|做|改|修|动手|处理|开始|执行|开工)(?=$|[了吧，。；、,;!！?？\n])/u
 function waitsForApproval(text: string) {
-  const pending = text.replace(/(?:不用|不必|无需|不需要|不要|别)\s*等(?:待)?\s*我/gu, '')
+  const pending = text.replace(
+    /(?:不用|不必|无需|不需要|不要|别)\s*再?\s*等(?:待)?\s*我(?:确认|批准|点头|同意|回复)?/gu,
+    ''
+  )
   return (
+    defer.test(pending) ||
     pause.test(pending) ||
-    /(?:等|待|经)\s*我\s*(?:先)?(?:审核|同意|确认|批准|点头|说|发话|许可|允许|回复|答复|发令|通知|一下|一会儿?|(?=$|[，。；、,;!！?？\n]))/u.test(
+    /(?:等|待|经)\s*我\s*(?:先)?(?:忙完|回来|有空|看完|想好|审核|同意|确认|批准|点头|说|发话|许可|允许|回复|答复|发令|通知|一下|一会儿?|(?=$|[，。；、,;!！?？\n]))/u.test(
       pending
     )
   )
@@ -43,6 +51,9 @@ const noRead =
 // could otherwise turn a denied target into a different filename.
 const noReadClause =
   /^(?:请|但|也|并且|且|并|务必)?\s*(?:(?:不(?:要|能|可|准|得|许|用|需要)?|别|禁止|勿|严禁)\s*(?:去|再)?(?:读写(?=\s)|读取?|访问|查看|打开|扫描|检索)(?:\s*(?:和|或|及|并|与|、)\s*(?:修改|编辑|更改|改动?|写入|写回))?|禁读|(?:do not|don't|never)\s+(?:read|access|open)(?:\s+(?:or|and)\s+(?:edit|modify|change|write))?\b)(?:\s+|(?=[a-zA-Z_./@$0-9-]))(.+?)\s*$/iu
+const noLook = /(?:别|不要|不准|不许|禁止|勿)(?:再)?看(?=$|[，。；、,;!！?？\s]|[a-zA-Z_.@])/u
+const trailingReadBan =
+  /^(.+?)\s*(?:连(?:看|读|打开)(?:一下)?(?:也|都))?(?:别|不要|不准|不许|禁止|勿)(?:再)?(?:看|读取?|查看|打开)$/u
 const directEdit =
   /^(?:请帮我|帮我|请|please\s+)?\s*(?:只|仅|只需|仅需|直接|only\s+)?(?:修改|改动?|修复?|调整|更新|编辑|edit|modify|change|update|fix)\s*[\p{L}\p{M}\p{N}._$@/\\-]+\.[\w-]+/iu
 function readBoundary(text: string) {
@@ -52,15 +63,19 @@ function readBoundary(text: string) {
   for (const value of text.split(/[，。；,;!！?？\n]/u)) {
     const clause = value.trim()
     if (!clause) continue
-    if (previousVeto && /^也(?:不要|别|不许|禁止)(?:修改|改动?|动)它$/u.test(clause)) {
+    if (previousVeto && /^也(?:不要|别|不许|禁止)(?:修改|改动?|动)它?$/u.test(clause)) {
       previousVeto = false
       continue
     }
-    const match = noReadClause.exec(clause)
+    const match = noReadClause.exec(clause) ?? trailingReadBan.exec(clause)
     if (!match) {
       // A dangling operand following a veto might belong to that list. Never
       // reinterpret it as new authority or silently discard a second veto.
-      if (noRead.test(clause) || (previousVeto && /\.[\w-]+/u.test(clause) && !directEdit.test(clause)))
+      if (
+        noRead.test(clause) ||
+        noLook.test(clause) ||
+        (previousVeto && /\.[\w-]+/u.test(clause) && !directEdit.test(clause))
+      )
         return
       instructions.push(clause)
       previousVeto = false
@@ -92,14 +107,18 @@ const review =
 const named =
   /(?:让|交给|请|找|由|叫|安排|(?:完成后|最后|再)给|@|^(?=[\p{L}\d_.-]{1,32}(?:\s|负责)))\s*@?([\p{L}\d_.-]{1,32}?)\s*(?:来|帮忙|帮我|给我|独立|再|进行|负责|做|一次|一下|交叉|最终|最后){0,5}(?:复核|复查|检查|核对|审查|评审|审核|把关|验收|看一遍|看看|review\b)/giu
 const anyPerson =
-  /^(?:独立|自己|另一个人|另一个|(?:另一位|另一名|第[二三]位|换个)(?:工友|成员|同事|人)?|第[二三]个?人|其他人|其他工友|别人|人|工友|你|再|交叉|帮我|先|再帮我|再独立|单独|重新|仔细|我|最终|最后|做|进行|请|给我|please)$/iu
+  /^(?:独立|自己|另一个人|另一人|另一个|(?:另?一位|另?一名|另一个|第[二三]位|换个)(?:工友|成员|同事|人)?|第[二三]个?人|其他人|其他工友|别人|人|工友|你|再|交叉|帮我|先|再帮我|再独立|单独|重新|仔细|我|最终|最后|做|进行|请|给我|please)$/iu
+// Timing and assignment verbs may be adjacent to a name in Chinese. Consume
+// them only in the request prefix, keeping explicit names and @mentions intact.
+const reviewPrefix =
+  /^(?:(?:再|另)?安排)?(?:(?:在|待|等)?(?:开发完成后|完成开发后|修改完成后|修改后|完成后|写完后?|改完后?|实现后|修复后))?(?:(?:再|另)?(?:安排|交给|找|由|让|叫|请))?/u
 function reviewClause(clause: string, names: Set<string>) {
   if (/(?:不用|无需|不需要|不要|别|禁止).{0,10}(?:复核|检查|复查|审查|评审|审核|把关|验收)/u.test(clause))
     return false
   let required = review.test(clause)
   for (const match of clause.trim().matchAll(named)) {
-    const person = match[1]
-    if (anyPerson.test(person)) continue
+    const person = match[0].includes('@') ? match[1] : match[1].replace(reviewPrefix, '')
+    if (!person || anyPerson.test(person)) continue
     names.add(person)
     required = true
   }
@@ -128,7 +147,7 @@ function forbiddenDirs(clause: string, directories: Set<string>) {
 }
 export function executionIntent(command: string): ExecutionIntent {
   const { text, guard: originalGuard, incomplete, quoted } = executionText(command)
-  const readRestricted = noRead.test(command) || noRead.test(originalGuard)
+  const readRestricted = noRead.test(command) || noRead.test(originalGuard) || noLook.test(originalGuard)
   const boundary = readRestricted && !incomplete && !quoted ? readBoundary(text) : undefined
   const guard = boundary?.instruction ?? originalGuard
   const directories = new Set<string>()
@@ -163,7 +182,8 @@ export function executionIntent(command: string): ExecutionIntent {
       ))
   const inspectionOnly =
     /^(?:请|帮我|请帮我)?(?:只读|只看|仅读取|仅查看)/u.test(text) &&
-    !/修改|修复|更新|优化|调整|替换|编辑|只改|只修/u.test(text)
+    !/修改|修复|更新|优化|调整|替换|编辑|只改|只修/u.test(text) &&
+    !text.split(/[，。；,;!！?？\n]/u).some((part) => directEdit.test(part.trim()))
   const mode =
     (readRestricted && !boundary) || incomplete
       ? 'clarify'

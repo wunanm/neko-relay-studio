@@ -9,7 +9,7 @@ import { discardWarmEngine, launchEngine, warmEngine } from './engineHost.mts'
 import { engineEnvironment, offlinePage, recoveryPolicy } from './engineRecovery.mts'
 import { maintenance } from './maintenance.mts'
 import { watchPreviewFailures } from './previewFailure.mts'
-import { desktopStartup } from './startupPolicy.mts'
+import { desktopProfile, desktopStartup } from './startupPolicy.mts'
 import { terminalPosition } from './terminalPosition.mts'
 import { terminals } from './terminals.mts'
 
@@ -38,9 +38,8 @@ let appBaseUrl = ''
 const previews = previewStore(() => appBaseUrl)
 
 // All desktop entry points share the same profile, origin policy and instance lock.
-const profile = process.env.NEKO_HOME || path.join(app.getPath('appData'), 'Neko Relay Studio')
-if (!path.isAbsolute(profile)) throw new Error('NEKO_HOME 需要指定绝对路径')
-mkdirSync(profile, { recursive: true, mode: 0o700 })
+const configuredProfile = process.env.NEKO_HOME || path.join(app.getPath('appData'), 'Neko Relay Studio')
+const profile = desktopProfile(configuredProfile)
 app.setPath('userData', profile)
 app.setPath('sessionData', profile)
 // Keep native crash reports local and separate across production and verification profiles.
@@ -49,6 +48,7 @@ mkdirSync(crashDirectory, { recursive: true, mode: 0o700 })
 app.setPath('crashDumps', crashDirectory)
 app.setName('Neko Relay Studio')
 const hiddenCheck = !!process.env.NEKO_HOME && process.env.NEKO_VERIFY_WINDOW === 'hidden'
+if (process.platform === 'win32' && configuredProfile !== profile) process.env.NEKO_HOME = profile
 let sessionToken =
   hiddenCheck && /^[a-f0-9]{64}$/.test(process.env.NEKO_TEST_SESSION ?? '')
     ? (process.env.NEKO_TEST_SESSION ?? randomBytes(32).toString('hex'))
@@ -279,6 +279,7 @@ async function prepareMaintenance(waitForReady?: () => Promise<void>) {
       void pushStatus('maintenanceChanged')
     },
     profile,
+    configuredProfile,
     version: app.getVersion(),
     config,
     origin,

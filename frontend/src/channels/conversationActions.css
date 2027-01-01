@@ -1,0 +1,134 @@
+.ns5 .n-index-row .n-entry {
+  padding-inline-end: 32px;
+}
+.n-index-row .n-pin,
+.n-index-row .n-more {
+  position: absolute;
+  right: 3px;
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  color: var(--fg-1);
+}
+.n-index-row .n-pin {
+  top: 5px;
+}
+.n-index-row .n-more {
+  bottom: 5px;
+}
+.n-index-row:not(:has(.n-pin)) .n-more {
+  bottom: calc(50% - 13px);
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 751px) {
+  .n-index-row:not(:hover, :focus-within) :is(.n-more, .n-pin[aria-pressed="false"]) {
+    opacity: 0;
+  }
+}
+.n-context {
+  position: fixed;
+  z-index: 200;
+  width: 154px;
+  padding: 5px;
+  background: var(--bg-2);
+  color: var(--fg-0);
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  box-shadow:
+    0 8px 28px #0003,
+    0 2px 6px #0001;
+}
+.n-context button,
+.n-connections > button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+}
+.n-context .n-delete {
+  color: var(--bad);
+}
+.n-context .n-delete:is(:focus-visible, :hover) {
+  background: #f5798518;
+}
+.n-connections {
+  margin: 16px 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--fg-1);
+  font-size: 13px;
+}
+.n-connections summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 9px;
+  cursor: pointer;
+  list-style: none;
+}
+.n-connections summary::-webkit-details-marker {
+  display: none;
+}
+.n-connections summary:hover,
+.n-connections .n-manage:hover {
+  color: var(--fg-0);
+  background: var(--bg-hover);
+}
+.n-connections .n-count {
+  min-width: 21px;
+  padding: 1px 5px;
+  color: var(--lav);
+  background: #b48cff1a;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  text-align: center;
+  border-radius: 10px;
+}
+.n-access[open] > summary > svg:last-child,
+.n-guide[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.n-guide {
+  margin: 3px 0 3px 7px;
+  border-inline-start: 1px solid var(--line-strong);
+}
+.n-guide > summary {
+  gap: 6px;
+  color: var(--fg-0);
+  padding: 8px;
+  font-weight: 500;
+}
+.n-guide .n-offline {
+  font-size: 11px;
+  color: var(--fg-1);
+}
+.n-guide:not([open]) .n-experimental,
+.n-guide[open] .n-offline {
+  display: none;
+}
+.n-guide[open] {
+  border-color: var(--lav);
+  background: var(--bg-2);
+  border-radius: 0 10px 10px 0;
+  padding-bottom: 5px;
+}
+.n-guide[open] > :not(summary) {
+  margin-inline: 11px;
+}
+.n-guide[open] > small {
+  line-height: 1.65;
+}
+.n-guide .n-btn {
+  color: var(--lav);
+}
+
+@media (max-width: 750px), (hover: none) {
+  .n-index-row .n-pin[aria-pressed="false"] {
+    display: none;
+  }
+  .n-index-row:not(:has(.n-pin[aria-pressed="true"])) .n-more {
+    width: 32px;
+    height: 36px;
+    bottom: calc(50% - 18px);
+  }
+}

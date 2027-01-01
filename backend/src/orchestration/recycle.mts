@@ -54,7 +54,7 @@ export function recycle(
     } else {
       if (
         !action ||
-        !['task', 'project', 'channel'].includes(action) ||
+        !['task', 'project', 'channel', 'conversation'].includes(action) ||
         !Array.isArray(selection) ||
         !selection.length ||
         selection.some((id) => typeof id !== 'string' || !id || id.length > 200) ||
@@ -70,16 +70,19 @@ export function recycle(
       function handleChannel() {
         const id = ids[0],
           item = db.prepare('SELECT title FROM core_channels WHERE id=?').get(id)
-        if (
-          !item ||
-          busy(id) ||
-          old.some((r) => r.kind === 'channel' && r.id === id) ||
-          db.prepare('SELECT 1 FROM channel_tasks WHERE channel_id=?').get(id)
-        )
-          reject('会话不存在、正在回复或仍有关联任务。')
+        if (!item || busy(id) || old.some((r) => r.kind === 'channel' && r.id === id))
+          reject('会话已移除或正在回复，请刷新或等回复结束。')
+        const linked = db
+          .prepare(
+            "SELECT json_extract(body,'$.orchestration.status') status FROM channel_tasks LEFT JOIN core_tasks ON task_id=core_tasks.id WHERE channel_id=?"
+          )
+          .all(id)
+        if (action === 'channel' && linked.length) reject('会话仍有关联任务。')
+        if (linked.some((row) => !idle.has(String(row.status))))
+          reject('会话中仍有任务在工作，请先停止执行。')
         add.run('channel', id, key, required(item, 'item').title, at)
       }
-      if (action === 'channel') {
+      if (action === 'channel' || action === 'conversation') {
         handleChannel()
       } else {
         const find = db.prepare(

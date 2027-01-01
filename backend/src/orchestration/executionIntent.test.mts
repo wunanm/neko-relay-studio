@@ -69,6 +69,16 @@ const questions = [
   `先不急着改 ${file}`,
   `修改 ${file}，先别“动手”`,
   `修改 ${file}，等我“点头”`,
+  'src/Dome.ts 里的余量会变成负数，得修。先放一放，等我忙完再说。',
+  `只改 ${file}，先放一放。`,
+  `修改 ${file}。等我忙完再说。`,
+  `修改 ${file}，等我回来再弄。`,
+  `只修 ${file}。这件事先搁一搁吧。`,
+  `修复 ${file}。请暂缓执行。`,
+  `修改 ${file}，先缓一缓。`,
+  `修改 ${file}，晚点再处理。`,
+  `修改 ${file}，先等等。`,
+  `不用再等我确认，但先放一放，修改 ${file}。`,
   '修改 a.ts，用户说“等我确认”',
   '“先给方案”再修改 a.ts',
   '修复 a.ts，但“只做分析”',
@@ -130,6 +140,12 @@ test('Explicit quoted filenames, current consent and instructions after copy sti
   for (const command of [
     `修改 “${file}”`,
     `不用等我确认，现在就修改 ${file}`,
+    `审批已通过，不用再等我确认。现在只改 ${file}，余量最少为 0。`,
+    `无需再等待我批准，直接修改 ${file}。`,
+    `别再等我了，现在修改 ${file}。`,
+    `修改 ${file}，修复暂停按钮。`,
+    `修改 ${file}，提示改为“先放一放，等我忙完再说”。`,
+    `改 ${file}，修复等待用户确认再提交的逻辑。`,
     `不用等我说“可以”了，直接修改 ${file}`,
     `修改 ${file}，先别动 src/Other.ts`,
     `现在就动手修改 ${file}，提示改成“先别开始”`,
@@ -144,6 +160,16 @@ test('Explicit quoted filenames, current consent and instructions after copy sti
   const rename = executionScope('请把「a.ts」改成「b.ts」')
   assert.deepEqual(rename.files, ['a.ts', 'b.ts'])
   assert.equal(rename.autoScopeLimit, 0)
+})
+test('A concrete edit after a reference is scoped independently of quoted UI text', () => {
+  const scope = executionScope(
+    '只读参考 src/Lens.ts。仅改 src/Notice.ts，弹窗内容为“请更新 src/Staff.ts 再试”。'
+  )
+  assert.deepEqual(scope.files, ['src/Notice.ts'])
+  assert.deepEqual(scope.references, ['src/Lens.ts'])
+  assert.equal(scope.autoScopeLimit, 0)
+  assert.deepEqual(executionScope('只看 src/Path.ts，仅读取示例。仅修 src/Nav.ts').files, ['src/Nav.ts'])
+  assert.deepEqual(executionScope('只读参考 src/Lens.ts，文案是“仅改 src/Notice.ts”。').files, [])
 })
 test('P0.9 / prohibition of sharing, diagnosis and planning cannot start a writer', () => {
   for (const command of noSharing) assert.equal(executionIntent(command).readRestricted, true, command)
@@ -231,13 +257,30 @@ test('P0.10 / must honor direct names, mentions and spoken review roles', () => 
     assert.equal(parseTriage(suggestion, snapshot, request(command)), null)
     assert.equal(resolveReviewer(intent, [{ id: 'codex' }, { id: 'dsh' }]).reviewerId, 'codex')
   }
-  for (const phrase of ['请另一名同事复核', '第二位工友检查', '最后换个工友检查']) {
+  for (const phrase of [
+    '请另一名同事复核',
+    '第二位工友检查',
+    '最后换个工友检查',
+    '请安排开发完成后由另一位工友独立审核全部变更',
+    '请在开发完成后独立审核全部变更',
+    '完成开发后请再安排独立审核',
+    '写完后请再找一位同事独立审查',
+    '请安排两位工友，一人开发，另一人独立审核',
+  ]) {
     const result = executionIntent(`修改 ${file}，${phrase}`)
     assert.equal(result.requireIndependentReview, true, phrase)
     assert.equal(result.reviewerName, undefined, phrase)
   }
-  for (const phrase of ['请猫猫给我复核', '完成后给猫猫检查', '让猫猫独立复核'])
+  for (const phrase of [
+    '请猫猫给我复核',
+    '完成后给猫猫检查',
+    '让猫猫独立复核',
+    '请安排开发完成后由猫猫独立审核',
+  ])
     assert.equal(executionIntent(`修改 ${file}，${phrase}`).reviewerName, '猫猫', phrase)
+  const unavailable = executionIntent(`修改 ${file}，请安排开发完成后由小龙独立审核`)
+  assert.equal(unavailable.reviewerName, '小龙')
+  assert(resolveReviewer(unavailable, [{ id: 'a' }, { id: 'b' }]).problem)
   assert.equal(executionIntent(`修改 ${file}，不需要 codex 复查`).requireIndependentReview, false)
 })
 test('P0.9 / host stops diagnosis, distribution vetoes and missing reviewers before any agent receives source', async (t) => {

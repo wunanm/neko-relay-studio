@@ -1,6 +1,6 @@
 {
   "name": "neko-gpt-relay-backend",
-  "version": "7.1.3",
+  "version": "7.1.4",
   "private": true,
   "type": "module",
   "scripts": {

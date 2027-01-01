@@ -59,7 +59,8 @@ function permitted(input: Request, snapshot: ReconSnapshot, scope: string[]) {
   if (p.conversationExecution) {
     if (executionIntent(input.command ?? '').mode !== 'edit') return false
     const denied = [...(p.forbiddenPaths ?? []), ...(p.references ?? [])]
-    if (!selected.length && (!p.autoScopeLimit || scope.length > p.autoScopeLimit)) return false
+    if (!selected.length && (snapshot.partial || !p.autoScopeLimit || scope.length > p.autoScopeLimit))
+      return false
     return (
       scope.length <= 3 &&
       scope.every(

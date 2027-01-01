@@ -37,14 +37,38 @@ test('draft / unchanged file blocks fail only for a complete delivery and cannot
   const submit = (files: Record<string, string | null>) =>
     checkCandidate({ writeScope: Object.keys(files) }, { status: 'succeeded' }, files, task)
   const unchanged = await submit(original)
-  assert.equal(unchanged.reason, 'DRAFT_CHECK_FAILED')
-  assert(checkedCandidateFailure(unchanged.reason))
+  assert.equal(unchanged.reason, 'UNCHANGED_SUBMISSION')
+  assert(!checkedCandidateFailure(unchanged.reason))
   assert(!unchanged.targetChecks?.some((c) => c.kind === 'companion'))
   assert.equal((await submit({ ...original, 'read.txt': 'new' })).reason, 'WRITE_OUT_OF_SCOPE')
   assert.equal((await submit({ 'one.txt': original['one.txt'] })).status, 'succeeded')
   const mixed = await submit({ ...original, 'one.txt': 'changed\n' })
   assert.equal(mixed.status, 'succeeded')
   assert.deepEqual(Object.keys(mixed.files ?? {}), Object.keys(original))
+})
+
+test('A hold is an exact, settled writer reply and never a file operation or scope override', async () => {
+  const task = conversation()
+  const node = { writeScope: Object.keys(original) }
+  const summary = '<<<HOLD_FOR_CONFIRMATION>>>'
+  const result = { status: 'succeeded' as const, summary }
+  const hold = await checkCandidate(node, result, undefined, task)
+  assert.equal(hold.reason, 'WORKER_REQUESTED_HOLD')
+  assert(!hold.files && !hold.checks && !hold.targetChecks)
+  assert.equal(
+    (await checkCandidate(node, result, { ...original, 'read.txt': 'bad' }, task)).reason,
+    'WRITE_OUT_OF_SCOPE'
+  )
+  assert.equal(
+    (await checkCandidate(node, result, { ...original, 'one.txt': 'new' }, task)).reason,
+    'WORKER_REQUESTED_HOLD'
+  )
+  const body = `<<<FILE: one.txt>>>\n${summary}\n<<<END_FILE>>>\n<<<FILE: two.txt>>>\ntext\n<<<END_FILE>>>`
+  assert.equal(
+    (await checkCandidate(node, { ...result, summary: body }, undefined, task)).status,
+    'succeeded'
+  )
+  assert.notEqual((await checkCandidate(node, result)).reason, 'WORKER_REQUESTED_HOLD')
 })
 
 test('draft / a subject hash alone cannot enable Diff or approve a legacy unchanged delivery', () => {

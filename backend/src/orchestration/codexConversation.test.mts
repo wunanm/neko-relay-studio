@@ -1,10 +1,10 @@
-import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { access } from 'node:fs/promises'
+import { type TestContext, test } from 'node:test'
 import { setTimeout as pause } from 'node:timers/promises'
-import { codexConversations } from './drivers/codex/conversationPool.mts'
 import { codexAgent, subscription } from './drivers/codex/agent.mts'
+import { codexConversations } from './drivers/codex/conversationPool.mts'
 import { readDecision, relayTool } from './drivers/relayTool.mts'
 
 // The child is a local JSON-RPC fixture with no inherited login or network.
@@ -39,6 +39,30 @@ lines.on('line', line => {
     if(prompt==='crash')process.exit(1)
     reply({turn:{id:'turn-'+counter}})
     if(prompt==='hang')return
+    if(prompt.startsWith('interim-')||prompt==='legacy-delta'){
+      const turnId='turn-'+counter
+      const legacy=prompt==='legacy-delta'
+      const item={id:'m',type:'agentMessage',phase:'commentary',text:'interim'}
+      if(prompt==='interim-start')send({method:'item/started',params:{threadId:thread,turnId,item}})
+      send({method:'item/agentMessage/delta',params:{threadId:thread,turnId,itemId:'m',delta:legacy?'legacy':'interim'}})
+      if(prompt==='interim-stream')send({method:'item/completed',params:{threadId:thread,turnId,item}})
+      const turn={id:turnId,status:'completed',items:prompt==='interim-only'?[item]:[]}
+      return send({method:'turn/completed',params:{threadId:thread,turn}})
+    }
+    if(prompt==='recover-final'||prompt==='wrong-turn'||prompt==='terminal-error'){
+      const turnId='turn-'+counter
+      const ended=turn=>send({method:'turn/completed',params:{threadId:thread,turn}})
+      send({method:'item/completed',params:{threadId:thread,turnId,item:{type:'agentMessage',phase:'commentary',text:'interim'}}})
+      const items=[{type:'agentMessage',phase:'final_answer',text:'verified'}]
+      if(prompt==='wrong-turn'){
+        ended({id:'other',status:'completed',items})
+        return process.stdin.destroy()
+      }
+      if(prompt==='terminal-error')return ended({id:turnId,status:'completed',error:{message:'untrusted'},items})
+      send({method:'thread/tokenUsage/updated',params:{threadId:thread,turnId,tokenUsage:{total:{inputTokens:21,outputTokens:4}}}})
+      send({method:'thread/tokenUsage/updated',params:{threadId:thread,turnId:'other',tokenUsage:{total:{inputTokens:900,outputTokens:901}}}})
+      return ended({id:turnId,status:'completed',items})
+    }
     send({method:'item/agentMessage/delta',params:{threadId:'old',itemId:'noise',delta:'stale'}})
     send({method:'item/agentMessage/delta',params:{threadId:thread,itemId:'answer',delta:prompt}})
     const report=JSON.stringify({pid:process.pid,thread,init,checks,logins,prompt,schema:params.outputSchema})
@@ -120,6 +144,31 @@ function setup(t: TestContext, idleMs = 60000) {
     return JSON.parse(answer.summary)
   }
   return { agent, sessions, paths, deltas, run, reply, starts: () => starts }
+}
+
+test('Codex recovers the acknowledged final answer and meter from matching terminal evidence', async (t) => {
+  const { run, starts } = setup(t)
+  const result = await run('recover-final')
+  assert.equal(result.status, 'succeeded')
+  assert('summary' in result)
+  assert.equal(result.summary, 'verified')
+  assert.equal(result.receipt, 'turn-1')
+  assert.deepEqual(result.usage, { input: 21, output: 4 })
+  assert.equal(starts(), 1)
+})
+test('Codex accepts a legacy unphased delta with a matching completed turn', async (t) => {
+  const { run } = setup(t)
+  const result = await run('legacy-delta')
+  assert.equal(result.status, 'succeeded')
+  assert('summary' in result)
+  assert.equal(result.summary, 'legacy')
+})
+for (const prompt of ['wrong-turn', 'terminal-error', 'interim-only', 'interim-stream', 'interim-start']) {
+  test(`Codex leaves ${prompt} unresolved without replaying a turn`, async (t) => {
+    const { run, starts } = setup(t)
+    assert.equal((await run(prompt)).status, 'unknown')
+    assert.equal(starts(), 1)
+  })
 }
 
 test('Codex transport / relay uses only the host schema on each fresh thread, with no JSON deltas', async (t) => {

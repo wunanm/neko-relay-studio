@@ -4,11 +4,10 @@ import {
   Files,
   LayoutPanelLeft,
   MessagesSquare,
-  Pin,
-  PinOff,
   Plus,
   RefreshCw,
   Search,
+  Trash2,
   Users,
   X,
 } from 'lucide-react'
@@ -35,7 +34,9 @@ import {
 import { ChannelArt } from './ChannelArt'
 import { ChannelSidebar, Portrait } from './ChannelSidebar'
 import type { ChannelTaskDraft } from './ChannelTask'
+import { ConnectionGuides } from './ConnectionGuides'
 import type { Consultations } from './Conversation'
+import { ConversationActions } from './ConversationActions'
 import { channelSessionStore } from './channelSessionStore'
 import { ExperimentalBadge } from './ExperimentalBadge'
 import { migratePreferences } from './migratePreferences'
@@ -43,6 +44,7 @@ import type { Bin } from './RecycleBin'
 import { useProjectNavigation } from './useProjectNavigation'
 import { workbenchPaneStore } from './workbenchPaneStore'
 import './shell.css'
+import './conversationActions.css'
 
 const Conversation = lazy(() => import('./Conversation').then((m) => ({ default: m.Conversation })))
 const ChannelTask = lazy(() => import('./ChannelTask').then((m) => ({ default: m.ChannelTask })))
@@ -86,16 +88,6 @@ export default function AppShell({
   const [pane] = useState(() => workbenchPaneStore(linkedTask, readPaneWidth()))
   const { openDrawer } = pane
   const { drawer, currentJob, previewJob } = useSyncExternalStore(pane.subscribe, pane.read)
-  const [checks, setChecks] = useState<Record<string, string | null>>({})
-  async function inspect(id: string) {
-    if (checks[id] === null) return
-    setChecks((old) => ({ ...old, [id]: null }))
-    const result = await channels
-      .detect(id)
-      .then((response) => response.result)
-      .catch((error: Error) => error.message)
-    setChecks((old) => ({ ...old, [id]: result }))
-  }
   function connections() {
     if (window.desktopAPI?.members) appEvents.setup.emit()
     else desk()
@@ -121,7 +113,7 @@ export default function AppShell({
       return
     }
     if (taskId) {
-      const owner = rows.find((row) => row.tasks.some((job) => job.id === taskId))
+      const owner = allRows.find((row) => row.tasks.some((job) => job.id === taskId))
       if (owner) {
         if (owner.id !== channel?.id) open(owner)
         pin(taskId)
@@ -140,8 +132,7 @@ export default function AppShell({
     search('')
     show(!job || window.matchMedia('(max-width:750px)').matches)
   }
-  const rows = stored
-    .filter((roomChannel) => !bin.channels.has(roomChannel.id))
+  const allRows = stored
     .map((roomChannel) => ({
       ...roomChannel,
       tasks: roomChannel.tasks
@@ -160,7 +151,18 @@ export default function AppShell({
         }),
     }))
     .filter((roomChannel) => !bin.removed.has(roomChannel.id) || roomChannel.tasks.length > 0)
-  const channel = rows.find((roomChannel) => roomChannel.id === id) ?? rows[0]
+  const rows = allRows.filter((item) => !bin.channels.has(item.id))
+  const visible = catalog || section === 'tasks' ? allRows : rows
+  const channel = visible.find((item) => item.id === id) ?? rows[0]
+  const nextId = rows[0]?.id ?? ''
+  useEffect(() => {
+    if (!inbox || section !== 'chats' || !bin.channels.has(id) || loading) return
+    openDrawer(undefined)
+    pane.pin(undefined)
+    jump(undefined)
+    select(nextId)
+    remember(nextId)
+  }, [bin.channels, id, inbox, section, loading, nextId, openDrawer, pane, select])
   const liveUsage = summary?.id === channel?.id ? summary : undefined
   const missing = liveUsage?.missing ?? channel?.usage.missing ?? 0
   const lookup = (id: string) => people.find((person) => person.id === id)
@@ -237,7 +239,16 @@ export default function AppShell({
       version.current++
     }
   }, [online, refresh])
-  const navigation = useProjectNavigation({ workspace, pane, rows, loading, refresh, select, remember, show })
+  const navigation = useProjectNavigation({
+    workspace,
+    pane,
+    rows: allRows,
+    loading,
+    refresh,
+    select,
+    remember,
+    show,
+  })
   function pin(jobId?: string) {
     pane.pin(jobId)
     if (jobId && catalog) {
@@ -307,7 +318,7 @@ export default function AppShell({
     show(false)
     jump(searchHit)
     search('')
-    tab('chats')
+    tab(bin.channels.has(roomChannel.id) ? 'tasks' : 'chats')
   }
   const update = useCallback(
     (roomChannel: Channel) =>
@@ -398,47 +409,33 @@ export default function AppShell({
       .includes(term)
   )
   const row = (roomChannel: Channel) => (
-    <div key={roomChannel.id} className="n-index-row">
-      <button
-        type="button"
-        className="n-row n-entry"
-        key={roomChannel.id}
-        aria-current={channel?.id === roomChannel.id}
-        onClick={() => open(roomChannel)}
-      >
-        <ChannelArt channel={roomChannel} people={people} />
-        <span className="n-fill">
-          <b className="n-cut">{roomChannel.title}</b>
-          <small className="n-cut">
-            {relays.some(
-              (relay) => relay.channelId === roomChannel.id && relay.relay.mode === 'roundtable'
-            ) ? (
-              <strong>圆桌中 · </strong>
-            ) : (
-              relays.some((relay) => relay.channelId === roomChannel.id) && <strong>代批中 · </strong>
-            )}
-            {roomChannel.legacy ? '历史任务 · ' : ''}
-            {roomChannel.last ||
-              (roomChannel.tasks[0]
-                ? coreLabel(roomChannel.tasks[0].status)
-                : roomChannel.kind === 'group'
-                  ? `${roomChannel.members.length} 位工友`
-                  : '开始私聊')}
-          </small>
-        </span>
-      </button>
-      {roomChannel.kind === 'group' && !roomChannel.legacy && (
-        <button
-          type="button"
-          className="n-pin"
-          aria-label={roomChannel.preferences?.pin ? '取消群置顶' : '群置顶'}
-          aria-pressed={!!roomChannel.preferences?.pin}
-          onClick={() => togglePin(roomChannel)}
-        >
-          {roomChannel.preferences?.pin ? <PinOff size={15} /> : <Pin size={15} />}
-        </button>
-      )}
-    </div>
+    <ConversationActions
+      key={roomChannel.id}
+      channel={roomChannel}
+      bin={bin}
+      togglePin={togglePin}
+      current={channel?.id === roomChannel.id}
+      onOpen={() => open(roomChannel)}
+    >
+      <ChannelArt channel={roomChannel} people={people} />
+      <span className="n-fill">
+        <b className="n-cut">{roomChannel.title}</b>
+        <small className="n-cut">
+          {relays.some((relay) => relay.channelId === roomChannel.id && relay.relay.mode === 'roundtable') ? (
+            <strong>圆桌中 · </strong>
+          ) : (
+            relays.some((relay) => relay.channelId === roomChannel.id) && <strong>代批中 · </strong>
+          )}
+          {roomChannel.legacy ? '历史任务 · ' : ''}
+          {roomChannel.last ||
+            (roomChannel.tasks[0]
+              ? coreLabel(roomChannel.tasks[0].status)
+              : roomChannel.kind === 'group'
+                ? `${roomChannel.members.length} 位工友`
+                : '开始私聊')}
+        </small>
+      </span>
+    </ConversationActions>
   )
   const record = catalog && (!!workspace.activeTask || (!workspace.activeText && !channel))
   const collapsed = catalog && workspace.collapsed && !!workspace.selected
@@ -447,6 +444,11 @@ export default function AppShell({
       <section className="n-index">
         <div className="n-row">
           <h2 className="n-fill">{{ chats: '消息', people: '我的工友', tasks: '全部任务' }[section]}</h2>
+          {section === 'chats' && bin.channels.size > 0 && (
+            <button type="button" aria-label="打开回收站" title="回收站" onClick={bin.open}>
+              <Trash2 size={15} />
+            </button>
+          )}
           <button type="button" aria-label="刷新会话" disabled={loading || !online} onClick={refresh}>
             <RefreshCw size={15} className={loading ? 'n-spin' : ''} />
           </button>
@@ -500,7 +502,7 @@ export default function AppShell({
                       ([driver, experimental]) => (
                         <small className="n-driver" key={driver}>
                           {driver}
-                          {experimental && <ExperimentalBadge />}
+                          {experimental && <ExperimentalBadge compact />}
                         </small>
                       )
                     )}
@@ -508,41 +510,11 @@ export default function AppShell({
                   <ChevronRight size={14} />
                 </button>
               ))}
-              {guides
-                .filter((guide) => (guide.name + guide.guide).toLowerCase().includes(term))
-                .map((guide) => (
-                  <details className={guide.experimental ? 'n-entry n-guide' : 'n-entry'} key={guide.id}>
-                    <summary>
-                      {guide.name} · 未接入{guide.experimental && <ExperimentalBadge />}
-                    </summary>
-                    <small>{guide.guide}</small>
-                    {guide.experimental && (
-                      <small id={`n-detect-${guide.id}`}>
-                        只检查本机配置或客户端路径，不验证账号，也不调用模型。
-                      </small>
-                    )}
-                    <button
-                      type="button"
-                      className="n-btn"
-                      aria-label={`检测本机接入（${guide.name}）`}
-                      aria-describedby={guide.experimental ? `n-detect-${guide.id}` : undefined}
-                      aria-disabled={checks[guide.id] === null}
-                      onClick={() => inspect(guide.id)}
-                    >
-                      检测本机接入
-                    </button>
-                    <output aria-label={`${guide.name} 本机检测结果`} aria-live="polite" aria-atomic="true">
-                      {checks[guide.id] === null ? '正在检测…' : checks[guide.id]}
-                    </output>
-                  </details>
-                ))}
-              <button type="button" className="n-btn" onClick={connections}>
-                管理接入
-              </button>
+              <ConnectionGuides guides={guides} term={term} connections={connections} />
             </>
           ) : section === 'tasks' ? (
             <Suspense fallback={<p role="status">正在打开任务列表…</p>}>
-              <TaskList {...{ term, rows, projects, bin, library, desk }} />
+              <TaskList {...{ term, rows: allRows, projects, bin, library, desk }} />
             </Suspense>
           ) : (
             <>

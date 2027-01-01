@@ -129,6 +129,55 @@ test('roundtable runs blind concurrent waves, isolates prior messages and record
   await request(url, form, 409)
   assert.equal(calls.length, 7)
 })
+test('challenge and minutes receive late evidence beyond the former 600-character cutoff', async (t) => {
+  const { request, url, ask, calls } = await setup(
+    t,
+    ({ prompt }, id) => {
+      if (prompt.includes('圆桌第一轮')) return answer(`${'甲'.repeat(690)}已做故障测试-${id}`)
+      if (prompt.includes('圆桌第二轮')) return answer(`${'乙'.repeat(690)}已做回滚演练-${id}`)
+      return answer(JSON.stringify(minutes))
+    },
+    4
+  )
+  await request(url, ask())
+  assert.equal(calls.length, 9)
+  for (const call of calls.slice(0, 8)) assert.match(call.prompt, /议题未指定篇幅时/)
+  for (const call of calls.slice(4)) {
+    for (const { id } of calls.slice(0, 4)) assert(call.prompt.includes(`已做故障测试-${id}`))
+    if (call === calls[8]) {
+      for (const { id } of calls.slice(4, 8)) assert(call.prompt.includes(`已做回滚演练-${id}`))
+    } else assert.doesNotMatch(call.prompt, /已做回滚演练/)
+  }
+})
+test('very long speeches have labelled head and tail excerpts and no unsupported omission claims', async (t) => {
+  const { request, url, ask, calls } = await setup(
+    t,
+    ({ prompt }, id) => {
+      if (prompt.includes('圆桌第一轮')) return answer(`开始-${id}${'😀'.repeat(13000)}结尾-${id}`)
+      if (prompt.includes('圆桌第二轮')) return answer(`质询-${id}`)
+      return answer(JSON.stringify(minutes))
+    },
+    4
+  )
+  await request(url, ask())
+  assert.equal(calls.length, 9)
+  for (const { prompt } of calls.slice(4)) {
+    assert(prompt.length < 30000)
+    assert.match(prompt, /省略/)
+    assert.match(prompt, /不得.*遗漏/)
+    assert.doesNotMatch(prompt, /�|\\ud[89ab][0-9a-f]{2}/i)
+    for (const { id } of calls.slice(0, 4)) {
+      assert(prompt.includes(`开始-${id}`))
+      assert(prompt.includes(`结尾-${id}`))
+    }
+  }
+})
+test('a repeated long submission is detected using its full text', async (t) => {
+  const { request, url, ask, calls } = await setup(t, (_, id) => answer(`${'甲'.repeat(900)}${id}`))
+  const { messages } = await request(url, ask())
+  assert.equal(calls.length, 6)
+  assert.equal(messages.at(-1).relay.kind, 'invalid')
+})
 test('a single four-seat wave has no artificial decision and cannot exceed its authorization', async (t) => {
   const { request, url, ask, calls } = await setup(t, (_: unknown, id: string) => answer(`我建议${id}`), 4)
   const form = ask(1, false)
