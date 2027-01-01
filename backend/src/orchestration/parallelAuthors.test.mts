@@ -184,6 +184,17 @@ for (const [count, duplicate] of [
   })
 }
 
+test('规划并行的可行性允许展示依赖图，明确指定并行席位仍是硬约束', () => {
+  const dependent = '拆分运费计算与发货明细两个模块，汇总明细需复用计价规则。请规划并行开发。'
+  assert.equal(parallelRequest(dependent), undefined)
+  assert.equal(parallelRequest('先评估并行开发的可行性。'), undefined)
+  assert.equal(parallelRequest('请设计并行开发方案，列出依赖。'), undefined)
+  assert(parallelRequest('请规划并行开发。必须由两人并行实现。'))
+  assert(parallelRequest('请规划并行开发，要求两位工友同时动手。'))
+  assert(parallelRequest('先规划并行开发，然后按计划并行开发。'))
+  assert(parallelRequest('请安排两个不同模型并行开发，最后独立审核。')?.distinctModels)
+})
+
 test('只有当前直接提出的并行开发才绑定路径和并行约束', () => {
   for (const prefix of ['并行开发', '请并行开发', '请用两个不同模型并行开发', '两位并行开发']) {
     const text = `${prefix} src/width.ts 和 src/height.ts`

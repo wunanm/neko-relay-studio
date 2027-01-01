@@ -15,7 +15,16 @@ export function parallelRequest(command: string) {
     /(?:并行|并发)(?:开发|编写|改动|修改|实现|修复)|(?:两人|两位|两个工友|两名工友|不同模型|跨模型).{0,12}(?:同时|并行)(?:动手|处理|分工|写|做)|\b(?:parallel_split|develop in parallel|parallel development)\b/iu
   const veto =
     /(?:不要|不必|不用|不需要|无需|禁止|别|避免|取消|不得|勿|不允许|不采用|不做|不要再|不再|不(?!同)).{0,12}(?:并行|并发|同时)|(?:do not|don't|avoid|no) .{0,18}parallel/iu
-  if (clauses.some((c) => veto.test(c)) || !clauses.some((c) => instruction.test(c))) return
+  // A request for a plan can expose serial dependencies for approval. An
+  // explicit headcount or a separate execution order must still bind seats.
+  const planningOnly =
+    /^\s*(?:请|帮我|请帮我)?(?:先)?(?:规划|评估|设计|分析|讨论)\s*(?:并行|并发)开发(?:的?(?:方案|可行性|计划|可能性))?\s*$/u
+  const seats = /(?:[两二三四234]\s*(?:名|位|人|个工友|个模型)|不同的?模型|跨模型|多模型)/u.test(text)
+  if (
+    clauses.some((c) => veto.test(c)) ||
+    !clauses.some((c) => instruction.test(c) && (seats || !planningOnly.test(c)))
+  )
+    return
   const distinctModels = clauses.some(
     (c) =>
       /(?:不同的?模型|跨模型|多模型|\b(?:different models|cross-model)\b)/iu.test(c) &&
