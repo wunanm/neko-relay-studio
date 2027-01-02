@@ -97,47 +97,50 @@ export function ComposerTools({ chat }: { chat: Chat }) {
         <Paperclip size={15} />
       </button>
 
-      <fieldset className="n-modes" aria-label="消息模式">
-        <button
-          type="button"
-          disabled={execution.pending}
-          aria-pressed={!executing && !memo && !chat.exploration}
-          onClick={() => {
-            if (memo) setMemo(false)
-            execution.toggle(false)
-          }}
-        >
-          讨论
-        </button>
-        {!direct && !executing && (!!chat.progressPanel || !!chat.channel.preferences?.project) && (
-          <ExplorationToggle chat={chat} />
-        )}
-        <button
-          type="button"
-          disabled={execution.pending || !!chat.materials}
-          aria-pressed={executing}
-          title="在当前会话输入需求，按回车启动工程任务。合并改动前需确认。"
-          onClick={() => execution.toggle(true)}
-        >
-          执行
-        </button>
-        {!direct && (
+      <div className="n-mode-line">
+        <fieldset className="n-modes" aria-label="消息模式">
           <button
             type="button"
-            disabled={
-              execution.pending || !!(draft.handoff || draft.resolveRound || chat.materials || attachment)
-            }
-            aria-pressed={!executing && memo}
-            title="只记在本机，不调用工友"
+            disabled={execution.pending}
+            aria-pressed={!executing && !memo && !chat.exploration}
             onClick={() => {
+              if (memo) setMemo(false)
               execution.toggle(false)
-              setMemo(!memo)
             }}
           >
-            备忘
+            讨论
           </button>
-        )}
-      </fieldset>
+          {!direct && !executing && (!!chat.progressPanel || !!chat.channel.preferences?.project) && (
+            <ExplorationToggle chat={chat} />
+          )}
+          <button
+            type="button"
+            disabled={execution.pending || !!chat.materials}
+            aria-pressed={executing}
+            title="在当前会话输入需求，按回车启动工程任务。合并改动前需确认。"
+            onClick={() => execution.toggle(true)}
+          >
+            执行
+          </button>
+          {!direct && (
+            <button
+              type="button"
+              disabled={
+                execution.pending || !!(draft.handoff || draft.resolveRound || chat.materials || attachment)
+              }
+              aria-pressed={!executing && memo}
+              title="只记在本机，不调用工友"
+              onClick={() => {
+                execution.toggle(false)
+                setMemo(!memo)
+              }}
+            >
+              备忘
+            </button>
+          )}
+        </fieldset>
+        <div className="n-context-slot" ref={chat.mountContext} />
+      </div>
       {executing && (
         <button type="button" onClick={chat.usage.open} aria-label="咨询账本" title="查看咨询账本">
           <Wallet size={15} />

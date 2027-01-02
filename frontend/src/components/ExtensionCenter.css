@@ -26,7 +26,11 @@
 .ext-dialog svg {
   color: var(--lav);
 }
-.ext-launch svg:last-child,
+.ext-launch:has(> svg:only-child) {
+  justify-content: center;
+  font-size: 13px;
+}
+.ext-launch svg:last-child:not(:first-child),
 .ext-line > :last-child {
   margin-left: auto;
 }

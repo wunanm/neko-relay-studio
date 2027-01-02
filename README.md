@@ -2,23 +2,32 @@
 
 <img src="frontend/public/sprites/star-gem.webp" width="76" alt="Neko"/>
 
-# Neko 2.1.4
+# Neko 2.1.5
 
 **在会话里和 AI 工友讨论，按回车发起修改，在右侧看清差异，再决定是否写回。**
 
-[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.4)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
+[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.5)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
 
-[![开源版本 2.1.4](https://img.shields.io/badge/Neko-2.1.4-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.4)
+[![开源版本 2.1.5](https://img.shields.io/badge/Neko-2.1.5-7852ae)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.5)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-3577b8)](#下载与升级)
 [![代码许可 MIT](https://img.shields.io/badge/code-MIT-427965)](LICENSE)
 
 </div>
 
-![左侧会话显示运费修改任务，右侧差异把每箱运费从 4 改为 8，尚未写回](docs/conversation-review.png)
+![项目会话底部的输入框，备忘右侧显示上下文占用，左侧是居中的 Agent 接入中心](docs/project-composer.png)
 
-*桌面构建 7.0.0 · 工友已完成修改，原文件还没变。右侧可以审阅差异，左侧保留未发送的草稿与附件。截图使用演示数据。*
+*桌面构建 7.1.5 · 图书馆项目使用演示数据。*
 
-## 2.1.4 有哪些变化
+## 2.1.5 有哪些变化
+
+- **在输入框旁查看上下文。** 「备忘」右侧显示上下文占用，点开可以查看明细。窄屏保留百分比，按 Esc 可关闭明细并回到入口。
+- **切换任务时能读全标题。** 任务菜单沿用工作台的深紫配色。收起时为箭头留出位置，展开后长标题自动换行。支持方向键选择、回车确认和 Esc 退出。
+- **补充需求有了更大的编辑区。** 点「补充到任务」，光标直接落在居中的对话框里。可以对照原计划编辑，查看字数和调用上限。生成的新计划仍需确认。
+- **按钮文字更清楚。** 附加资料、生成计划和发送按钮在不可用时保留清晰的浅色文字，可用时恢复粉紫色高亮。「Agent 接入中心」的图标和文字一起居中。
+
+<img src="docs/project-amend.png" alt="在居中的编辑区补充需求并查看原计划和调用上限" width="670">　<img src="docs/project-task-menu.png" alt="窄屏下展开深紫色任务菜单，长标题自动换行" width="190">
+
+### 2.1.4 的变化
 
 - **Windows 启动。** 用户数据目录通过目录联接迁到其他磁盘时，应用使用实际路径写入升级设置，仍能识别旧路径下的回退包。
 - **会话可以单独删除。** 在消息列表中右键点群聊或私聊，选择「删除会话」。窄屏点行尾的「…」，键盘可按 Shift + F10。确认后会话进入回收站，关联任务仍在「任务」里，项目文件原样保留。任务正在执行时需先停止任务，工友正在回复时请等回复结束。点消息栏上方的回收站即可恢复。
@@ -150,20 +159,20 @@
 
 ## 下载与升级
 
-**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.4/Neko-Relay-Studio-7.1.4-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.4/Neko-Relay-Studio-7.1.4-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.4/Neko-Relay-Studio-7.1.4-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.4)
+**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.5/Neko-Relay-Studio-7.1.5-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.5/Neko-Relay-Studio-7.1.5-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.5/Neko-Relay-Studio-7.1.5-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.5)
 
-**Neko 2.1.4 对应 Windows x64 桌面构建 7.1.4。** 从 2.1.3 更新后，打开「版本与数据」，确认版本从 7.1.3 变为 7.1.4。
+**Neko 2.1.5 对应 Windows x64 桌面构建 7.1.5。** 从 2.1.4 更新后，打开「版本与数据」，确认版本从 7.1.4 变为 7.1.5。
 
 **请先在「版本与数据」创建备份。** 让正在执行的任务结束或安全暂停。退出程序后另存完整资料和项目，再安装到原目录。如果从 7.0.0 升级，首次启动会迁移任务库。回到 7.0.0 时请同时恢复升级前的任务备份，提前留存新版数据。项目文件需要单独备份和恢复。[升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
 
 在下载目录打开 PowerShell，计算哈希并与下方完整值核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.1.4-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.1.5-win-x64.exe
 ```
 
 ```text
-782c4b3ba50bd4b4afb4c88ea9dde15c8699555babd0296a0b5d3c599f8fa740
+e64901377b74a04085809eaae00563a6e553ec019910458c07986870a8e46cd1
 ```
 
 这个构建使用本机测试签名，尚无 Windows 受信任发布者签名。哈希可用来核对文件是否一致。哈希不符或系统拦截时请停止安装，保留系统防护，不要导入测试签名证书。

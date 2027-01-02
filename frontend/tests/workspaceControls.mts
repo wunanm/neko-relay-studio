@@ -1,10 +1,10 @@
+import { writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import path from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { ipcMain } from 'electron'
 import { catVariants } from '../../backend/src/orchestration/drivers/antigravity/models.mts'
 import { tcpPort } from '../../backend/src/tcpPort.mts'
-import { createServer } from 'node:http'
-import { writeFile } from 'node:fs/promises'
-import { setTimeout as wait } from 'node:timers/promises'
-import path from 'node:path'
 
 export function desktopFixtures() {
   const roster = [
@@ -45,6 +45,16 @@ export type WorkspaceTools = {
 }
 export async function testMembers({ win, check, js, log }: WorkspaceTools, getChecks: () => number) {
   await check("all('.ext-launch').some(b=>b.textContent.includes('Agent 接入中心'))", 'member center loaded')
+  await check(
+    `(() => {
+      const launch = all('.ext-launch').find(b => b.textContent.includes('Agent 接入中心'))
+      const content = document.createRange()
+      content.selectNodeContents(launch)
+      const {left,right} = content.getBoundingClientRect(), box = launch.getBoundingClientRect()
+      return Math.abs(left + right - box.left - box.right) < 4
+    })()`,
+    'member icon and text are centered together'
+  )
   await js("click('.ext-launch','Agent 接入中心')")
   await check(
     "all('.mc-member').length===3 && all('.mc-antigravity img').length===1 && q('.mc-antigravity img').naturalWidth>0 && q('#mc-models').hidden && q('.mc-title small').textContent.includes('已启用 3 个连接')",

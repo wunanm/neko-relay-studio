@@ -26,11 +26,15 @@ function assignmentNote(route: Option) {
 
 export function Sheet({
   drawer,
+  className = '',
+  initialFocus,
   title,
   close,
   children,
 }: {
   drawer?: boolean
+  className?: string
+  initialFocus?: string
   title: string
   close: () => void
   children: ReactNode
@@ -38,7 +42,8 @@ export function Sheet({
   return (
     <DialogShell
       drawer={drawer}
-      className={drawer ? 'ns5 ns5-sheet n-drawer' : 'ns5 ns5-sheet'}
+      className={['ns5 ns5-sheet', drawer && 'n-drawer', className].filter(Boolean).join(' ')}
+      initialFocus={initialFocus}
       aria-label={title}
       onDismiss={close}
     >

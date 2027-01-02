@@ -1,7 +1,7 @@
+import { ChevronDown, ClipboardList } from 'lucide-react'
 import { Suspense, useState } from 'react'
-import { ClipboardList, ChevronDown } from 'lucide-react'
-import type { Chat } from './useChat'
 import { coreLabel } from '../services/core'
+import type { Chat } from './useChat'
 
 export function discussInChat(chat: Chat, note: string, image?: string) {
   const { draft, attach, openDrawer } = chat
@@ -33,22 +33,27 @@ export function TaskExecution({ chat }: { chat: Chat }) {
     <div className="n-job" data-attention={attention}>
       <div className="n-row">
         <ClipboardList size={16} aria-hidden="true" />
-        <select
-          aria-label="当前任务"
-          title={job.title}
-          className="n-fill"
-          value={job.id}
-          onChange={(event) => {
-            pin(event.target.value)
-            change({ ...draft, taskId: undefined })
-          }}
-        >
-          {channel.tasks.map((task) => (
-            <option value={task.id} key={task.id}>
-              {task.title}
-            </option>
-          ))}
-        </select>
+        <div className="n-job-choice n-fill">
+          <select
+            aria-label="当前任务"
+            title={job.title}
+            value={job.id}
+            onChange={(event) => {
+              pin(event.target.value)
+              change({ ...draft, taskId: undefined })
+            }}
+          >
+            {channel.tasks.map((task) => (
+              <option value={task.id} key={task.id}>
+                {task.title}
+              </option>
+            ))}
+          </select>
+          <span aria-hidden="true">
+            <span className="n-cut">{job.title}</span>
+            <ChevronDown size={15} />
+          </span>
+        </div>
         <button
           type="button"
           title={show ? '收起执行卡' : '展开执行卡'}

@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { ContextWindowPopover } from '../components/ContextWindowPopover'
 import type { CoreView } from '../components/CoreDesk'
 import type { Selection } from '../components/Library'
 import { DEFAULT_MODEL_CATALOG, type ModelCatalog } from '../types/relay'
 import { detail } from './api'
-import { effectiveHistory, historyBudget, receiptSummary, workspacePayload } from './workspaceEstimate'
 import type { Chat } from './useChat'
+import { effectiveHistory, historyBudget, receiptSummary, workspacePayload } from './workspaceEstimate'
 
 type Props = { chat: Chat; view: CoreView; selected: Selection['selected']; catalog?: ModelCatalog }
 
@@ -37,6 +38,7 @@ export function WorkspaceContext({ chat, view, selected, catalog = DEFAULT_MODEL
     [receipts, routeChoice, target, imagesCount]
   )
   if (
+    !chat.contextSlot ||
     !target ||
     !routeChoice ||
     !room ||
@@ -49,7 +51,8 @@ export function WorkspaceContext({ chat, view, selected, catalog = DEFAULT_MODEL
   const attached = draft.taskId === view.task.id && draft.contextAt === view.task.updatedAt
   const payload = workspacePayload(history, text, attached ? view.task : undefined, files)
   const worker = `${chat.name(target)} · ${detail(routeChoice)}`
-  return (
+  // The task pane owns the selected library items. Only the trigger moves into its composer.
+  return createPortal(
     <ContextWindowPopover
       catalog={catalog}
       model={routeChoice.modelId}
@@ -63,6 +66,7 @@ export function WorkspaceContext({ chat, view, selected, catalog = DEFAULT_MODEL
       libraryItems={library}
       lastModelUsage={report.latest}
       members={report.members}
-    />
+    />,
+    chat.contextSlot
   )
 }

@@ -1,35 +1,69 @@
 /* =========================================================================
    Antigravity 风格悬浮「上下文窗口」分项占比与缓存复用卡片
    ========================================================================= */
-.ctx-bar-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 7px;
-  margin-bottom: 7px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
+.n-tools:has(.ctx-pill-trigger) {
+  container: context-tools / inline-size;
 }
-
-.ctx-pill-trigger {
+.n-mode-line {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.n-context-slot:empty {
+  display: none;
+}
+.n-context-slot {
+  display: flex;
+  min-width: 0;
+}
+.n-tools .n-context-slot button.ctx-pill-trigger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px 0 8px;
-  border-radius: 999px;
-  background: rgba(195, 166, 255, 0.09);
-  border: 1px solid rgba(195, 166, 255, 0.2);
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lav) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--lav) 23%, transparent);
   color: var(--fg-1);
-  font-size: 11.5px;
+  font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
-.ctx-pill-trigger:hover,
-.ctx-pill-trigger.is-open {
-  background: rgba(195, 166, 255, 0.16);
-  border-color: rgba(195, 166, 255, 0.38);
+.n-tools .n-context-slot button.ctx-pill-trigger:is(:hover, .is-open) {
+  background: color-mix(in srgb, var(--lav) 14%, transparent);
+  border-color: color-mix(in srgb, var(--lav) 48%, transparent);
   color: var(--fg-0);
+}
+.ctx-pill-trigger.is-open .ctx-arrow {
+  transform: rotate(180deg);
+}
+@container context-tools (max-width: 695px) {
+  .ctx-pill-nums {
+    display: none;
+  }
+}
+@container context-tools (max-width: 400px) {
+  .ctx-pill-label span,
+  .ctx-arrow {
+    display: none;
+  }
+  .n-tools .n-context-slot button.ctx-pill-trigger {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+@container context-tools (max-width: 325px) {
+  .ctx-pill-label {
+    display: none;
+  }
+}
+@container context-tools (max-width: 310px) {
+  .n-tools .n-mode-line .n-modes :is(button, label) {
+    padding-inline: 4px;
+  }
 }
 .ctx-ring-svg {
   flex: none;
@@ -79,18 +113,19 @@
 .ctx-popover {
   position: fixed;
   z-index: 190;
-  background: rgba(24, 20, 33, 0.97);
+  background: var(--bg-2);
   backdrop-filter: blur(18px);
   border: 1px solid rgba(255, 236, 255, 0.15);
   border-radius: 16px;
   padding: 14px 15px;
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.6),
+    0 12px 30px rgba(0, 0, 0, 0.32),
     0 0 0 1px rgba(255, 255, 255, 0.03) inset;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
   color: var(--fg-0);
+  overflow-wrap: anywhere;
 }
 
 .ctx-pop-head {
@@ -100,12 +135,12 @@
   gap: 8px;
 }
 .ctx-pop-title {
-  font-size: 12px;
-  color: var(--fg-1);
-  font-weight: 500;
+  font-size: 14px;
+  color: var(--fg-0);
+  font-weight: 600;
 }
 .ctx-pop-badge {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 9px;
   border-radius: 999px;
   background: rgba(255, 236, 255, 0.07);
@@ -235,7 +270,7 @@
   border-radius: 8px;
   background: var(--bg-0);
   border: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-1);
   line-height: 1.6;
   display: flex;

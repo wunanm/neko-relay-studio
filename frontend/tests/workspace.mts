@@ -1,22 +1,25 @@
 // Launch with a clean Electron runtime after building the frontend.
 import assert from 'node:assert/strict'
-import { app, BrowserWindow } from 'electron'
-import { createRelayServer } from '../../backend/src/server.mts'
-import { desktopFixtures, testMembers, testExtensions, testScenes } from './workspaceControls.mts'
-import { tcpPort } from '../../backend/src/tcpPort.mts'
-import { watchPreviewFailures } from '../../desktop/previewFailure.mts'
 import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { setTimeout as wait } from 'node:timers/promises'
-import path from 'node:path'
 import os from 'node:os'
+import path from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import { app, BrowserWindow } from 'electron'
+import { createRelayServer } from '../../backend/src/server.mts'
+import { tcpPort } from '../../backend/src/tcpPort.mts'
+import { watchPreviewFailures } from '../../desktop/previewFailure.mts'
+import { desktopFixtures, testExtensions, testMembers, testScenes } from './workspaceControls.mts'
+
 app.disableHardwareAcceleration()
 const folder = mkdtempSync(path.join(os.tmpdir(), 'neko-workspace-'))
 app.setPath('userData', folder)
 process.env.NEKO_HOME = process.env.HOME = process.env.USERPROFILE = folder
 app.on('window-all-closed', () => {})
+
 import type { WorkspaceTools } from './workspaceControls.mts'
+
 const out: Array<string> = [],
   log = async (msg: string) => {
     out.push(msg)
@@ -83,9 +86,21 @@ async function createLinkedTask(
 
 async function testEstimate({ js, check, win }: WorkspaceTools, mode: string) {
   await check(
-    "!!q('.n-task-tools .ctx-pill-trigger:enabled')",
-    'context estimate available for a named member'
+    `all('.ctx-pill-trigger').length === 1 &&
+      !q('.n-task-tools .ctx-pill-trigger') &&
+      !!q('.n-compose .n-modes + .n-context-slot .ctx-pill-trigger:enabled') &&
+      q('.n-modes button:last-child')?.textContent.includes('备忘')`,
+    'one context estimate follows Memo inside the composer'
   )
+  const aligned = `(()=>{
+    const memo=q('.n-modes button:last-child').getBoundingClientRect()
+    const pill=q('.ctx-pill-trigger').getBoundingClientRect()
+    const row=q('.n-tools')
+    return pill.width>0 && memo.width>0 && pill.left>=memo.right && pill.left-memo.right<20 &&
+      Math.abs((pill.top+pill.bottom)-(memo.top+memo.bottom))<4 &&
+      row.scrollWidth<=row.clientWidth+1
+  })()`
+  await check(aligned, 'context and Memo share a line')
   await js("q('.ctx-pill-trigger').click()")
   await check(
     "q('.ctx-popover')?.innerText.includes('本地估算') && q('.ctx-popover').innerText.includes('小龙') && !q('.ctx-popover').innerText.includes('本地压缩')",
@@ -100,6 +115,17 @@ async function testEstimate({ js, check, win }: WorkspaceTools, mode: string) {
     await check(
       "innerWidth===560 && (()=>{const p=q('.ctx-popover'),r=p.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&p.scrollWidth<=p.clientWidth+1})()",
       'estimate stays inside a narrow viewport'
+    )
+    win.setContentSize(390, 720)
+    await check(`innerWidth===390 && ${aligned}`, 'narrow composer keeps the estimate next to Memo')
+    await check(
+      `(()=>{
+        const panel=q('.ctx-popover').getBoundingClientRect()
+        const pill=q('.ctx-pill-trigger').getBoundingClientRect()
+        return panel.left>=0 && panel.right<=innerWidth && panel.top>=0 && panel.bottom<=innerHeight &&
+          (panel.bottom<=pill.top || panel.top>=pill.bottom)
+      })()`,
+      'context panel avoids its trigger when the toolbar wraps'
     )
     win.setContentSize(1380, 860)
     await check('innerWidth===1380', 'estimate returns to desktop size')
@@ -179,6 +205,16 @@ async function testConsultation(tools: WorkspaceTools, task: { id: string }) {
   await check("!!q('.n-compose .n-primary:enabled')", 'composer ready for a second request')
   await js("click('.n-task-tools button','资料库')")
   await check("!!q('.n-task-library input[type=file]')", 'project library opens beside the composer')
+  await check(
+    `(() => {
+      const action = q('.ns5-sheet .n-primary:disabled')
+      if (!action) return false
+      const style = getComputedStyle(action)
+      return style.opacity === '1' && parseFloat(style.fontSize) >= 14 &&
+        style.backgroundImage === 'none' && style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+    })()`,
+    'empty library shows a readable disabled action without dimming its label'
+  )
   await js(
     `(()=>{const dt=new DataTransfer();dt.items.add(new File(['仅供本轮引用的蓝莓果酱'], 'memo.txt'));const target=q('.n-task-library input[type=file]');target.files=dt.files;target.dispatchEvent(new Event('change',{bubbles:true}))})()`
   )
@@ -223,6 +259,15 @@ async function testConsultation(tools: WorkspaceTools, task: { id: string }) {
   await check(
     "q('textarea[aria-label=补充需求]')?.value==='再提供两个副标题' && !!q('.ns5-sheet .n-primary:enabled')",
     'amendment prefilled from current draft'
+  )
+  await check(
+    `(() => {
+      const note = q('textarea[aria-label=补充需求]'), panel = note.closest('dialog')
+      return document.activeElement === note && note.clientHeight >= 176 &&
+        note.clientWidth >= panel.clientWidth * .85 && panel.scrollWidth <= panel.clientWidth &&
+        Math.abs(innerWidth / 2 - panel.getBoundingClientRect().x - panel.offsetWidth / 2) < 2
+    })()`,
+    'amendment editor fills the centered dialog and receives focus'
   )
   await js("q('.ns5-sheet .n-primary').click()")
   await check(

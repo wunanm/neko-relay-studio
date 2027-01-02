@@ -1,4 +1,4 @@
-import { ChevronRight, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { estimateHarnessOverhead, resolveContextWindow } from '../services/context'
@@ -190,23 +190,35 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
   useLayoutEffect(() => {
     if (!open || !panelRef.current || !triggerRef.current) return
     const panel = panelRef.current
+    const trigger = triggerRef.current
+    const viewport = window.visualViewport
     const position = () => {
-      if (!triggerRef.current) return
-      const rect = triggerRef.current.getBoundingClientRect()
-      const width = Math.min(366, window.innerWidth - 16)
-      const spaceAbove = rect.top
-      const spaceBelow = window.innerHeight - rect.bottom
+      const rect = trigger.getBoundingClientRect()
+      if (!rect.width || !rect.height) {
+        // A narrow workbench can replace the entire conversation with its task pane.
+        setOpen(false)
+        return
+      }
+      const left = viewport?.offsetLeft ?? 0
+      const top = viewport?.offsetTop ?? 0
+      const right = left + (viewport?.width ?? window.innerWidth)
+      const width = Math.min(366, right - left - 16)
+      const spaceAbove = rect.top - top
+      const spaceBelow = top + (viewport?.height ?? window.innerHeight) - rect.bottom
       const above = spaceAbove > 340 || spaceAbove >= spaceBelow
       panel.style.width = `${width}px`
-      panel.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`
-      panel.style.maxHeight = `${Math.max(0, Math.min(580, (above ? spaceAbove : spaceBelow) - 14))}px`
+      panel.style.left = `${Math.max(left + 8, Math.min(rect.left, right - width - 8))}px`
+      panel.style.maxHeight = `${Math.max(0, Math.min(580, (above ? spaceAbove : spaceBelow) - 16))}px`
       panel.style.top = above ? 'auto' : `${rect.bottom + 8}px`
       panel.style.bottom = above ? `${window.innerHeight - rect.top + 8}px` : 'auto'
     }
     position()
     const observer = new ResizeObserver(position)
-    const composer = triggerRef.current.closest('.n-task-tools')
+    observer.observe(trigger)
+    const composer = trigger.closest('.n-compose')
     if (composer) observer.observe(composer)
+    const toolbar = trigger.closest('.n-tools')
+    if (toolbar) for (const child of toolbar.children) observer.observe(child)
 
     const away = (e: Event) => {
       const node = e.target as Node
@@ -229,6 +241,8 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
     document.addEventListener('keydown', onKey, true)
     window.addEventListener('resize', position)
     window.addEventListener('scroll', position, true)
+    viewport?.addEventListener('resize', position)
+    viewport?.addEventListener('scroll', position)
     return () => {
       observer.disconnect()
       document.removeEventListener('focusin', away, true)
@@ -237,6 +251,8 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
       document.removeEventListener('keydown', onKey, true)
       window.removeEventListener('resize', position)
       window.removeEventListener('scroll', position, true)
+      viewport?.removeEventListener('resize', position)
+      viewport?.removeEventListener('scroll', position)
     }
   }, [open])
 
@@ -245,19 +261,22 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
   const circ = 2 * Math.PI * r
   const dashOffset = circ * (1 - Math.max(0.04, usedRatio))
 
+  const usage = `≈${fmtTok(totalUsed)} / ${fmtCap(windowLimit)}`
+  const summary = `上下文窗口 · ${usage} · ${usedPctStr}`
   return (
-    <div className="ctx-bar-wrap">
+    <>
       <button
         type="button"
         ref={triggerRef}
         className={`ctx-pill-trigger ${open ? 'is-open' : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-label={summary}
         onClick={() => setOpen((v) => !v)}
-        title="点击查看上下文窗口分项占用与缓存复用明细"
+        title={`${summary}，查看分项占用与缓存复用明细`}
       >
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" className="ctx-ring-svg">
-          <circle cx="7" cy="7" r={r} fill="none" stroke="rgba(255,236,255,0.14)" strokeWidth="2" />
+          <circle cx="7" cy="7" r={r} fill="none" stroke="currentColor" strokeOpacity="0.5" strokeWidth="2" />
           <circle
             cx="7"
             cy="7"
@@ -271,12 +290,12 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
             transform="rotate(-90 7 7)"
           />
         </svg>
-        <span>上下文窗口</span>
-        <b className="ctx-pill-nums">
-          ≈{fmtTok(totalUsed)} / {fmtCap(windowLimit)}
-        </b>
+        <span className="ctx-pill-label">
+          上下文<span>窗口</span>
+        </span>
+        <b className="ctx-pill-nums">{usage}</b>
         <span className="ctx-pill-pct">{usedPctStr}</span>
-        <span style={{ opacity: 0.65, fontSize: 10 }}>▾</span>
+        <ChevronDown size={13} aria-hidden="true" className="ctx-arrow" />
       </button>
 
       {open &&
@@ -309,9 +328,7 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
                   ? `超出 ${fmtTok(totalUsed - windowLimit)}`
                   : `预计使用 ${usedPctStr}`}
               </strong>
-              <span>
-                ≈{fmtTok(totalUsed)} / {fmtCap(windowLimit)}
-              </span>
+              <span>{usage}</span>
             </div>
 
             {/* 多彩分段占比条 */}
@@ -455,6 +472,6 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
           </div>,
           popoverHost(triggerRef.current)
         )}
-    </div>
+    </>
   )
 }

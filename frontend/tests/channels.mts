@@ -1182,6 +1182,21 @@ require('electron').contextBridge.exposeInMainWorld('desktopAPI', {
     assert.equal(response.status, 201, JSON.stringify(payload).slice(0, 200))
     await start()
     await until("all('.n-job option').some(x=>x.innerText.includes('源码预览'))")
+    assert.equal(await js("getComputedStyle(q('.n-job select')).appearance"), 'base-select')
+    assert.ok(
+      await js(`(() => {
+        const label = q('.n-job-choice .n-cut')
+        const icon = q('.n-job-choice svg').getBoundingClientRect()
+        return getComputedStyle(label).textOverflow === 'ellipsis'
+          && icon.width > 0 && icon.left >= label.getBoundingClientRect().right
+          && icon.right <= q('.n-job-choice').getBoundingClientRect().right
+      })()`),
+      'task picker keeps the arrow visible beside the truncated title'
+    )
+    assert.equal(
+      await js("getComputedStyle(q('.n-job select'),'::picker(select)').appearance"),
+      'base-select'
+    )
     await js(`fill('.n-job select',${JSON.stringify(payload.task.id)})`)
     await choose('.n-grid button', '文件')
     await until('!!q(\'.n-tree button[title="demo.ts"]\')')

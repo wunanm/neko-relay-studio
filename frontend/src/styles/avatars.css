@@ -209,11 +209,6 @@
 .composer .compose-actions {
   margin: 4px 0 0;
 }
-.composer .ctx-bar-wrap {
-  padding: 0;
-  margin-bottom: 6px;
-  border: none;
-}
 .chat-scope {
   margin-top: 6px;
   font-size: 11.5px;
@@ -240,13 +235,6 @@
   margin-right: 8px;
 }
 @container (min-width: 700px) {
-  .composer:not(
-      :has(.lib-chip, .library details[open], [role="alert"], .library .lib-bar button:nth-child(3))
-    )
-    .ctx-bar-wrap {
-    float: right;
-    margin-left: 8px;
-  }
   .composer .rich-input {
     clear: none;
   }
@@ -283,12 +271,6 @@
   .composer .ctx-hist-meta {
     display: none;
   }
-  .composer .ctx-bar-wrap {
-    gap: 4px;
-  }
-  .composer .ctx-pill-trigger {
-    padding-inline: 6px;
-  }
   .thread {
     padding: 10px;
   }
@@ -321,11 +303,6 @@
 .chat-scope[open] summary span::after {
   content: " ▾";
 }
-/* Keep the context controls above the full-width drop target in the shared toolbar. */
-.composer .ctx-bar-wrap {
-  position: relative;
-  z-index: 1;
-}
 .ctx-popover {
   outline: none;
   font-size: 12px;
@@ -340,7 +317,7 @@
 }
 .ctx-popover .ctx-source {
   color: var(--fg-1);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.6;
 }
 .ctx-popover .ctx-pop-usage,

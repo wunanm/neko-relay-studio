@@ -27,12 +27,13 @@
   gap: 4px;
   font-size: 12px;
 }
-.ns5 .n-task-tools button {
-  font-size: 12px;
-  padding: 3px 6px;
+/* Toolbar labels must not recolor actions inside a nested dialog. */
+.ns5 .n-task-tools > button {
+  font-size: 13px;
+  padding: 4px 8px;
   color: var(--lav);
 }
-.n-task-tools strong {
+.n-task-tools > strong {
   color: var(--fg-1);
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -45,12 +46,161 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.n-task-tools .n-cut {
+.n-task-tools > .n-cut {
   max-width: 100%;
 }
 .n-task-library .library {
   position: static;
+  font-size: 14px;
+  color: var(--fg-0);
+  margin: 0;
+}
+.n-task-library .library > .lib-bar {
+  gap: 8px;
+}
+.n-task-library .library > .lib-bar button {
+  padding: 7px 12px;
+  font-size: 14px;
+  min-height: 36px;
+  background: var(--bg-3);
+}
+.n-task-library .library > .lib-bar button:hover:enabled {
+  border-color: var(--lav);
+}
+.n-task-library .library > .lib-bar .lib-chip {
+  color: var(--mint);
 }
 .n-task-library .library details {
   max-width: 100%;
+  margin-top: 12px;
+}
+.n-task-library .library summary {
+  margin: 0;
+  padding-block: 5px;
+}
+.n-task-library .lib-panel {
+  background: var(--bg-1);
+  font-size: 13px;
+  padding: 12px;
+}
+.ns5-sheet.n-task-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 92vw);
+  padding: 0;
+  max-height: min(90dvh, 820px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  --inset: clamp(16px, 3vw, 24px);
+}
+.ns5-sheet.n-amend-sheet[open] {
+  width: min(580px, 92vw);
+}
+.n-task-sheet > .n-row {
+  padding: 16px var(--inset) 0;
+}
+.n-task-sheet > .n-row button {
+  color: var(--fg-1);
+  min-height: 34px;
+}
+.n-task-form {
+  padding: 16px var(--inset) 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.65;
+}
+.n-task-form > p {
+  color: var(--fg-1);
+  margin-top: 14px;
+}
+.n-task-form > p[role="alert"] {
+  color: var(--danger);
+}
+.n-note-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 7px;
+  font-weight: 600;
+}
+.n-note-label span {
+  color: var(--fg-1);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.n-task-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 180px;
+  max-height: max(180px, 50dvh);
+  padding: 12px 14px;
+  background: var(--bg-1);
+  color: var(--fg-0);
+  caret-color: var(--pink);
+  font-size: 15px;
+  line-height: 1.6;
+  border-radius: 11px;
+  border: 1px solid #827390;
+  resize: vertical;
+}
+.n-task-form textarea::placeholder {
+  color: var(--fg-2);
+  opacity: 1;
+}
+.n-task-form textarea:focus {
+  border-color: var(--lav);
+}
+.n-current-plan {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--bg-3);
+  border-radius: 10px;
+}
+.n-current-plan > div {
+  color: var(--lav);
+  font-weight: 600;
+}
+.n-current-plan ol {
+  margin: 6px 0 10px;
+  padding-left: 22px;
+}
+.n-current-plan li::marker {
+  color: var(--lav);
+}
+.n-current-plan li + li {
+  margin-top: 4px;
+}
+.n-current-plan span {
+  margin-inline-start: 8px;
+}
+.n-current-plan p,
+.n-current-plan span {
+  font-size: 13px;
+  color: var(--fg-1);
+}
+.n-task-actions {
+  border-top: 1px solid var(--line-strong);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 14px var(--inset) 18px;
+}
+.n-task-sheet .n-task-actions button {
+  font-size: 14px;
+  padding: 8px 16px;
+  min-height: 40px;
+}
+@media (max-width: 480px) {
+  .n-task-form textarea {
+    font-size: 16px;
+  }
+  .n-task-sheet .n-task-actions button {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+  .n-task-actions .n-primary {
+    flex: 1;
+  }
 }

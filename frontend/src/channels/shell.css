@@ -101,9 +101,16 @@
   color: #221a30;
   font-weight: 650;
 }
-.ns5 button.n-primary:hover {
+.ns5 button.n-primary:hover:enabled {
   background: var(--lav);
   color: #1b1129;
+}
+.ns5 button.n-primary:disabled {
+  background: #302a40;
+  border-color: #504661;
+  color: #c6bdd7;
+  opacity: 1;
+  cursor: not-allowed;
 }
 .ns5 :is(button.n-row, .n-row) {
   display: flex;
@@ -450,17 +457,52 @@
   border: 1px solid var(--line-strong);
   border-radius: 10px;
 }
-/* Keep the native arrow within the one-line title even at 320 px. */
-.ns5 .n-job select.n-fill,
-.ns5 .n-job select.n-fill::picker(select) {
-  appearance: auto;
+/* Chromium's base-select can clip its arrow for long titles. The select still
+   owns all interaction, and only its closed face is rendered separately. */
+.n-job-choice {
+  position: relative;
+  min-width: 0;
 }
-.n-job select {
+.n-job-choice > select {
+  width: 100%;
+  height: 32px;
+  display: block;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
   white-space: nowrap;
   overflow: hidden;
+}
+.n-job-choice > span {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 6px;
+  border-radius: 7px;
   background: var(--bg-2);
-  border: 0;
-  text-overflow: ellipsis;
+}
+.n-job-choice select:is(:hover, :open) + span {
+  background: var(--bg-hover);
+}
+.n-job-choice svg {
+  color: var(--lav);
+  flex: none;
+  margin-inline-start: auto;
+}
+.n-job-choice select:open + span svg {
+  transform: rotate(180deg);
+}
+.n-job-choice select::picker(select) {
+  width: min(92vw, max(320px, anchor-size(width)));
+  line-height: 1.55;
+  font-size: 14px;
+}
+.n-job-choice select option {
+  min-height: 38px;
+  align-items: center;
 }
 .n-compose {
   border: 1px solid var(--line-strong);
@@ -477,6 +519,10 @@
   background: none;
   padding: 8px 4px;
   display: block;
+}
+.n-compose textarea::placeholder {
+  color: var(--fg-2);
+  opacity: 1;
 }
 #root .ns5 .n-compose textarea:focus-visible {
   outline-offset: -2px;

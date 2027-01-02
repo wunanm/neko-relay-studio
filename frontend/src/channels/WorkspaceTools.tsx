@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { useDraft as usePicks, clearSent } from '../components/RichInput'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { CoreView } from '../components/CoreDesk'
 import { Library, useLibrary } from '../components/Library'
+import { clearSent, useDraft as usePicks } from '../components/RichInput'
 import { loadRecord } from '../services/localHistory'
-import { keyedRows } from '../viewValues'
-import { ProjectFiles } from './ProjectFiles'
-import { Sheet } from './Members'
-import type { Chat, Materials } from './useChat'
 import type { ModelCatalog } from '../types/relay'
+import { keyedRows } from '../viewValues'
+import { Sheet } from './Members'
+import { ProjectFiles } from './ProjectFiles'
+import type { Chat, Materials } from './useChat'
 import { WorkspaceContext } from './WorkspaceContext'
 import './workspaceChannel.css'
 
@@ -102,6 +102,7 @@ function IncomingReferences({ chat, id }: { chat: Chat; id: string }) {
 
 function Amend({ chat, view }: Pick<Props, 'chat' | 'view'>) {
   const state = view.task.orchestration
+  const noteId = useId()
   const [editor, set] = useState<{ note: string; version: string }>()
   const [busy, lock] = useState(false)
   const [error, fail] = useState('')
@@ -155,34 +156,57 @@ function Amend({ chat, view }: Pick<Props, 'chat' | 'view'>) {
         补充到任务
       </button>
       {editor && (
-        <Sheet title={`补充到任务 · 计划 v${state.planVersion + 1}`} close={close}>
-          <textarea
-            aria-label="补充需求"
-            rows={4}
-            maxLength={4000}
-            value={editor.note}
-            onChange={(event) => set({ ...editor, note: event.target.value })}
-          />
-          <p>保留原成员、文件范围与验收测试。生成新计划后需重新确认，原候选保留在历史中。</p>
-          <ol>
-            {state.plan.nodes.map((node) => (
-              <li key={node.id}>
-                {node.goal} {node.writeScope.join(' · ')}
-              </li>
-            ))}
-          </ol>
-          <p>
-            调用上限 {cap} {cap !== maxCalls && `→ ${maxCalls}`} 次，费用和 Token 上限不变。
-          </p>
-          {(stale || error) && <p role="alert">{stale ? '任务已变化，请关闭并重新核对。' : error}</p>}
-          <button
-            type="button"
-            className="n-primary"
-            disabled={stale || disabled || !editor.note.trim()}
-            onClick={submit}
-          >
-            生成待确认计划
-          </button>
+        <Sheet
+          className="n-task-sheet n-amend-sheet"
+          title={`补充到任务 · 计划 v${state.planVersion + 1}`}
+          initialFocus="textarea"
+          close={close}
+        >
+          <div className="n-task-form">
+            <div className="n-note-label">
+              <label htmlFor={noteId}>补充需求</label>
+              <span>{editor.note.length} / 4000</span>
+            </div>
+            <textarea
+              id={noteId}
+              aria-label="补充需求"
+              placeholder="写下想补充的要求、边界条件或验收标准…"
+              rows={7}
+              maxLength={4000}
+              readOnly={busy}
+              value={editor.note}
+              onChange={(event) => set({ ...editor, note: event.target.value })}
+            />
+            <div className="n-current-plan">
+              <div>原计划</div>
+              <ol>
+                {state.plan.nodes.map((node) => (
+                  <li key={node.id}>
+                    {node.goal}
+                    {!!node.writeScope.length && <span>{node.writeScope.join(' · ')}</span>}
+                  </li>
+                ))}
+              </ol>
+              <p>
+                调用上限 {cap} {cap !== maxCalls && `→ ${maxCalls}`} 次，费用和 Token 上限不变。
+              </p>
+            </div>
+            <p>保留原成员、文件范围和验收测试。新计划需重新确认，原候选稿留在历史中。</p>
+            {(stale || error) && <p role="alert">{stale ? '任务已变化，请关闭并重新核对。' : error}</p>}
+          </div>
+          <div className="n-task-actions">
+            <button type="button" className="n-btn" disabled={busy} onClick={close}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="n-primary"
+              disabled={stale || disabled || !editor.note.trim()}
+              onClick={submit}
+            >
+              {busy ? '正在生成…' : '生成待确认计划'}
+            </button>
+          </div>
         </Sheet>
       )}
     </>
@@ -243,40 +267,47 @@ export function WorkspaceTools({ chat, view, select, catalog }: Props) {
         </Sheet>
       )}
       {opened === 'library' && (
-        <Sheet title="本次引用资料" close={close}>
-          <div className="n-task-library">
-            <Library lib={lib} attach={attach} disabled={chat.active} />
+        <Sheet className="n-task-sheet" title="本次引用资料" close={close}>
+          <div className="n-task-form">
+            <div className="n-task-library">
+              <Library lib={lib} attach={attach} disabled={chat.active} />
+            </div>
+            <p>
+              {chat.direct || chat.thread
+                ? '资料引用仅限群任务主会话，私聊和话题暂不支持。'
+                : allow && target
+                  ? `只在本次咨询中发送给 ${chat.name(target)}，不自动附带任务记录。可单独勾选附当前任务。`
+                  : '请先在主会话单独点名一位工友，取消接力、附件及引用。'}
+            </p>
           </div>
-          <p>
-            {chat.direct || chat.thread
-              ? '资料引用仅限群任务主会话，私聊和话题暂不支持。'
-              : allow && target
-                ? `只在本次咨询中发送给 ${chat.name(target)}，不自动附带任务记录。可单独勾选附当前任务。`
-                : '请先在主会话单独点名一位工友，取消接力、附件及引用。'}
-          </p>
-          <button
-            type="button"
-            className="n-primary"
-            disabled={!allow || !lib.ids.length || lib.busy || chat.active}
-            onClick={() => {
-              if (!allow || !target || !base) return
-              select({
-                id,
-                ids: lib.ids,
-                updatedAt,
-                target,
-                key: base.key,
-                revision: chat.channel.revision,
-                consume: () => {
-                  select()
-                  lib.sent()
-                },
-              })
-              close()
-            }}
-          >
-            本次附加 {lib.ids.length} 份资料
-          </button>
+          <div className="n-task-actions">
+            <button type="button" className="n-btn" onClick={close}>
+              关闭
+            </button>
+            <button
+              type="button"
+              className="n-primary"
+              disabled={!allow || !lib.ids.length || lib.busy || chat.active}
+              onClick={() => {
+                if (!allow || !target || !base) return
+                select({
+                  id,
+                  ids: lib.ids,
+                  updatedAt,
+                  target,
+                  key: base.key,
+                  revision: chat.channel.revision,
+                  consume: () => {
+                    select()
+                    lib.sent()
+                  },
+                })
+                close()
+              }}
+            >
+              本次附加 {lib.ids.length} 份资料
+            </button>
+          </div>
         </Sheet>
       )}
     </div>

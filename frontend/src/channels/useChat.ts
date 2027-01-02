@@ -386,12 +386,15 @@ function useChatState(props: Props) {
 export type Chat = ReturnType<typeof useChat>
 export type Delivery = ReturnType<typeof useChatState>
 export function useChat(props: Props) {
+  const [contextSlot, mountContext] = useState<HTMLDivElement | null>(null)
   const state = useChatState(props)
   const delivery = useDelivery(state)
   const execution = useExecution(state)
   return {
     ...state,
     ...delivery,
+    contextSlot,
+    mountContext,
     execution,
     send: state.executing ? execution.submit : delivery.send,
     disabled: state.executing ? execution.disabled : state.disabled,
