@@ -12,7 +12,7 @@
 .mt-body small,
 .mt-body code {
   display: block;
-  color: #bfb3d0;
+  color: #acbac4;
   font-size: 12px;
   margin: 5px 0;
   user-select: text;
@@ -48,7 +48,7 @@
   cursor: pointer;
 }
 .mt-tag {
-  background: linear-gradient(120deg, #35293e, #231e32);
+  background: var(--bg-1);
   padding: 16px;
   gap: 12px;
   border-radius: 14px;
@@ -60,7 +60,4 @@
 }
 .mt-body .mt-preview dl {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.mt-body button:disabled {
-  opacity: 0.55;
 }

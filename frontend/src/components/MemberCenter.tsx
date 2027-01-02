@@ -8,7 +8,7 @@ import {
   Settings2,
   UsersRound,
 } from 'lucide-react'
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, lazy, type ReactNode, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { appEvents } from '../services/appEvents'
 import { reasons, registerNames } from '../services/core'
@@ -21,6 +21,7 @@ import type { DriverBinding, DriverChoice, DriverDiscovery } from './DriverSetup
 import { labels, levels, profiles } from './memberSetup'
 import { SpeakerAvatar } from './NekoIcons'
 import './MemberCenter.css'
+import { ConnectionCount } from './BoardMetrics'
 
 const DriverSetup = lazy(() => import('./DriverSetup').then((m) => ({ default: m.DriverSetup })))
 
@@ -231,6 +232,7 @@ export function MemberCenter({
   const [starter, pickStarter] = useState('')
   const wizard = step > 0
   const selected = members.filter((m) => m.enabled)
+  const activeConnections = connections(selected)
   const verified = selected.filter((m) => m.status === 'available')
   const chosen = verified.find((m) => m.id === starter) ?? verified[0]
   function apply(next: Info) {
@@ -306,12 +308,18 @@ export function MemberCenter({
   }
   async function verify() {
     goto(3)
-    for (const m of connections(selected)) await run('test', { id: m.id })
+    for (const m of activeConnections) await run('test', { id: m.id })
   }
   const set = (k: keyof typeof defaultForm, v: string) => edit((f) => f && { ...f, [k]: v })
   const renderBtnOrca = () => {
     return (
       <footer>
+        {step !== 1 && (
+          <p>
+            普通检测只查询客户端或模型目录。真实自检会消耗额度。停用只影响后续调度。自定义 API
+            需要在每个任务中单独确认。
+          </p>
+        )}
         {wizard && (
           <button type="button" className="btn-orca" disabled={!!busy} onClick={() => void close()}>
             稍后设置
@@ -350,6 +358,29 @@ export function MemberCenter({
       </footer>
     )
   }
+  const renderDialog = (body: ReactNode) =>
+    createPortal(
+      <DialogShell
+        className="ext-dialog mc"
+        aria-labelledby="mc-title"
+        onDismiss={() => {
+          if (!busy) form ? edit(undefined) : void close()
+        }}
+      >
+        <DialogHeader
+          titleId="mc-title"
+          closeLabel="关闭接入中心"
+          disabled={!!busy}
+          onClose={() => void close()}
+        >
+          <UsersRound size={19} />
+          {wizard ? '欢迎使用 Neko' : 'Agent 接入中心'}
+        </DialogHeader>
+        {body}
+        {!form && renderBtnOrca()}
+      </DialogShell>,
+      document.body
+    )
   return (
     <>
       {!compact && (
@@ -360,23 +391,8 @@ export function MemberCenter({
         </button>
       )}
       {active &&
-        createPortal(
-          <DialogShell
-            className="ext-dialog mc"
-            aria-labelledby="mc-title"
-            onDismiss={() => {
-              if (!busy) form ? edit(undefined) : void close()
-            }}
-          >
-            <DialogHeader
-              titleId="mc-title"
-              closeLabel="关闭接入中心"
-              disabled={!!busy}
-              onClose={() => void close()}
-            >
-              <UsersRound size={19} />
-              {wizard ? '欢迎使用 Neko' : 'Agent 接入中心'}
-            </DialogHeader>
+        renderDialog(
+          <div className="mc-body" key={form ? 'editor' : step}>
             {wizard && (
               <div className="mc-steps">
                 {['检查环境', '组建团队', '验证连接'].map((s, i) => (
@@ -420,9 +436,7 @@ export function MemberCenter({
               <>
                 <div className="mc-title">
                   <b>我的团队</b>
-                  <small>
-                    已启用 {connections(selected).length} 个连接 · 已验证 {connections(verified).length} 个
-                  </small>
+                  <ConnectionCount total={activeConnections.length} verified={connections(verified).length} />
                   {step !== 3 && (
                     <button
                       type="button"
@@ -553,10 +567,6 @@ export function MemberCenter({
                   })}
                   {!members.length && <p>可以添加兼容 Chat Completions 的模型，或者安装并登录官方 CLI。</p>}
                 </div>
-                <p>
-                  普通检测只查询客户端或模型目录。真实自检会消耗额度。停用只影响后续调度。自定义 API
-                  需要在每个任务中单独确认。
-                </p>
               </>
             )}
             {step === 3 && !busy && !form && (
@@ -715,9 +725,7 @@ export function MemberCenter({
               </form>
             )}
             {error && <p role="alert">{error}</p>}
-            {!form && renderBtnOrca()}
-          </DialogShell>,
-          document.body
+          </div>
         )}
     </>
   )

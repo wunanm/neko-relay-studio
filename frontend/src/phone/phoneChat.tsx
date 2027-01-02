@@ -92,10 +92,15 @@ export const PhoneChat = memo(function PhoneChat({
           disabled={disabled}
         />
         {live.map((job) => (
-          <Live key={job.key} job={job} member={channel.members.find((item) => item.id === job.target)} />
+          <Live
+            key={job.key}
+            job={job}
+            member={channel.members.find((item) => item.id === job.target)}
+            offline={readOnly}
+          />
         ))}
       </div>
-      <div id="chatRun" hidden={!stops.size}>
+      <div id="chatRun" hidden={readOnly || !stops.size}>
         {[...stops].map(([key, job]) => (
           <button
             type="button"
@@ -117,9 +122,10 @@ export const PhoneChat = memo(function PhoneChat({
           options={options}
           quote={quote}
           author={author}
+          readOnly={readOnly}
           disabled={disabled}
           locked={locked}
-          hint={hint}
+          hint={readOnly ? '连接恢复后可继续编辑，草稿不会自动发送。' : hint}
           pending={pending}
           canRelay={canRelay}
           send={send}

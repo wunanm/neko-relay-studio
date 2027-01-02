@@ -1,37 +1,42 @@
 @import "./layers.css";
 @layer tokens {
   :root {
-    --bg-0: #0f0d14;
-    --bg-1: #14111b;
-    --bg-2: #1b1724;
-    --bg-3: #231e2e;
-    --bg-hover: #262033;
-    --line: rgba(255, 236, 255, 0.075);
-    --line-strong: rgba(255, 236, 255, 0.135);
-    --fg-0: #f4eff8;
-    --fg-1: #b6acc2;
-    --fg-2: #a399b2;
-
-    --pink: #f5a3d3;
-    --lav: #c3a6ff;
-    --mint: #6ee7c8;
-    --teal: #6ee7c8;
-    --gold: #fcd16a;
-    --ok: #8ee6a8;
-    --bad: #fda4af;
-    --add-fg: #8ee6a8;
-    --del-fg: #fda4af;
-    --focus: #c3a6ff;
-    --neko-grad: linear-gradient(135deg, #f5a3d3, #c3a6ff);
-    --add-bg: rgba(16, 185, 129, 0.12);
-    --del-bg: rgba(244, 63, 94, 0.12);
-    color-scheme: dark;
-    --danger: #ffb2b4;
-    --meta: 11px;
+    --bg-0: #101316;
+    --bg-1: #161a1e;
+    --bg-2: #1d2227;
+    --bg-3: #252b31;
+    --bg-hover: #2b3238;
+    --line: #e4f0ff1a;
+    --line-strong: #e4f0ff30;
+    --fg-0: #f0f3f5;
+    --fg-1: #c0c9d1;
+    --fg-2: #a1adb8;
+    --brand: #65d6c1;
+    --brand-faint: color-mix(in srgb, var(--brand) 6%, transparent);
+    --brand-soft: color-mix(in srgb, var(--brand) 10%, transparent);
+    --brand-tint: color-mix(in srgb, var(--brand) 14%, transparent);
+    --brand-line: color-mix(in srgb, var(--brand) 21%, transparent);
+    --brand-rim: color-mix(in srgb, var(--brand) 34%, transparent);
+    --lav: var(--brand);
+    --pink: var(--brand);
+    --neko-grad: var(--brand);
+    --focus: var(--brand);
+    --mint: #82deb1;
+    --teal: #65d6c1;
+    --gold: #f5ca74;
+    --ok: #85dca6;
+    --bad: #ff9d98;
+    --add-fg: var(--ok);
+    --del-fg: var(--bad);
+    --danger: #ffaba5;
+    --add-bg: #10b9811f;
+    --del-bg: #f43f5e1f;
+    --meta: 12px;
     --body: 13px;
     --gap: 8px;
     --radius: 8px;
-    --titlebar-surface: #120f18;
+    --titlebar-surface: #13171b;
+    color-scheme: dark;
   }
 }
 @layer accessibility {
@@ -44,8 +49,8 @@
     :root {
       --fg-2: var(--fg-0);
       --fg-1: var(--fg-0);
-      --line: #8f819f;
-      --line-strong: #b6acc2;
+      --line: #94a1aa;
+      --line-strong: #c0cad1;
     }
   }
 }

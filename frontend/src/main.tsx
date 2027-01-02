@@ -6,9 +6,10 @@ import { ensureValue } from './viewValues'
 import './styles.css'
 
 import { relayApi, sendJson } from './services/api'
-
+import { applyAppearance, readAppearance } from './services/appearance'
 import { connectHistory, scheduleHistoryMigration } from './services/localHistory'
 import { uiPreferences } from './services/uiPreferences'
+import { installOverscroll } from './shared/overscroll'
 
 if (window.desktopAPI?.platform) document.documentElement.dataset.platform = window.desktopAPI.platform
 const base = import.meta.env.VITE_API_BASE
@@ -26,6 +27,7 @@ async function loadPreferences() {
   return true
 }
 function AppRoot({ migrate, inbox }: { migrate: boolean; inbox?: InboxShell }) {
+  React.useEffect(() => installOverscroll(document), [])
   React.useEffect(() => {
     if (migrate) return scheduleHistoryMigration(uiPreferences.historyMigrated())
   }, [migrate])
@@ -40,6 +42,7 @@ const inbox = window.desktopAPI?.isDesktop
     )
   : undefined
 void Promise.all([loadPreferences().catch(() => false), inbox]).then(([migrate, shell]) => {
+  applyAppearance(readAppearance())
   ReactDOM.createRoot(ensureValue(document.getElementById('root'), 'document.getElementById(')).render(
     <React.StrictMode>
       <ErrorBoundary root>

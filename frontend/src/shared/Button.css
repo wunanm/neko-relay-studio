@@ -15,9 +15,9 @@
 }
 .neko-button[data-variant="primary"],
 .diff-pane .n-merge-actions .neko-button[data-variant="primary"] {
-  background: var(--neko-grad, #cfb6ff);
+  background: var(--brand, #65d6c1);
   border-color: transparent;
-  color: #221431;
+  color: #1c2227;
   font-weight: 650;
 }
 .neko-button[data-variant="ghost"],
@@ -41,7 +41,6 @@
   filter: brightness(1.12);
 }
 .neko-button:disabled {
-  opacity: 0.55;
   cursor: not-allowed;
 }
 

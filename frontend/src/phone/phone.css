@@ -1,24 +1,35 @@
+@import "../styles/tokens.css";
+@import "../styles/select.css";
+
 * {
   box-sizing: border-box;
 }
 :root {
-  color-scheme: dark;
-  --text: #f3eff9;
-  --muted: #b6acc7;
-  --line: #393143;
-  --accent: #dfb8ff;
-  --green: #81dfc1;
-  --panel: #201b28;
+  --text: var(--fg-0);
+  --muted: var(--fg-1);
+  --accent: var(--brand);
+  --green: var(--ok);
+  --panel: var(--bg-3);
+  --floating-bg: var(--bg-2);
+  --surface-rim: var(--line-strong);
+  --selection: color-mix(in srgb, var(--accent) 15%, var(--bg-2));
+  --highlight: color-mix(in srgb, var(--accent) 24%, var(--bg-2));
+  --muted-ink: var(--fg-1);
+  --gutter: clamp(14px, 4.8vw, 22px);
+  --safe-left: max(var(--gutter), env(safe-area-inset-left));
+  --safe-right: max(var(--gutter), env(safe-area-inset-right));
+  --safe-nav: calc(80px + env(safe-area-inset-bottom));
+  scroll-padding-block: 16px var(--safe-nav);
+  -webkit-text-size-adjust: 100%;
 }
 #phone-root {
   display: contents;
 }
 body {
-  background: radial-gradient(ellipse 430px 330px at 84% 0%, #30203e, transparent), #120f17;
-  background-repeat: no-repeat;
+  background: var(--bg-0);
   color: var(--text);
   font:
-    15px / 1.6 system-ui,
+    15px / 1.65 system-ui,
     "Microsoft YaHei",
     sans-serif;
   margin: 0;
@@ -46,9 +57,9 @@ header,
   gap: 10px;
 }
 header {
-  padding: calc(10px + env(safe-area-inset-top)) 19px 8px;
+  padding: calc(10px + env(safe-area-inset-top)) var(--safe-right) 8px var(--safe-left);
   min-height: 64px;
-  border-bottom: 1px solid #ffffff12;
+  border-bottom: 1px solid var(--line);
 }
 .logo {
   display: flex;
@@ -73,7 +84,7 @@ nav svg {
 }
 #link {
   margin-right: auto;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 #link.ok,
@@ -83,12 +94,15 @@ nav svg {
 #alerts {
   border-radius: 25px;
   padding: 5px 15px;
-  min-height: 40px;
+  min-height: 44px;
   color: var(--accent);
   font-size: 14px;
 }
 main {
-  padding: 22px 19px calc(125px + env(safe-area-inset-bottom));
+  padding: 22px var(--safe-right) calc(24px + env(safe-area-inset-bottom)) var(--safe-left);
+}
+main:has(#work:not([hidden])) {
+  padding-bottom: calc(24px + var(--safe-nav));
 }
 h1,
 h2,
@@ -106,7 +120,7 @@ h2 {
   margin: 24px 0 12px;
 }
 p {
-  color: #d1c8df;
+  color: #d5dde2;
   margin: 10px 0;
   white-space: pre-wrap;
 }
@@ -131,23 +145,75 @@ input {
   font-size: 16px;
   background: var(--panel);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 12px;
   padding: 10px 15px;
   min-height: 46px;
+  min-width: 0;
   max-width: 100%;
-  cursor: pointer;
 }
-button:disabled {
-  opacity: 0.5;
+button,
+select,
+summary {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--fg-1);
+  opacity: 1;
+}
+input:focus,
+textarea:focus {
+  border-color: var(--accent);
+  background: var(--bg-2);
+}
+:is(button, select, textarea, input):disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  color: var(--muted);
+  -webkit-text-fill-color: currentColor;
+  background: var(--bg-2);
+}
+button.primary:disabled {
+  background: #343d43;
+  color: #d7e0e5;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+button:enabled:not(.primary):active,
+summary:active {
+  background-color: var(--bg-hover);
+  filter: brightness(1.14);
+}
+button.primary:enabled:active {
+  filter: brightness(0.93);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  summary {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease,
+      filter 120ms ease;
+  }
+  /* Light-on-dark and dark-on-light labels must switch at the same time. */
+  button.primary {
+    transition: filter 120ms ease;
+  }
+}
+@media (hover: hover) {
+  button:enabled:hover,
+  select:enabled:hover {
+    border-color: var(--accent);
+  }
 }
 .primary {
-  color: #23172a;
-  background: linear-gradient(105deg, #f5b4da, #c9aeff);
+  color: #062521;
+  background: var(--accent);
   border: 0;
   font-weight: 700;
   width: 100%;
@@ -158,19 +224,32 @@ button:disabled {
 }
 #login,
 #wait {
-  margin: 10vh auto;
-  max-width: 375px;
+  margin: clamp(12px, 12dvh, 112px) auto 0;
+  max-width: 390px;
+}
+#login small {
+  display: block;
+  text-align: center;
+}
+#wait {
+  text-align: center;
 }
 #code,
 #check {
   font: 600 30px monospace;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.25em;
   text-align: center;
   display: block;
   width: 100%;
   margin: 24px 0 10px;
-  padding: 16px;
+  padding: 16px 8px 16px calc(8px + 0.25em);
   color: var(--accent);
+}
+#check {
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
 }
 #picker {
   margin-bottom: 20px;
@@ -182,6 +261,22 @@ select {
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+@supports (appearance: base-select) {
+  select:not([multiple], [size]) option {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  select:not([multiple], [size]) option:disabled {
+    color: var(--muted);
+    opacity: 1;
+  }
+}
+#order select {
+  margin-top: 6px;
+}
+#order textarea {
+  min-height: clamp(160px, 26dvh, 260px);
 }
 textarea {
   display: block;
@@ -205,10 +300,23 @@ nav {
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 5px 9px calc(5px + env(safe-area-inset-bottom));
+  z-index: 2;
+  padding: 5px max(8px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
   display: flex;
-  background: #1b1623;
-  border-top: 1px solid var(--line);
+  gap: 3px;
+  background: var(--bg-2);
+  border-top: 1px solid var(--line-strong);
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (
+      forced-colors: none
+    ) {
+    nav {
+      background: color-mix(in srgb, var(--bg-2) 94%, transparent);
+      backdrop-filter: blur(8px) saturate(125%);
+    }
+  }
 }
 nav button {
   position: relative;
@@ -220,11 +328,11 @@ nav button {
   border: none;
   color: var(--muted);
   font-size: 13px;
-  padding: 8px;
+  padding: 8px 4px;
 }
 nav [aria-current] {
   color: var(--accent);
-  background: #33263f;
+  background: var(--selection);
   font-weight: 700;
 }
 @media (forced-colors: active) {
@@ -269,46 +377,56 @@ nav button.pending:after {
 }
 #message {
   position: fixed;
-  bottom: calc(80px + env(safe-area-inset-bottom));
+  z-index: 3;
+  bottom: var(--safe-nav);
   pointer-events: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-line;
   width: max-content;
   max-width: min(90vw, 540px);
   left: 50%;
   transform: translateX(-50%);
-  background: #443251;
-  border: 1px solid #6e5082;
-  border-radius: 14px;
-  box-shadow: 0 6px 28px #090710a1;
+  background: #27353a;
+  border: 1px solid #557279;
+  border-radius: 11px;
+  box-shadow: 0 6px 28px #03090ba1;
   padding: 11px 17px;
   color: var(--text);
   font-size: 14px;
 }
 dialog {
   width: min(91vw, 390px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 20px;
   color: var(--text);
-  border: 1px solid #493a54;
-  border-radius: 18px;
-  background: #211b2b;
+  border: 1px solid var(--surface-rim);
+  border-radius: 14px;
+  background: var(--floating-bg);
 }
 dialog h2 {
   margin-top: 0;
 }
 dialog::backdrop {
-  background: #080510bd;
+  background: var(--bg-0);
+}
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (
+    forced-colors: none
+  ) {
+  dialog::backdrop {
+    background: #070b0ec4;
+    backdrop-filter: blur(6px);
+  }
 }
 #notes {
   max-height: 42vh;
   overflow: auto;
 }
 .hero {
-  background: linear-gradient(130deg, #30253c, #201b2b);
+  background: var(--bg-2);
   padding: 18px;
-  border: 1px solid #493653;
-  border-radius: 19px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
 }
 .hero .row {
   font-size: 13px;
@@ -317,7 +435,7 @@ dialog::backdrop {
 .badge {
   font-weight: 600;
   color: var(--green);
-  background: #183332;
+  background: #18362b;
   font-size: 13px;
   padding: 3px 10px;
   border-radius: 16px;
@@ -329,16 +447,16 @@ dialog::backdrop {
   background: #433229;
 }
 .badge[data-tone="danger"] {
-  color: #ffc0cd;
-  background: #47232f;
+  color: #ffb9b5;
+  background: #452624;
 }
 .badge[data-tone="neutral"] {
-  color: #e1d9ee;
-  background: #393143;
+  color: var(--text);
+  background: #343d43;
 }
 .badge[data-tone="info"] {
-  color: #bfdcff;
-  background: #213552;
+  color: #b7dbf5;
+  background: #203442;
 }
 .badge[data-tone] svg {
   vertical-align: -0.14em;
@@ -355,23 +473,23 @@ progress {
   appearance: none;
   border: 0;
   border-radius: 7px;
-  background: #4a3e57;
+  background: #3e494e;
   margin: 17px 0 10px;
-  accent-color: #d6abf8;
+  accent-color: var(--accent);
 }
 progress::-webkit-progress-bar {
-  background: #4a3e57;
+  background: #3e494e;
   border-radius: 7px;
 }
 progress::-webkit-progress-value {
-  background: linear-gradient(95deg, #eea9d4, #c6adff);
+  background: var(--accent);
   border-radius: 7px;
 }
 .step {
   position: relative;
   margin-left: 6px;
   padding: 1px 2px 18px 19px;
-  border-left: 1px solid #463b54;
+  border-left: 1px solid var(--line-strong);
 }
 .step:last-child {
   border-color: transparent;
@@ -385,15 +503,15 @@ progress::-webkit-progress-value {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #82738e;
-  box-shadow: 0 0 0 4px #211b2a;
+  background: #81929e;
+  box-shadow: 0 0 0 4px var(--bg-2);
 }
 .step.done:before {
   background: var(--green);
 }
 .step.live:before {
   background: var(--accent);
-  box-shadow: 0 0 0 5px #3d2b50;
+  box-shadow: 0 0 0 5px var(--selection);
 }
 .step p,
 .log p {
@@ -401,12 +519,12 @@ progress::-webkit-progress-value {
   font-size: 14px;
 }
 .step strong {
-  color: #ead2ff;
+  color: var(--text);
 }
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border: 1px solid var(--line);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line-strong);
   background: var(--panel);
   padding: 13px 2px;
   border-radius: 14px;
@@ -422,13 +540,17 @@ progress::-webkit-progress-value {
 }
 .log,
 details {
-  padding: 12px 0;
+  padding: 5px 0;
   border-bottom: 1px solid var(--line);
+}
+.log {
+  padding-block: 12px;
 }
 summary {
   cursor: pointer;
   color: var(--accent);
-  min-height: 26px;
+  min-height: 44px;
+  padding-block: 11px;
 }
 pre {
   white-space: pre-wrap;
@@ -445,8 +567,8 @@ pre {
   color: #98e3cc;
 }
 .del {
-  background: #361f2c;
-  color: #f6abbf;
+  background: #362323;
+  color: #ffbbb4;
 }
 
 #offline.retained:not([hidden]) {
@@ -486,7 +608,7 @@ body:has(#chat:not([hidden]) #channelView:not([hidden])) :is(header, main, nav) 
 }
 main:has(#chat:not([hidden]) #channelView:not([hidden])) {
   min-height: 0;
-  padding: 0 14px;
+  padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
   height: 100%;
   margin: 0 auto;
 }
@@ -495,6 +617,7 @@ body:has(#chat:not([hidden]) #channelView:not([hidden])) nav {
 }
 main:has(#chat:not([hidden]) #channelView:not([hidden])) :is(#work, #chat) {
   height: 100%;
+  min-height: 0;
 }
 main:has(#chat:not([hidden]) #channelView:not([hidden])) #session {
   display: none;
@@ -518,8 +641,8 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   border-radius: 15px;
 }
 .channel-link[data-pin="true"] {
-  background: linear-gradient(105deg, #39284b, #221d2b);
-  border-color: #533963;
+  background: var(--selection);
+  border-color: #39635e;
 }
 .channel-icon {
   --icon-size: 42px;
@@ -529,7 +652,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   width: var(--icon-size);
   height: var(--icon-size);
   border-radius: 14px;
-  background: #493255;
+  background: #253d42;
   color: var(--accent);
   font-size: 18px;
   font-weight: 650;
@@ -548,7 +671,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   height: var(--icon-size);
   overflow: hidden;
   border-radius: 50%;
-  background: #32273e;
+  background: #29343d;
   color: var(--accent);
   font-size: calc(var(--icon-size) * 0.42);
   font-weight: 650;
@@ -560,7 +683,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   background: #173837;
 }
 .portrait:is([data-avatar="claude"], [data-avatar="star"]) {
-  --ring: var(--accent);
+  --ring: #c7abff;
 }
 .portrait[data-avatar="fish"] {
   --ring: #fbbf24;
@@ -598,7 +721,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 }
 .channel-icon:is([data-count="2"], [data-count="3"], [data-count="4"]) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  background: #32273e;
+  background: #29343d;
 }
 .channel-icon:is([data-count="2"], [data-count="3"], [data-count="4"]) .portrait {
   --icon-size: 19px;
@@ -633,7 +756,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 }
 .chat-top {
   display: grid;
-  grid-template-columns: 42px auto minmax(0, 1fr) auto;
+  grid-template-columns: 44px auto minmax(0, 1fr) auto;
   padding: 10px 0;
   align-items: center;
   gap: 8px;
@@ -648,7 +771,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 }
 #channelBack {
   padding: 7px;
-  min-height: 42px;
+  min-height: 44px;
 }
 #channelBack svg {
   width: 23px;
@@ -688,7 +811,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   display: block;
   margin: 0 3px 4px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .chat-line.mine {
   margin-left: auto;
@@ -706,11 +829,11 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   border-radius: 5px 16px 16px;
 }
 .chat-line.mine .phone-bubble > :is(p, .nd-text) {
-  background: #45305c;
+  background: #18423f;
   border-radius: 16px 5px 16px 16px;
 }
 .chat-live .phone-bubble > p {
-  border: 1px solid #5d426f;
+  border: 1px solid #42706c;
 }
 .chat-card {
   border: 1px solid var(--line);
@@ -731,7 +854,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 #chatReply button {
   padding: 7px 11px;
   font-size: 14px;
-  min-height: 40px;
+  min-height: 44px;
 }
 .chat-card button {
   margin: 4px 6px 0 0;
@@ -765,6 +888,10 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 #chatForm {
   max-height: 55%;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-inline: 4px;
+  margin-inline: -4px;
 }
 .chat-tools,
 .chat-entry {
@@ -776,21 +903,25 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   flex: 1;
   min-width: 0;
   padding: 6px 9px;
-  min-height: 40px;
-  font-size: 14px;
+  min-height: 44px;
 }
 #relayToggle,
 #chatPeers label {
   display: flex;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   color: var(--text);
+  cursor: pointer;
+}
+#relayToggle {
+  flex: none;
 }
 #relayToggle input,
 #chatPeers input {
-  width: 17px;
-  height: 17px;
-  min-height: 17px;
+  width: 19px;
+  height: 19px;
+  min-height: 19px;
+  padding: 0;
   margin: 0 6px 0 2px;
   accent-color: var(--accent);
   flex-shrink: 0;
@@ -804,8 +935,9 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 }
 #chatGrant select {
   width: auto;
+  min-width: 68px;
   padding: 4px 10px;
-  min-height: 36px;
+  min-height: 44px;
 }
 #chatGrant legend {
   color: var(--accent);
@@ -836,7 +968,7 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
 #chatHint {
   display: block;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 13px;
 }
 #chatReply {
   font-size: 14px;
@@ -847,6 +979,10 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   flex: none;
 }
 @media (max-height: 600px) {
+  #login,
+  #wait {
+    margin-top: 0;
+  }
   #chatForm {
     max-height: 65%;
   }
@@ -855,6 +991,59 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   }
   .chat-top {
     padding: 4px 0;
+  }
+}
+@media (max-height: 510px) {
+  :root {
+    --safe-nav: calc(60px + env(safe-area-inset-bottom));
+  }
+  header {
+    min-height: 48px;
+    padding-block: calc(2px + env(safe-area-inset-top)) 2px;
+  }
+  nav {
+    padding-block: 3px calc(3px + env(safe-area-inset-bottom));
+  }
+  nav button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    min-height: 44px;
+  }
+  nav button.pending:after {
+    top: 4px;
+    left: auto;
+    right: 5px;
+  }
+  #chatForm {
+    padding-block: 5px;
+  }
+  .chat-top {
+    flex-shrink: 0;
+  }
+}
+@media (max-height: 510px) and (max-width: 549px) {
+  nav svg {
+    display: none;
+  }
+}
+@media (max-height: 510px) and (min-width: 550px) {
+  #chatForm {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 4px 10px;
+    align-items: center;
+  }
+  #chatGrant,
+  #chatHint,
+  #chatReply,
+  #chatForm:has(#chatGrant:not([hidden]), .chat-tools[hidden]) :is(.chat-tools, .chat-entry) {
+    grid-column: 1 / -1;
+  }
+  .chat-entry,
+  #chatHint {
+    margin-top: 0;
   }
 }
 @media (max-width: 374px) {
@@ -898,12 +1087,12 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   padding: 0;
 }
 .chat-transfer {
-  font-size: 12px;
+  font-size: 13px;
   background: transparent;
   border: 0;
   color: var(--muted);
   line-height: 1.3;
-  min-height: 32px;
+  min-height: 44px;
   padding: 4px 8px;
 }
 .chat-transfer:focus-visible,
@@ -945,10 +1134,17 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  margin-block: 16px;
 }
 .review-actions button {
   flex: 1 1 auto;
   min-height: 44px;
+  margin: 0;
+}
+.review-actions button[data-variant="danger"] {
+  color: var(--danger);
+  border-color: #744844;
+  background: #352524;
 }
 .revision-phone {
   display: grid;
@@ -959,14 +1155,19 @@ main:has(#chat:not([hidden]) #channelView:not([hidden])) #message {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
 }
 .revision-phone input[type="checkbox"] {
   height: 20px;
+  min-height: 20px;
   width: 20px;
+  padding: 0;
+  accent-color: var(--accent);
 }
 .revision-phone textarea {
   width: 100%;
-  min-height: 116px;
+  min-height: clamp(142px, 23dvh, 228px);
+  margin-top: 0;
 }
 .approval-meta summary {
   font-size: 13px;

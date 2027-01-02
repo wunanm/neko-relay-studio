@@ -316,6 +316,14 @@ async function testTaskSwitching({ js, check }: WorkspaceTools, origin: string) 
     "!!q('.n-task-tools') && q('.orca-task-row.is-selected')?.textContent.includes('同群新任务')",
     'tools bound to the new task'
   )
+  await check(
+    "!!q('.nav-task .archive-action[aria-label^=归档]') && q('.archive-action').closest('.nav-task').offsetHeight <= q('.orca-task-row.is-selected').offsetHeight+4",
+    'task actions stay within the selected row'
+  )
+  await js("q('.archive-action').click()")
+  await check("!!q('.archive-action[aria-label^=取消归档]')", 'archive action is reversible')
+  await js("q('.archive-action').click()")
+  await check("!!q('.archive-action[aria-label^=归档]')", 'archive action restored')
   await js("click('.n-task-tools button','资料库')")
   await check("!!q('.n-task-library input[type=file]')", 'second task library opens')
   await js(

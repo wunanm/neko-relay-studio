@@ -125,7 +125,7 @@ export const NekoRail: React.FC<{
         />
       </div>
       {geminiWeek !== undefined && (
-        <div className="rail-quota-row" style={{ color: 'var(--fg-2)', fontSize: 11 }}>
+        <div className="rail-quota-row" style={{ color: 'var(--fg-2)', fontSize: 12 }}>
           <span>Gemini 周额度</span>
           <span>{fmtPct(geminiWeek)}</span>
         </div>
@@ -154,7 +154,7 @@ export const NekoRail: React.FC<{
           />
         </div>
         {codex5h !== undefined && codexWeek !== undefined && (
-          <div className="rail-quota-row" style={{ color: 'var(--fg-2)', fontSize: 11 }}>
+          <div className="rail-quota-row" style={{ color: 'var(--fg-2)', fontSize: 12 }}>
             <span>Codex 周额度</span>
             <span>{fmtPct(codexWeek)}</span>
           </div>
@@ -190,7 +190,7 @@ export const NekoRail: React.FC<{
           <button
             type="button"
             className="btn-orca"
-            style={{ height: 27, padding: '0 10px', fontSize: 11.5, flex: 1 }}
+            style={{ height: 27, padding: '0 10px', fontSize: 12, flex: 1 }}
             disabled={!backendOnline}
             onClick={() => void relayApi.openInLocalSystem(backendOnline, task.id, { mode: 'explorer' })}
           >
@@ -199,7 +199,7 @@ export const NekoRail: React.FC<{
           <button
             type="button"
             className="btn-orca"
-            style={{ height: 27, padding: '0 10px', fontSize: 11.5, flex: 1 }}
+            style={{ height: 27, padding: '0 10px', fontSize: 12, flex: 1 }}
             disabled={!backendOnline}
             onClick={() => void relayApi.openInLocalSystem(backendOnline, task.id, { mode: 'terminal' })}
           >
@@ -239,7 +239,7 @@ export const NekoRail: React.FC<{
             <button
               type="button"
               className="btn-orca"
-              style={{ height: 27, fontSize: 11.5, justifyContent: 'center' }}
+              style={{ height: 27, fontSize: 12, justifyContent: 'center' }}
               aria-expanded={hubOpen}
               onClick={() => setHubOpen((v) => !v)}
             >

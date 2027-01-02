@@ -153,7 +153,7 @@
     inset: 0 auto 0 62px;
     width: min(270px, 34vw);
     z-index: 8;
-    box-shadow: 6px 0 24px #08061044;
+    box-shadow: 6px 0 24px #090b0d44;
   }
   .n-app[data-list="false"]:has(.n-workbench) > :is(.n-index, .n-project-index) {
     display: none;
@@ -316,7 +316,7 @@
 }
 @container workbench (max-width: 600px) {
   .n-observation .core-pulse {
-    font-size: 11px;
+    font-size: 12px;
     gap: 3px 6px;
   }
   .n-observation .core-pulse[data-observation="live"] .cp-now span,

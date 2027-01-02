@@ -139,7 +139,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-2);
   gap: 6px;
 }
@@ -165,7 +165,7 @@
   background: var(--teal);
 }
 .dot-status.stage-in_review {
-  background: #a78bfa;
+  background: var(--brand);
 }
 .dot-status.stage-approved {
   background: #34d399;
@@ -178,7 +178,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-2);
 }
 
@@ -235,7 +235,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-2);
   background: var(--bg-0);
   padding: 3px 9px;
@@ -345,7 +345,7 @@
 
 .tiny-badge {
   font-style: normal;
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
@@ -386,7 +386,6 @@
   border-color: var(--line-strong);
 }
 .btn-orca:disabled {
-  opacity: 0.45;
   cursor: not-allowed;
 }
 .btn-orca-primary,
@@ -397,7 +396,7 @@
 }
 .btn-orca-primary:hover:not(:disabled),
 .btn-orca-active:hover:not(:disabled) {
-  background: #e4e4e7;
+  background: #d3dce2;
   color: #09090b;
 }
 .btn-orca-teal {
@@ -514,7 +513,7 @@
   border-radius: 99px;
   cursor: pointer;
   color: var(--lav);
-  background: rgba(245, 163, 211, 0.13);
+  background: var(--brand-tint);
 }
 .desktop-titlebar .ph-trigger,
 .desktop-titlebar .mt-launch {
@@ -535,20 +534,20 @@
   }
 }
 @media (max-width: 660px) {
+  .desktop-titlebar:has(.ph-disconnect) .mt-launch span {
+    display: none;
+  }
   .desktop-titlebar:has(.ph-disconnect) .mt-launch {
-    font-size: 0;
-    gap: 0;
     padding-inline: 5px;
   }
 }
 @media (max-width: 560px) {
   .desktop-titlebar-brand .crumb,
+  .desktop-titlebar .mt-launch span,
   .desktop-titlebar .ph-disconnect span {
     display: none;
   }
   .desktop-titlebar .mt-launch {
-    font-size: 0;
-    gap: 0;
     padding-inline: 5px;
   }
 }

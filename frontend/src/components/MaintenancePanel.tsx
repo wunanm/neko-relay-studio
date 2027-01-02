@@ -85,7 +85,9 @@ export function MaintenancePanel() {
         onClick={() => open('version')}
       >
         <ArrowDownToLine size={14} />
-        {data?.candidate ? `可安装 v${data.candidate}` : data ? `v${data.version}` : '版本与数据'}
+        <span>
+          {data?.candidate ? `可安装 v${data.candidate}` : data ? `v${data.version}` : '版本与数据'}
+        </span>
       </button>
       {tab &&
         createPortal(

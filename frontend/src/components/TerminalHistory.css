@@ -6,7 +6,7 @@
   gap: 9px;
   padding: 12px clamp(10px, 2.5%, 24px);
   font-size: 12px;
-  color: #dcd6ec;
+  color: #d3dce2;
 }
 .th-control,
 .th-info,
@@ -17,14 +17,14 @@
   gap: 9px;
 }
 .th-control > svg {
-  color: #d7b3fa;
+  color: var(--brand);
   flex: none;
 }
 .th-control select,
 .th-log button {
-  border: 1px solid #473b58;
-  background: #211b2b;
-  color: #e8def5;
+  border: 1px solid #3c4951;
+  background: #1c2227;
+  color: #d3dce2;
   border-radius: 7px;
   font: inherit;
   padding: 7px 10px;
@@ -40,17 +40,16 @@
   white-space: nowrap;
 }
 .th-log button:hover:enabled {
-  background: #3a2d4b;
-  border-color: #a983cc;
+  background: #2b373d;
+  border-color: var(--brand);
 }
 .th-log button:disabled {
-  opacity: 0.45;
   cursor: default;
 }
 .th-info,
 .th-log footer,
 .th-empty {
-  color: #bdb2cf;
+  color: #acbac4;
   flex-wrap: wrap;
 }
 .th-empty {
@@ -69,10 +68,10 @@
 .th-rows {
   min-height: 0;
   flex: 1;
-  border: 1px solid #332b40;
+  border: 1px solid #2b373d;
   border-radius: 10px;
   overflow: auto;
-  background: #0e0d15;
+  background: #101316;
   scrollbar-gutter: stable;
   padding: 6px;
   line-height: 1.65;
@@ -91,13 +90,13 @@
   overflow-wrap: anywhere;
 }
 .th-rows > div:hover {
-  background: #a08dff0c;
+  background: var(--brand-faint);
 }
 .th-rows time {
-  color: #a99dbc;
+  color: #acbac4;
 }
 .th-rows b {
-  color: #d9aef5;
+  color: var(--brand);
   font-weight: 500;
 }
 .th-rows [data-channel="tool"] b,
@@ -106,9 +105,9 @@
 }
 .th-rows p {
   padding: 15px;
-  color: #bdb2cf;
+  color: #acbac4;
 }
 .th-log :focus-visible {
-  outline: 2px solid #d6afff;
+  outline: 2px solid var(--brand);
   outline-offset: -2px;
 }

@@ -1,17 +1,16 @@
 dialog.ns-command-drawer::backdrop {
-  background: #09070f66;
+  background: #090b0d66;
   backdrop-filter: none;
 }
 :where(.is-desktop) dialog.ns-command-drawer[open] {
-  top: 34px;
-  --drawer-height: calc(100% - 34px);
+  --drawer-top: 34px;
 }
 dialog.ns-command-drawer[open] {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: var(--drawer-top, 0px) 0 0 auto;
   width: min(674px, 100%);
   max-width: 100%;
-  height: var(--drawer-height, 100%);
+  height: calc(100% - var(--drawer-top, 0px));
   max-height: none;
   color: var(--fg-0);
   border-radius: 0;
@@ -23,9 +22,12 @@ dialog.ns-command-drawer[open] {
   border: none;
   border-left: 1px solid var(--line-strong);
   background: var(--bg-1);
-  box-shadow: -12px 0 36px #09070f40;
+  box-shadow: -12px 0 36px #090b0d40;
   overscroll-behavior: contain;
   scroll-padding-block: 74px 98px;
+}
+.ns-command-drawer input.orca-input.mono:not(:focus) {
+  text-overflow: ellipsis;
 }
 .ns-command-drawer .orca-modal-head {
   flex-shrink: 0;
@@ -67,7 +69,7 @@ dialog.ns-command-drawer[open] {
   font-weight: 600;
 }
 .ns-command-drawer .core-goals[aria-label="编排方式"] small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-1);
 }
 .ns-command-drawer .core-goals[aria-label="编排方式"] button:hover:not(:disabled) {

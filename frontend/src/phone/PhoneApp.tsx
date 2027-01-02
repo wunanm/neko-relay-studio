@@ -32,9 +32,9 @@ function Connection({ state, session }: Props) {
   return (
     <>
       <section id="login" hidden={phase !== 'login'}>
-        <p className="kicker">手机协作</p>
+        <p className="kicker">局域网配对</p>
         <h1>连接到你的工作台</h1>
-        <p>输入 Neko 桌面上显示的六位配对码。</p>
+        <p id="code-hint">输入 Neko 桌面上显示的六位配对码。</p>
         <form
           key={state.reset}
           id="pair"
@@ -47,8 +47,11 @@ function Connection({ state, session }: Props) {
             name="code"
             id="code"
             aria-label="配对码"
+            aria-describedby="code-hint"
             placeholder="000000"
             inputMode="numeric"
+            enterKeyHint="go"
+            readOnly={busy || reading}
             autoComplete="off"
             pattern="[0-9]{6}"
             maxLength={6}
@@ -127,6 +130,7 @@ function Request({ task, rights, state, session }: Props & { task: Task; rights:
         </select>
         <textarea
           aria-label="需求内容"
+          aria-describedby="hint"
           rows={6}
           maxLength={2000}
           placeholder="描述期望的效果和验收标准…"

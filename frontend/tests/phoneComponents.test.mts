@@ -200,7 +200,7 @@ test('400 lines with distant edits show two bounded hunks, never an empty aborte
   assert.equal(fileDiff('a\n'.repeat(1600), 'b\n'.repeat(1600)), undefined)
 })
 
-test('a retained snapshot cannot send, restore a pending confirmation, or survive revocation', async (t) => {
+test('a retained snapshot cannot send, restore a confirmation or survive revocation or expiry', async (t) => {
   const page = Object.assign(new EventTarget(), { scrollTo: () => {} })
   const network = { onLine: true }
   const browser = Object.assign(new EventTarget(), { hidden: false })
@@ -284,5 +284,31 @@ test('a retained snapshot cannot send, restore a pending confirmation, or surviv
     assert.deepEqual(posts, [])
   } finally {
     stop()
+  }
+
+  // Advance only the isolated UI clock. Expiration must clear a retained
+  // session even when no server response can arrive to revoke it.
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  credentials.set('nekoProof', 'second-test-session')
+  snapshots.push({ ...view, until: Date.now() + 60000, rights: { approve: true, write: true } })
+  const offline = createPhoneSession()
+  const close = offline.start()
+  try {
+    await tick()
+    offline.edit({ text: '到期清除' })
+    network.onLine = false
+    page.dispatchEvent(new Event('offline'))
+    t.mock.timers.tick(59999)
+    assert.equal(offline.read().view.task.id, task.id)
+    assert.equal(offline.read().order.text, '到期清除')
+    t.mock.timers.tick(1)
+    assert.equal(offline.read().phase, 'login')
+    assert.equal(offline.read().view, undefined)
+    assert.equal(offline.read().retainedUntil, undefined)
+    assert.equal(offline.read().order.text, '')
+    assert.equal(credentials.size, 0)
+    assert.deepEqual(posts, [])
+  } finally {
+    close()
   }
 })

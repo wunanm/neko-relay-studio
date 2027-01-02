@@ -11,6 +11,7 @@ import { type RememberedPhone, trustedPhones } from '../../backend/src/orchestra
 import { createRelayServer } from '../../backend/src/server.mts'
 import { tcpPort } from '../../backend/src/tcpPort.mts'
 import { phoneTls } from '../../desktop/phoneTls.mts'
+import { desktopPush } from '../../packages/protocol/index.mts'
 
 const folder = mkdtempSync(path.join(os.tmpdir(), 'neko-pwa-'))
 app.setPath('userData', folder)
@@ -63,10 +64,16 @@ function desktopPanel(origin: string, desk: PhoneDesk) {
     },
   })
   const contents = desktop.webContents
+  let statusVersion = 0
+  let failOnce = false
   ipcMain.handle('desktop:phone', (event, input: Parameters<PhoneDesk>[0]) => {
     assert.equal(event.sender, contents)
     assert(event.senderFrame)
     assert.equal(new URL(event.senderFrame.url).origin, origin)
+    if (failOnce && input.action === 'start') {
+      failOnce = false
+      return Promise.reject(new Error('测试网卡不可用'))
+    }
     return desk(input)
   })
   ipcMain.handle('desktop:terminalPosition', () => null)
@@ -130,12 +137,27 @@ function desktopPanel(origin: string, desk: PhoneDesk) {
   return {
     js,
     wait,
+    async changed() {
+      const version = ++statusVersion
+      const status = await desk({ action: 'status' })
+      if (version === statusVersion && !contents.isDestroyed() && contents.getURL().startsWith(`${origin}/`))
+        contents.send('desktop:phoneChanged', desktopPush('phoneChanged', status))
+    },
     click,
     open,
     start,
     stop,
     pending,
     grant,
+    async verifyRetry() {
+      failOnce = true
+      await click('.ph-link .ph-action:enabled')
+      await wait('q(".ph-link [role=alert]")?.innerText.includes("测试网卡不可用")')
+      await wait('q(".ph-link .ph-action:enabled")')
+      assert.equal(await js('all(".ph-scope input:checked").length'), 2)
+      assert.equal((await desk({ action: 'status' })).url, undefined)
+      log('PASS failed sharing reports its error and preserves the selected channels')
+    },
     async load() {
       await desktop.loadURL(origin)
       await js(
@@ -143,7 +165,7 @@ function desktopPanel(origin: string, desk: PhoneDesk) {
       )
     },
     async verifyDisconnect() {
-      for (const width of [320, 390, 470, 520, 640, 1280]) {
+      for (const width of [320, 355, 356, 390, 470, 520, 640, 1280]) {
         desktop.setContentSize(width, 840)
         await wait(`innerWidth===${width}`)
         const layout = await js(`(()=>{
@@ -152,12 +174,15 @@ function desktopPanel(origin: string, desk: PhoneDesk) {
           label.selectNodeContents(pill.lastChild)
           const button=pill.getBoundingClientRect()
           const version=q('.mt-launch').getBoundingClientRect()
+          const look=q('.look-open').getBoundingClientRect()
           const bar=q('.desktop-titlebar')
           const toolbar=bar.getBoundingClientRect()
+          const safeRight=toolbar.right-parseFloat(getComputedStyle(bar).paddingRight)
           return {gap:button.right-label.getBoundingClientRect().right,
             inBounds:button.left>=q('.ph-trigger').getBoundingClientRect().right&&
               button.right<=version.left &&
-              version.right<=toolbar.right-parseFloat(getComputedStyle(bar).paddingRight)+1,
+              version.right<=look.left && look.width>0 && look.right<=safeRight+1,
+            lookRight:look.right,safeRight,
             height:button.height}
         })()`)
         assert.ok(
@@ -165,7 +190,7 @@ function desktopPanel(origin: string, desk: PhoneDesk) {
           `width ${width} ${JSON.stringify(layout)}`
         )
       }
-      log('PASS desktop titlebar fits at 320, 390, 470, 520, 640 and 1280px')
+      log('PASS desktop disconnect, version and appearance controls fit at eight widths from 320 to 1280px')
     },
     async pressEnter() {
       contents.debugger.attach('1.3')
@@ -235,6 +260,7 @@ async function desktopGrants(
   await toggle(group.id)
   await toggle(direct.id)
   await snapshot('phone-scope')
+  await panel.verifyRetry()
   const channelsOnly = await start()
   assert.deepEqual(channelsOnly.channels, [group.id, direct.id])
   assert.ok(!channelsOnly.task)
@@ -285,7 +311,12 @@ async function main() {
   let ca: string,
     calls = 0
   let records: RememberedPhone[] = []
+  let win: BrowserWindow | undefined, panel: ReturnType<typeof desktopPanel> | undefined
   const phone = {
+    // The desktop receives pairing and revocation events even with its panel closed.
+    onChange() {
+      void panel?.changed()
+    },
     trusted: trustedPhones({
       read: () => records,
       write: (items) => {
@@ -323,7 +354,6 @@ async function main() {
   })
   const desk = server.desktopPhone
   if (!desk) throw Error('Missing desktop phone controls')
-  let win: BrowserWindow | undefined, panel: ReturnType<typeof desktopPanel> | undefined
   try {
     const origin = `http://127.0.0.1:${tcpPort(server)}`
     const api = `${origin}/api/orchestration/tasks`
@@ -451,6 +481,19 @@ async function main() {
     await click('[data-page=approval]')
     await checkLayout()
     assert.ok(await js('document.querySelector("#approval").textContent.includes("计划摘要")'))
+    for (const width of [320, 390, 768]) {
+      win.setContentSize(width, 680)
+      await wait(`innerWidth===${width}`)
+      await checkLayout()
+      const targets = await js(`Array.from(document.querySelectorAll(
+        "#alerts,#approval button,#approval summary,#leave,nav button"
+      )).filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height<44)
+        .map(e=>e.id||e.innerText)`)
+      assert.deepEqual(targets, [], `mobile touch targets at ${width}px`)
+    }
+    win.setContentSize(390, 844)
+    await wait('innerWidth===390&&innerHeight===844')
+    log('PASS mobile approval controls fit 320, 390 and 768px with 44px touch targets')
     try {
       await wc.debugger.sendCommand('Emulation.setEmulatedMedia', {
         features: [{ name: 'forced-colors', value: 'active' }],
@@ -494,6 +537,8 @@ async function main() {
     await click('[data-page=approval]')
     await checkLayout()
     assert.equal(await js('document.querySelector(".approval-checks").textContent'), '交付检查 · 通过')
+    await click('.approval-meta summary')
+    await wait('document.querySelector(".approval-digest").getBoundingClientRect().height>0')
     assert.ok(
       await js(
         'document.querySelector(".approval-digest").getBoundingClientRect().bottom<document.querySelector(".approval-checks").getBoundingClientRect().top'

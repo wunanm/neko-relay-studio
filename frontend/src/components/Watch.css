@@ -6,12 +6,12 @@
   border: 0;
   border-radius: 8px;
   cursor: pointer;
-  color: #b9afcb;
+  color: #acbac4;
   padding: 7px;
 }
 .pane-tabbar .lb-rail:is(:hover, [aria-pressed="true"]) {
-  background: #bd92fa20;
-  color: #e4c7ff;
+  background: var(--brand-tint);
+  color: var(--brand);
 }
 @media (max-width: 1120px) {
   .pane-tabbar .lb-rail {
@@ -27,7 +27,7 @@
 }
 .core-terminal .ct-mode .wc-dual {
   margin-left: auto;
-  color: #d7baff;
+  color: var(--brand);
 }
 .wc-host,
 .watch {
@@ -38,13 +38,13 @@
 }
 .wc-host .ct-shell {
   min-width: 0;
-  border: 1px solid #ab89fa27;
+  border: 1px solid var(--brand-tint);
 }
 .wc-host .ct-shell:focus-within {
-  border-color: #ad82ec88;
+  border-color: color-mix(in srgb, var(--brand) 53%, transparent);
 }
 .watch-head small {
-  color: #b6acc8;
+  color: #acbac4;
   font-size: 12px;
   font-weight: 400;
 }
@@ -52,11 +52,11 @@
   min-width: 108px;
 }
 .watch {
-  background: radial-gradient(ellipse at 90% 0%, #38245060, transparent 55%), #13111b;
+  background: var(--bg-1);
   flex-direction: column;
   padding: 15px;
   gap: 14px;
-  color: #eae4f6;
+  color: #eff3f5;
   font-size: 13px;
 }
 .watch-head,
@@ -80,23 +80,23 @@
 }
 .watch-head svg,
 .wc svg {
-  color: #c6a6f4;
+  color: var(--brand);
 }
 .watch select,
 .watch button {
   border-radius: 7px;
   min-width: 0;
-  background: #211d2a;
-  border: 1px solid #b599e82b;
+  background: #1c2227;
+  border: 1px solid var(--brand-tint);
   font-size: 12px;
-  color: #dacfea;
+  color: #d3dce2;
   cursor: pointer;
   padding: 5px 9px;
   max-width: 100%;
   min-height: 27px;
 }
 .watch button:hover {
-  background: #362a48;
+  background: #2b373d;
 }
 .watch-grid {
   display: grid;
@@ -113,10 +113,10 @@
 .wc {
   display: flex;
   flex-direction: column;
-  background: #0f0e16;
+  background: #101316;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid #b49ddc35;
+  border: 1px solid var(--brand-line);
   min-height: 0;
   min-width: 0;
 }
@@ -127,7 +127,7 @@
 .wc footer {
   padding: 11px 12px;
   flex: none;
-  background: linear-gradient(100deg, #262032, #1c1925);
+  background: var(--bg-1);
 }
 .wc header b {
   overflow: hidden;
@@ -143,11 +143,11 @@
 }
 .wc-scope {
   padding: 5px 10px 8px;
-  background: linear-gradient(100deg, #262032, #1c1925);
+  background: var(--bg-1);
 }
 .wc-scope select {
   flex: 1;
-  background: #17141e;
+  background: #161a1e;
 }
 .wc-body {
   flex: 1;
@@ -168,14 +168,14 @@
   gap: 10px;
   padding: 4px 0;
   overflow-wrap: anywhere;
-  color: #d4cce2;
+  color: #d3dce2;
 }
 .wc-body time {
-  color: #a19ab3;
-  font-size: 11px;
+  color: #acbac4;
+  font-size: 12px;
 }
 .wc-body strong {
-  color: #cbb2ff;
+  color: var(--brand);
   font-weight: 500;
   margin-right: 7px;
 }
@@ -192,21 +192,21 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border-bottom: 1px solid #b396e724;
-  background: #181521;
+  border-bottom: 1px solid var(--brand-tint);
+  background: #161a1e;
 }
 .wc-filter input {
   flex: 1;
   min-width: 0;
-  color: #ece4fa;
+  color: #eff3f5;
   font-size: 12px;
   padding: 6px 8px;
-  background: #100e16;
+  background: #101316;
   border-radius: 7px;
-  border: 1px solid #b599e82b;
+  border: 1px solid var(--brand-tint);
 }
 .wc-filter input:focus-visible {
-  outline: 1px solid #c8a5ff;
+  outline: 1px solid var(--brand);
 }
 .wc-filter button[aria-pressed="true"] {
   color: #84e8d5;
@@ -222,14 +222,14 @@
 .wc-body [data-channel="message"] {
   margin-block: 4px;
   padding: 7px;
-  border-left: 2px solid #ceabff;
-  background: #bd87ff11;
+  border-left: 2px solid var(--brand);
+  background: var(--brand-faint);
 }
 .wc-body [data-channel="message"] strong {
-  color: #f0b4ee;
+  color: var(--brand);
 }
 .wc-body [data-channel="stream"] {
-  color: #bab2c8;
+  color: #acbac4;
 }
 .wc-body .wc-message {
   white-space: pre-wrap;
@@ -246,11 +246,11 @@
 .wc footer {
   justify-content: space-between;
   padding: 7px 11px;
-  color: #b8accb;
+  color: #acbac4;
   font:
     12px Consolas,
     monospace;
-  background: #191622;
+  background: #161a1e;
   min-height: 40px;
 }
 @container (max-width: 630px) {

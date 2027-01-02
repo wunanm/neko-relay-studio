@@ -41,7 +41,9 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
     [api]
   )
   useEffect(() => {
-    if (!api || busy) return
+    // Keep this subscription alive during a request. Tearing it down on busy
+    // would invalidate the pending result and discard the user's selections.
+    if (!api) return
     if (open) setReady(false)
     const unsubscribe = window.desktopAPI?.onPhoneChanged?.((next) => {
       version.current++
@@ -53,7 +55,7 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
       unsubscribe?.()
       version.current++
     }
-  }, [open, busy, send, api])
+  }, [open, send, api])
   if (!api) return null
   const pending = data.devices?.some((device) => device.check)
   const online = data.devices?.some((device) => device.rights)
@@ -66,6 +68,7 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
         title="手机协作 · 选择会话或任务，在局域网内配对"
         aria-label={statusLabel}
         aria-haspopup="dialog"
+        aria-expanded={!!open}
         disabled={busy}
         onClick={() => {
           ++version.current
@@ -98,7 +101,7 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
             if (!busy) setOpen(undefined)
           }}
         >
-          <div className="ph-row">
+          <div className="ph-row ph-heading">
             <h2>
               <Smartphone size={19} />
               手机协作
@@ -107,7 +110,22 @@ export function PhoneLink({ scope }: { scope?: PhoneScope }) {
               <X size={16} />
             </button>
           </div>
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <div role="alert">
+              {error}
+              {!ready && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('')
+                    void send({ action: 'status' })
+                  }}
+                >
+                  重新读取
+                </button>
+              )}
+            </div>
+          )}
           {data.trustError && (
             <>
               <p role="alert">

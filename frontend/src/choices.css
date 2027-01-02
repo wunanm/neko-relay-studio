@@ -1,72 +1,4 @@
-/* Keep native keyboard, focus and form behaviour in Chromium. */
-select {
-  color-scheme: dark;
-}
-@supports (appearance: base-select) {
-  select:not([multiple], [size]),
-  select:not([multiple], [size])::picker(select) {
-    appearance: base-select;
-  }
-  select:not([multiple], [size]) {
-    align-items: center;
-    min-width: 0;
-    max-width: 100%;
-    gap: 9px;
-    cursor: pointer;
-    text-overflow: ellipsis;
-  }
-  select:not([multiple], [size])::picker-icon {
-    color: var(--lav, #cfb4ff);
-    font-size: 11px;
-  }
-  select:not([multiple], [size]):open {
-    outline: 2px solid var(--lav, #cfb4ff);
-    outline-offset: 1px;
-  }
-  select:not([multiple], [size])::picker(select) {
-    background: #211c2b;
-    color: #eee8fd;
-    border: 1px solid #574969;
-    border-radius: 12px;
-    padding: 5px;
-    margin-block: 5px;
-    box-shadow: 0 14px 34px #07051080;
-    max-block-size: min(45vh, 320px);
-    max-inline-size: 96vw;
-    scrollbar-width: thin;
-    scrollbar-color: #66557e transparent;
-    font: inherit;
-  }
-  select:not([multiple], [size]) option {
-    padding: 8px 11px;
-    border-radius: 7px;
-    color: #ddd5ef;
-    background: transparent;
-    cursor: pointer;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    gap: 8px;
-  }
-  select:not([multiple], [size]) option:checked {
-    background: #403350;
-    color: #eadbff;
-    font-weight: 600;
-  }
-  select:not([multiple], [size]) option:is(:hover, :focus-visible):enabled {
-    background: #554369;
-    color: white;
-    outline: none;
-  }
-  select:not([multiple], [size]) option:disabled {
-    opacity: 0.55;
-    cursor: default;
-  }
-  select:not([multiple], [size]) option::checkmark {
-    order: 1;
-    margin-inline-start: auto;
-    color: #e4c1ff;
-  }
-}
+@import "./styles/select.css";
 .bin-row,
 .neko-bin :is(header, section, footer) {
   display: flex;
@@ -102,10 +34,10 @@ select {
 }
 .neko-bin {
   margin: auto;
-  background: var(--bg-2, #211c2b);
-  color: var(--fg-0, #eee8fd);
+  background: var(--bg-2, #1c2227);
+  color: var(--fg-0, #eff3f5);
   width: min(440px, 94vw);
-  border: 1px solid #574969;
+  border: 1px solid #596670;
   border-radius: 18px;
   padding: 20px;
   font-size: 14px;
@@ -115,8 +47,8 @@ select {
   overflow-wrap: anywhere;
 }
 .neko-bin::backdrop {
-  background: #09050fb5;
-  backdrop-filter: blur(5px);
+  background: #090b0db5;
+  backdrop-filter: var(--veil-filter);
 }
 .neko-bin h2 {
   margin: 0;
@@ -148,7 +80,7 @@ select {
   align-items: center;
   border-radius: 9px;
   border: none;
-  background: #ceb4fe18;
+  background: var(--brand-soft);
   color: var(--lav);
   padding: 8px 12px;
   flex-shrink: 0;
@@ -156,7 +88,7 @@ select {
 }
 .neko-bin .bin-confirm {
   background: #f6b6ca;
-  color: #231522;
+  color: #161a1e;
 }
 .neko-bin button:hover,
 .bin-open:hover {

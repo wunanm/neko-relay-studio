@@ -259,16 +259,20 @@ export const History = memo(function History({
   )
 })
 
-export function Live({ job, member }: { job: Activity; member?: Seat }) {
+export function Live({ job, member, offline }: { job: Activity; member?: Seat; offline: boolean }) {
   return (
     <Bubble
       compact
       live
       mine={false}
       avatar={member && <Portrait member={member} />}
-      metadata={<>{member?.name ?? '工友'} · 正在回复</>}
+      metadata={
+        <>
+          {member?.name ?? '工友'} · {offline ? '上次同步' : '正在回复'}
+        </>
+      }
     >
-      <p>{job.partial || '等待回复…'}</p>
+      <p>{job.partial || (offline ? '连接恢复后继续同步' : '等待回复…')}</p>
     </Bubble>
   )
 }

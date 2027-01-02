@@ -10,7 +10,7 @@
 }
 .n-app {
   display: grid;
-  grid-template-columns: 68px 244px minmax(0, 1fr) 248px;
+  grid-template-columns: 64px clamp(230px, 18vw, 288px) minmax(0, 1fr) clamp(244px, 18vw, 296px);
   flex: 1;
   overflow: hidden;
 }
@@ -25,7 +25,7 @@
     }
     :scope h2 {
       font-size: 18px;
-      font-weight: 650;
+      font-weight: 600;
     }
     :scope h3 {
       font-size: 14px;
@@ -52,7 +52,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      border-radius: 9px;
+      border-radius: 8px;
       padding: 6px 8px;
       border: 1px solid transparent;
       background: transparent;
@@ -63,7 +63,6 @@
       background: var(--bg-hover);
     }
     :scope button:disabled {
-      opacity: 0.48;
       cursor: default;
     }
     :scope :focus-visible {
@@ -97,18 +96,18 @@
   white-space: nowrap;
 }
 .ns5 button.n-primary {
-  background: var(--neko-grad);
-  color: #221a30;
+  background: var(--brand);
+  color: #1c2227;
   font-weight: 650;
 }
 .ns5 button.n-primary:hover:enabled {
   background: var(--lav);
-  color: #1b1129;
+  color: #161a1e;
 }
 .ns5 button.n-primary:disabled {
-  background: #302a40;
-  border-color: #504661;
-  color: #c6bdd7;
+  background: #2b373d;
+  border-color: #596670;
+  color: #d3dce2;
   opacity: 1;
   cursor: not-allowed;
 }
@@ -163,9 +162,9 @@
 }
 .ns5 .n-rail button[aria-pressed="true"],
 .ns5 .n-level button[aria-pressed="true"] {
-  background: #c3a6ff1b;
+  background: var(--brand-soft);
   color: var(--lav);
-  border: 1px solid #c3a6ff30;
+  border: 1px solid var(--brand-line);
 }
 .n-rail .n-bottom {
   margin-top: auto;
@@ -228,7 +227,7 @@
 .n-log {
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #50435d transparent;
+  scrollbar-color: #596670 transparent;
 }
 .n-scroll {
   flex: 1;
@@ -236,13 +235,13 @@
 .ns5 button.n-entry {
   display: flex;
   width: 100%;
-  padding: 11px 8px;
+  padding: 10px 8px;
   gap: 10px;
   text-align: left;
   justify-content: flex-start;
   align-items: center;
   margin-bottom: 3px;
-  border-radius: 12px;
+  border-radius: 8px;
   overflow-wrap: anywhere;
 }
 .ns5 button.n-entry:not(.n-row) {
@@ -250,9 +249,12 @@
   align-items: flex-start;
   gap: 3px;
 }
+.bin-row .n-entry > .n-cut {
+  max-width: 100%;
+}
 .ns5 button.n-entry[aria-current="true"] {
-  background: #b48cff22;
-  border-color: #bc90ff3d;
+  background: var(--brand-tint);
+  border-color: var(--brand-line);
 }
 .n-relay b,
 .n-entry strong {
@@ -269,7 +271,7 @@
   overflow-wrap: anywhere;
 }
 .n-entry[aria-current="true"] b {
-  color: #ead7ff;
+  color: #d3dce2;
 }
 .n-entry small,
 .n-receipt small,
@@ -301,7 +303,7 @@
   color: var(--lav);
   background: var(--bg-2);
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
 }
 .n-avatars {
@@ -328,11 +330,11 @@
 }
 .n-top {
   border-bottom: 1px solid var(--line);
-  padding: 14px 20px;
-  min-height: 70px;
+  padding: 12px 20px;
+  min-height: 62px;
 }
 .n-chat {
-  background: radial-gradient(ellipse at 90% 0, #b996ff06, transparent 70%), var(--bg-0);
+  background: var(--bg-0);
 }
 .n-log {
   flex: 1;
@@ -367,13 +369,13 @@
 }
 .n-meta time {
   margin-left: 6px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .n-bubble {
   max-width: 100%;
   min-width: 0;
   background: var(--bg-3);
-  border-radius: 4px 15px 15px;
+  border-radius: 4px 10px 10px;
   padding: 11px 15px;
   line-height: 1.75;
   overflow-wrap: anywhere;
@@ -384,11 +386,11 @@
   border-left: 2px solid var(--lav);
   margin: 3px 0 7px;
   font-size: 12px;
-  color: #d6c4ec;
+  color: #d3dce2;
 }
 .n-own .n-bubble {
-  background: #392b4b;
-  border-radius: 15px 4px 15px 15px;
+  background: #2b373d;
+  border-radius: 10px 4px 10px 10px;
 }
 .n-log article[data-hit="true"] .n-bubble {
   box-shadow: 0 0 0 2px var(--gold);
@@ -598,13 +600,13 @@
   width: min(460px, 94vw);
   max-height: 88vh;
   overflow: auto;
-  border-radius: 18px;
+  border-radius: 14px;
   border: 1px solid var(--line-strong);
   box-shadow: 0 20px 85px #0006;
 }
 .ns5-sheet::backdrop {
-  background: #080610aa;
-  backdrop-filter: blur(6px);
+  background: #090b0daa;
+  backdrop-filter: var(--veil-filter);
 }
 .ns5-sheet :is(input, select) {
   background: var(--bg-0);
@@ -625,8 +627,8 @@
   border: 1px solid var(--line);
 }
 .n-select[data-on="true"] {
-  border-color: #b590f65a;
-  background: #bb98fc0e;
+  border-color: var(--brand-rim);
+  background: var(--brand-faint);
 }
 .n-select button:disabled[aria-pressed="true"] {
   opacity: 1;
@@ -642,7 +644,7 @@
 }
 .n-select[data-on="true"] .n-check {
   background: var(--lav);
-  color: #14111b;
+  color: #101316;
 }
 .ns5 .n-option {
   max-width: 47%;
@@ -685,9 +687,9 @@
   background: var(--bg-2);
   box-shadow: 0 -6px 10px var(--bg-2);
 }
-@media (max-width: 1130px) {
+@media (max-width: 1200px) {
   .n-app {
-    grid-template-columns: 62px 222px minmax(0, 1fr);
+    grid-template-columns: 62px clamp(214px, 23vw, 254px) minmax(0, 1fr);
   }
   .n-side {
     display: none;
@@ -781,7 +783,7 @@
 .n-status {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   margin: 5px 0;
   background: var(--bg-2);
   color: var(--fg-1);
@@ -1039,7 +1041,7 @@
 .ns5-sheet .n-decisions [aria-pressed="true"] {
   color: var(--lav);
   border-color: var(--lav);
-  background: #c3a6ff1b;
+  background: var(--brand-soft);
 }
 .ns5-sheet:has(.n-answer) .n-stream {
   max-height: 28vh;
@@ -1071,7 +1073,7 @@
 .ns5 .n-quick[aria-pressed="true"] {
   color: var(--lav);
   border-color: var(--lav);
-  background: #c3a6ff1b;
+  background: var(--brand-soft);
 }
 .n-source {
   font-size: 12px;
@@ -1106,7 +1108,7 @@
 }
 .n-delivery small {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--lav);
   margin-bottom: 4px;
 }
@@ -1186,7 +1188,7 @@
 }
 .n-drawer::backdrop {
   backdrop-filter: none;
-  background: #08061055;
+  background: #090b0d55;
 }
 .n-drawer h2 {
   overflow: hidden;
@@ -1345,9 +1347,7 @@
 .n-modes label:focus-within {
   outline: 2px solid var(--lav);
 }
-.n-modes label:has(:disabled) {
-  opacity: 0.55;
-}
+
 .n-compose-more {
   margin-left: auto;
 }

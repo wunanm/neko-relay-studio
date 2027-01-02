@@ -78,9 +78,9 @@
   min-width: 21px;
   padding: 1px 5px;
   color: var(--lav);
-  background: #b48cff1a;
+  background: var(--brand-soft);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
   border-radius: 10px;
 }
@@ -99,7 +99,7 @@
   font-weight: 500;
 }
 .n-guide .n-offline {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-1);
 }
 .n-guide:not([open]) .n-experimental,

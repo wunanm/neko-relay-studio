@@ -76,7 +76,7 @@
 }
 .nav-search kbd {
   font:
-    10px "Segoe UI",
+    12px "Segoe UI",
     sans-serif;
   padding: 1px 4px;
   border: 1px solid var(--line-strong);
@@ -124,6 +124,7 @@
   min-width: 0;
 }
 .project-switch small {
+  font-size: 12px;
   margin-left: auto;
   color: var(--fg-2);
 }
@@ -219,7 +220,7 @@
   padding: 21px 23px;
   border-radius: 14px;
   border: 1px solid #2b4040;
-  background: linear-gradient(108deg, #182e2e, #19212b 67%, #2b2537);
+  background: var(--selection);
   overflow-wrap: anywhere;
 }
 .task-overview h2 {
@@ -365,7 +366,6 @@
 
 .model-trigger:disabled,
 .effort-ctrl:disabled {
-  opacity: 0.48;
   cursor: not-allowed;
 }
 
@@ -402,7 +402,7 @@
   box-shadow: 0 0 6px rgba(244, 114, 182, 0.5);
 }
 .model-dot.claude {
-  background: #c5a9ff;
+  background: var(--brand);
   box-shadow: 0 0 6px rgba(197, 169, 255, 0.5);
 }
 .model-dot.other {
@@ -423,7 +423,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  backdrop-filter: blur(14px);
+  backdrop-filter: var(--floating-filter);
 }
 
 .model-find {
@@ -467,7 +467,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--fg-2);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -525,7 +525,6 @@
 }
 
 .model-item:disabled {
-  opacity: 0.42;
   cursor: not-allowed;
 }
 
@@ -538,7 +537,7 @@
 }
 
 .model-item-tag {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--fg-2);
   padding: 1px 6px;
   border-radius: 999px;
@@ -558,7 +557,7 @@
   border-radius: 7px;
   background: transparent;
   color: var(--fg-2);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -571,7 +570,7 @@
 .model-empty,
 .model-status {
   padding: 10px 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-2);
   display: flex;
   align-items: center;
@@ -586,7 +585,7 @@
 
 .effort-menu-head {
   padding: 4px 9px 5px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--fg-2);
@@ -596,12 +595,12 @@
 
 .effort-code {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--fg-2);
 }
 
 .member-static-badge {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-1);
   padding: 3px 9px;
   border-radius: 6px;
@@ -614,7 +613,7 @@
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
   color: #9ef0dc;
   background: rgba(112, 220, 195, 0.13);

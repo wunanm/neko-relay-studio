@@ -9,11 +9,11 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 236, 255, 0.13);
-  border-radius: 9px;
+  background: rgba(221, 234, 245, 0.13);
+  border-radius: 8px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 236, 255, 0.24);
+  background: rgba(221, 234, 245, 0.24);
 }
 
 body #root :focus-visible {
@@ -40,8 +40,8 @@ input[type="checkbox"]:checked::after,
 .lib-panel input[type="checkbox"]:checked::after {
   width: 8px;
   height: 4px;
-  border-left: 2px solid #21173a;
-  border-bottom: 2px solid #21173a;
+  border-left: 2px solid #1c2227;
+  border-bottom: 2px solid #1c2227;
   transform: rotate(-45deg) translate(1px, -1px);
 }
 
@@ -49,16 +49,6 @@ input[type="checkbox"]:checked::after,
   grid-template-columns: 246px minmax(0, 1fr);
   position: relative;
   background: var(--bg-0);
-}
-.orca-ide::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  background:
-    radial-gradient(620px 300px at 10% -5%, rgba(245, 163, 211, 0.085), transparent 70%),
-    radial-gradient(520px 300px at 95% 0%, rgba(110, 231, 200, 0.055), transparent 70%);
 }
 
 .neko-chip {
@@ -68,13 +58,13 @@ input[type="checkbox"]:checked::after,
   height: 22px;
   padding: 0 8.5px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   border: 0;
 }
 .neko-chip.c-neko {
-  background: rgba(245, 163, 211, 0.13);
+  background: var(--brand-tint);
   color: var(--pink);
 }
 .neko-chip.c-gpt {
@@ -86,7 +76,7 @@ input[type="checkbox"]:checked::after,
   color: var(--gold);
 }
 .neko-chip.c-lav {
-  background: rgba(195, 166, 255, 0.15);
+  background: var(--brand-tint);
   color: var(--lav);
 }
 .neko-chip.c-ok {
@@ -98,7 +88,7 @@ input[type="checkbox"]:checked::after,
   color: var(--bad);
 }
 .neko-chip.c-mute {
-  background: rgba(255, 236, 255, 0.065);
+  background: rgba(221, 234, 245, 0.065);
   color: var(--fg-1);
 }
 
@@ -124,9 +114,9 @@ input[type="checkbox"]:checked::after,
 }
 
 .btn-orca {
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
-  border-radius: 9px;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
   border: 1px solid var(--line-strong);
@@ -136,17 +126,17 @@ input[type="checkbox"]:checked::after,
 }
 :where(.btn-orca):where(:hover:not(:disabled)) {
   background: var(--bg-3);
-  border-color: rgba(255, 236, 255, 0.22);
+  border-color: rgba(221, 234, 245, 0.22);
 }
 body .btn-neko,
 body .sidebar-brand .btn-orca-primary,
 body .btn-orca-pink {
-  background: var(--neko-grad);
-  color: #2a1830;
+  background: var(--brand);
+  color: #1c2227;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   font-weight: 600;
-  box-shadow: 0 4px 16px rgba(245, 163, 211, 0.24);
+  box-shadow: none;
 }
 .btn-neko:hover:not(:disabled),
 .sidebar-brand .btn-orca-primary:hover:not(:disabled),
@@ -157,16 +147,16 @@ body .btn-orca-gold {
   background: var(--gold);
   color: #2b2108;
   border: 0;
-  box-shadow: 0 4px 18px rgba(252, 209, 106, 0.24);
+  box-shadow: none;
 }
 .btn-orca-gold:hover:not(:disabled) {
   filter: brightness(1.06);
 }
 body .btn-orca-lav {
   background: var(--lav);
-  color: #21173a;
+  color: #1c2227;
   border: 0;
-  box-shadow: 0 4px 18px rgba(195, 166, 255, 0.24);
+  box-shadow: none;
 }
 .btn-orca-lav:hover:not(:disabled) {
   filter: brightness(1.06);
@@ -282,12 +272,12 @@ body .btn-orca-lav {
   height: 32px;
   min-height: 32px;
   padding: 0 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--bg-0);
   border: 1px solid var(--line);
 }
 .nav-search:focus-within {
-  border-color: rgba(245, 163, 211, 0.4);
+  border-color: var(--brand-rim);
 }
 .nav-scope {
   margin: 0;
@@ -334,8 +324,8 @@ body .btn-orca-lav {
   background: var(--bg-2);
 }
 .orca-task-row.is-selected {
-  background: linear-gradient(135deg, rgba(245, 163, 211, 0.1), rgba(195, 166, 255, 0.07));
-  border-color: rgba(245, 163, 211, 0.2);
+  background: var(--selection);
+  border-color: var(--brand-line);
 }
 .orca-task-row.is-selected .row-title {
   color: var(--fg-0);
@@ -389,15 +379,14 @@ body .btn-orca-lav {
   height: 28px;
   padding: 0 10px 0 6px;
   border-radius: 999px;
-  background: rgba(245, 163, 211, 0.12);
-  border: 1px solid rgba(245, 163, 211, 0.22);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
   color: var(--pink);
   font-size: 12px;
   font-weight: 600;
   position: relative;
 }
 .neko-select-chip select {
-  appearance: none;
   background: transparent;
   border: 0;
   color: inherit;
@@ -410,13 +399,18 @@ body .btn-orca-lav {
   background: var(--bg-2);
   color: var(--fg-0);
 }
-.neko-select-chip::after {
-  content: "▾";
-  position: absolute;
-  right: 9px;
-  font-size: 10px;
-  pointer-events: none;
-  opacity: 0.8;
+@supports not (appearance: base-select) {
+  .neko-select-chip select {
+    appearance: none;
+  }
+  .neko-select-chip::after {
+    content: "▾";
+    position: absolute;
+    right: 9px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0.8;
+  }
 }
 
 .model-trigger {
@@ -430,8 +424,8 @@ body .btn-orca-lav {
 .effort-ctrl {
   height: 28px;
   border-radius: 999px;
-  background: rgba(195, 166, 255, 0.12);
-  border-color: rgba(195, 166, 255, 0.24);
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
   color: var(--lav);
   font-weight: 600;
 }
@@ -447,7 +441,7 @@ body .btn-orca-lav {
 .model-tabs button.is-active,
 .model-item.is-selected,
 .effort-option.is-selected {
-  background: rgba(245, 163, 211, 0.14);
+  background: var(--brand-tint);
   color: var(--fg-0);
 }
 
@@ -482,7 +476,7 @@ body .btn-orca-lav {
   color: var(--fg-1);
   border-radius: 6px;
   padding: 0 5px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-style: normal;
 }
 
@@ -519,7 +513,7 @@ body .btn-orca-lav {
   gap: 12px;
 }
 .neko-sec-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--fg-2);
@@ -549,7 +543,7 @@ body .btn-orca-lav {
   text-overflow: ellipsis;
 }
 .rail-actor-role {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-2);
   margin-top: 1px;
 }
@@ -558,7 +552,7 @@ body .btn-orca-lav {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-1);
 }
 .rail-quota-row {
@@ -568,14 +562,14 @@ body .btn-orca-lav {
 }
 .neko-bar {
   height: 5px;
-  border-radius: 9px;
-  background: rgba(255, 236, 255, 0.07);
+  border-radius: 8px;
+  background: rgba(221, 234, 245, 0.07);
   overflow: hidden;
 }
 .neko-bar > i {
   display: block;
   height: 100%;
-  border-radius: 9px;
+  border-radius: 8px;
   transition: width 0.35s ease;
 }
 .rail-proj-row {
@@ -598,8 +592,8 @@ body .btn-orca-lav {
   right: 0;
   bottom: 0;
   z-index: 15;
-  background: rgba(20, 17, 27, 0.92);
-  backdrop-filter: blur(12px);
+  background: var(--floating-bg);
+  backdrop-filter: var(--floating-filter);
   border-top: 1px solid var(--line-strong);
   transition: height 0.24s ease;
   overflow: hidden;
@@ -622,7 +616,7 @@ body .btn-orca-lav {
   text-align: left;
 }
 .neko-drawer-toggle:hover {
-  background: rgba(255, 236, 255, 0.03);
+  background: rgba(221, 234, 245, 0.03);
 }
 .neko-drawer-latest {
   color: var(--fg-2);
@@ -648,7 +642,7 @@ body .btn-orca-lav {
 .neko-ev-row time {
   font-family: "Cascadia Code", Consolas, monospace;
   color: var(--fg-2);
-  font-size: 11px;
+  font-size: 12px;
 }
 .neko-ev-text {
   overflow: hidden;
@@ -697,7 +691,7 @@ body .btn-orca-lav {
   top: 18px;
   width: 2px;
   border-radius: 2px;
-  background: linear-gradient(180deg, var(--pink), var(--lav), var(--mint));
+  background: var(--brand);
   transition: height 0.45s ease;
 }
 .neko-step {
@@ -705,7 +699,7 @@ body .btn-orca-lav {
   margin-bottom: 12px;
 }
 .neko-step.is-pending {
-  opacity: 0.52;
+  color: var(--fg-1);
 }
 .neko-node {
   position: absolute;
@@ -766,26 +760,26 @@ body .btn-orca-lav {
   border: 1px solid var(--line-strong);
 }
 .neko-stage-card.card-neko {
-  background: linear-gradient(180deg, rgba(245, 163, 211, 0.08), rgba(245, 163, 211, 0) 65%), var(--bg-1);
-  border-color: rgba(245, 163, 211, 0.26);
-  box-shadow: 0 0 0 4px rgba(245, 163, 211, 0.04);
+  background: var(--bg-1);
+  border-color: var(--brand-rim);
+  box-shadow: 0 0 0 4px var(--brand-faint);
 }
 .neko-stage-card.card-working {
-  background: linear-gradient(180deg, rgba(110, 231, 200, 0.07), rgba(110, 231, 200, 0) 65%), var(--bg-1);
+  background: var(--bg-1);
   border-color: rgba(110, 231, 200, 0.24);
   box-shadow: 0 0 0 4px rgba(110, 231, 200, 0.04);
 }
 .neko-stage-card.card-gate {
-  background: linear-gradient(180deg, rgba(252, 209, 106, 0.1), rgba(252, 209, 106, 0) 70%), var(--bg-1);
+  background: var(--bg-1);
   border-color: rgba(252, 209, 106, 0.32);
   box-shadow:
     0 0 0 4px rgba(252, 209, 106, 0.05),
     0 10px 40px rgba(252, 209, 106, 0.06);
 }
 .neko-stage-card.card-review {
-  background: linear-gradient(180deg, rgba(195, 166, 255, 0.09), rgba(195, 166, 255, 0) 65%), var(--bg-1);
-  border-color: rgba(195, 166, 255, 0.28);
-  box-shadow: 0 0 0 4px rgba(195, 166, 255, 0.04);
+  background: var(--bg-1);
+  border-color: var(--brand-rim);
+  box-shadow: 0 0 0 4px var(--brand-faint);
 }
 
 .gate-stats-grid {
@@ -816,7 +810,7 @@ body .btn-orca-lav {
   border: 1px solid var(--line);
   padding: 12px 14px;
   font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.75;
   color: var(--fg-1);
   max-height: 220px;
@@ -835,7 +829,7 @@ body .btn-orca-lav {
   position: relative;
   overflow: hidden;
   border-radius: 6px;
-  background: rgba(255, 236, 255, 0.05);
+  background: rgba(221, 234, 245, 0.05);
   height: 8px;
   margin-top: 6px;
 }
@@ -844,7 +838,7 @@ body .btn-orca-lav {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(110, 231, 200, 0.25), transparent);
+  background: var(--line);
   animation: neko-shimmer-run 1.4s infinite;
 }
 @keyframes neko-shimmer-run {
@@ -864,11 +858,11 @@ body .btn-orca-lav {
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--bg-0);
   border: 1px solid var(--line);
   font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-1);
   cursor: pointer;
   transition: all 0.15s ease;
@@ -896,7 +890,7 @@ body .btn-orca-lav {
   align-items: center;
   gap: 9px;
   padding: 7px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   cursor: pointer;
   color: var(--fg-1);
   font-size: 12.5px;
@@ -917,7 +911,7 @@ body .btn-orca-lav {
   border-radius: 12px;
   background: var(--bg-1);
   border: 1px solid var(--line);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-1);
   flex-wrap: wrap;
 }
@@ -926,7 +920,7 @@ body .btn-orca-lav {
   background: transparent;
   border: 0;
   color: var(--fg-2);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
   padding: 2px 6px;
   border-radius: 6px;
@@ -961,14 +955,14 @@ body .btn-orca-lav {
   overflow-wrap: anywhere;
 }
 .neko-bubble.b-me {
-  background: linear-gradient(135deg, rgba(252, 209, 106, 0.16), rgba(252, 209, 106, 0.08));
+  background: #fcd16a18;
   border: 1px solid rgba(252, 209, 106, 0.22);
   border-bottom-right-radius: 5px;
   color: var(--fg-0);
 }
 .neko-bubble.b-neko {
   background: var(--bg-2);
-  border: 1px solid rgba(245, 163, 211, 0.2);
+  border: 1px solid var(--brand-line);
   border-bottom-left-radius: 5px;
   max-width: 100%;
 }
@@ -979,7 +973,7 @@ body .btn-orca-lav {
   max-width: 100%;
 }
 .neko-chat-head {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   margin-bottom: 4px;
   display: flex;
@@ -993,10 +987,10 @@ body .btn-orca-lav {
   gap: 8px;
   margin-top: 8px;
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--bg-0);
   border: 1px solid var(--line);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fg-1);
 }
 
@@ -1013,8 +1007,8 @@ body .btn-orca-lav {
     box-shadow 0.15s ease;
 }
 .composer:focus-within {
-  border-color: rgba(245, 163, 211, 0.36);
-  box-shadow: 0 0 0 4px rgba(245, 163, 211, 0.06);
+  border-color: var(--brand-rim);
+  box-shadow: 0 0 0 4px var(--brand-faint);
 }
 
 .neko-sleep-wrap {
@@ -1046,7 +1040,7 @@ body .btn-orca-lav {
   aspect-ratio: 1;
   vertical-align: middle;
   pointer-events: none;
-  filter: drop-shadow(0 8px 12px #08061055);
+  filter: drop-shadow(0 8px 12px #090b0d55);
 }
 .neko-scene[data-scene="welcome"] {
   width: min(250px, 60cqw, 35vh);

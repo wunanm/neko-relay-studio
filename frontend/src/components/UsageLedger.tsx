@@ -1,12 +1,15 @@
-import { ensureValue } from '../viewValues'
-import { createContext, useContext, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
-import { nameOf, type Entry, type Task } from '../services/core'
+import { createContext, useContext, useState } from 'react'
+import { type Entry, nameOf, type Task } from '../services/core'
+import { ensureValue } from '../viewValues'
+import { MetricBar, RecordFilter } from './BoardMetrics'
 
 type Props = { task: Task; entries: Entry[]; disabled: boolean; reconcile: (body: object) => void }
 const Ledger = createContext<Props | null>(null)
 const money = (n: number) => `¥${n.toFixed(6).replace(/0{1,4}$/, '')}`
+
 import { pending, usage } from './usageStatus'
+
 const phases: Record<string, string> = {
   held: '已预留',
   started: '调用中',
@@ -177,19 +180,28 @@ function BudgetSummary({ task, entries }: Pick<Props, 'task' | 'entries'>) {
           </div>
         ))}
       </dl>
-      <p>仅统计按金额计费的调用。账单确认前，预留与估算取较高值占用任务预算。实际扣费以供应商账单为准。</p>
+      <MetricBar value={used} total={cap} tone={left < 0 ? 'alert' : undefined} />
+      <p>
+        任务预算只计按金额计费的任务调用，咨询单独计费。账单确认前，预留与估算取较高值。实际扣费以供应商账单为准。
+      </p>
     </section>
   )
 }
 
 function Journal() {
   const { task, entries } = ensureValue(useContext(Ledger), 'Ledger')
+  const [filter, setFilter] = useState('all')
   const s = task.orchestration
   const taskUsage = usage(s.invocations, entries)
   const waiting = entries.filter((e) => e.kind === 'consultation' && pending(e)).length
   const count = taskUsage.unknown + waiting,
     missing = taskUsage.missing + waiting
   const billed = entries.filter((e) => e.billedCny != null)
+  const index = new Map(s.invocations.map((call) => [call.id, call]))
+  const rows = entries.filter((e) => e.kind === 'consultation' || index.has(e.invocationId))
+  const pendingRows = rows.filter(pending)
+  const calls = rows.filter((e) => e.kind === 'consultation')
+  const shown = new Set(filter === 'pending' ? pendingRows : filter === 'consultation' ? calls : rows)
   return (
     <details className="receipt-ledger" open={count > 0 || undefined}>
       <summary>
@@ -202,11 +214,24 @@ function Journal() {
           已核实 {billed.length} 笔实扣 · {money(billed.reduce((sum, e) => sum + (e.billedCny ?? 0), 0))}
         </p>
       )}
-      {entries.map((e) => {
-        const call = s.invocations.find((c) => c.id === e.invocationId)
+      <RecordFilter
+        name="调用明细"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          ['all', '全部', rows.length],
+          ['pending', '待核对', pendingRows.length],
+          ['consultation', '咨询', calls.length],
+        ]}
+      />
+      {filter !== 'all' && <p>筛选只影响下方明细。上方预算和实扣汇总仍按整个任务计算。</p>}
+      {!shown.size && <p role="status">当前范围没有可显示的调用明细。</p>}
+      {rows.map((e) => {
+        const hidden = !shown.has(e)
+        const call = index.get(e.invocationId)
         if (e.kind === 'consultation')
           return (
-            <details key={e.invocationId} className="receipt-row">
+            <details key={e.invocationId} hidden={hidden} className="receipt-row">
               <summary>
                 <strong>{nameOf(e.agentId)} · 咨询</strong>
                 <span>{phases[e.phase]}</span>
@@ -237,7 +262,7 @@ function Journal() {
                   : ''
         const renderReceiptRow = () => {
           return (
-            <details key={call.id} className="receipt-row" data-pending={pending(e)}>
+            <details key={call.id} hidden={hidden} className="receipt-row" data-pending={pending(e)}>
               <summary>
                 <strong>
                   {nameOf(e.agentId)} · {kinds[call.kind] ?? call.kind}

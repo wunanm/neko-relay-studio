@@ -88,7 +88,7 @@
   color: var(--mint);
 }
 .n-code .tok-2 {
-  color: var(--accent, #c4abff);
+  color: var(--accent, var(--brand));
   font-weight: bold;
 }
 .n-code .tok-3 {

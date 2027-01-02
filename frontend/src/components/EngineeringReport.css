@@ -14,7 +14,7 @@
 .ne-build {
   margin: 14px 0 18px;
   min-width: 0;
-  color: #ded5ed;
+  color: #d3dce2;
   font-size: 13px;
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -28,12 +28,12 @@
   padding-bottom: 9px;
 }
 .ne-build header > svg {
-  color: #d8aff6;
+  color: var(--brand);
 }
 .ne-build header span,
 .ne-build li span,
 .ne-build code {
-  color: #bfb0d0;
+  color: #acbac4;
   font-size: 12px;
 }
 .ne-build b {
@@ -41,7 +41,7 @@
   align-items: center;
   gap: 5px;
   margin-left: auto;
-  color: #dec3f3;
+  color: var(--brand);
   font-size: 12px;
 }
 .ne-build b[data-result="passed"] {
@@ -53,10 +53,10 @@
 .ne-build summary {
   cursor: pointer;
   padding: 7px 0;
-  color: #dec7f6;
+  color: var(--brand);
 }
 .ne-build summary:focus-visible {
-  outline: 2px solid #cca4f0;
+  outline: 2px solid var(--brand);
   border-radius: 4px;
 }
 .ne-build details {
@@ -106,7 +106,7 @@
 }
 .ne-build .ne-targets small {
   display: block;
-  color: #c9badb;
+  color: #d3dce2;
   line-height: 1.7;
   font-size: 12px;
 }

@@ -2,9 +2,9 @@
 .ph-link button,
 .ph-link select {
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--fg-0);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--bg-2);
   padding: 7px 12px;
   border-radius: 9px;
@@ -78,29 +78,33 @@
   margin: 12px 0;
 }
 .ph-trigger:hover,
-.ph-link button:hover {
-  border-color: var(--pink);
+.ph-link button:enabled:hover {
+  border-color: var(--brand);
 }
 .ph-link {
+  --ph-inset: clamp(14px, 4vw, 22px);
   margin: auto;
-  padding: 22px;
-  width: min(480px, 95vw);
-  max-height: 90vh;
+  padding: 0 var(--ph-inset) var(--ph-inset);
+  width: min(506px, calc(100vw - 24px));
+  max-height: min(92dvh, 900px);
   overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 74px 0 16px;
   box-sizing: border-box;
   overflow-wrap: anywhere;
   user-select: text;
-  background: linear-gradient(155deg, #251e31, #141119 48%);
-  border-radius: 19px;
+  background: var(--floating-bg, var(--bg-2));
+  border-radius: 15px;
   color: var(--fg-0);
-  border: 1px solid #493a54;
-  box-shadow: 0 28px 80px #06030aad;
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--floating-shadow);
   font-size: 14px;
   line-height: 1.6;
   color-scheme: dark;
 }
 .ph-link::backdrop {
-  background: #080511ab;
+  background: #070b0ebd;
+  backdrop-filter: var(--veil-filter);
 }
 .ph-row {
   justify-content: space-between;
@@ -113,38 +117,85 @@
   font-size: 17px;
   margin: 0;
 }
-.ph-link > div:first-child {
+.ph-link .ph-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--ph-inset));
   margin-bottom: 16px;
+  padding: 12px var(--ph-inset);
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--line);
 }
-.ph-link button:disabled {
-  opacity: 0.52;
-  cursor: default;
+.ph-heading button {
+  padding: 0;
+  width: 36px;
+  justify-content: center;
+  background: transparent;
+}
+.ph-heading h2 svg {
+  color: var(--brand);
+}
+.ph-link :is(button, select, input[type="search"]) {
+  min-height: 36px;
+}
+.ph-link :is(input, button, select, summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ph-link button:enabled:active {
+  filter: brightness(0.92);
+}
+.ph-link [role="alert"] {
+  border: 1px solid #804d47;
+  background: #412723;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.ph-link [role="alert"] button {
+  margin-top: 8px;
 }
 .ph-link button.ph-stop,
 .ph-link [role="alert"] {
-  color: #ffacae;
+  color: var(--danger);
 }
 .ph-link small,
 .ph-link p,
 .ph-link details {
   display: block;
   font-size: 13px;
-  color: #c3b9d3;
+  color: var(--fg-1);
   margin: 9px 0;
 }
 .ph-link code {
   font-size: 12px;
-  color: #f1c7ef;
+  color: #bbd9ee;
 }
 .ph-link summary {
   cursor: pointer;
+  padding-block: 6px;
+  color: var(--brand);
 }
 .ph-link label {
-  margin: 12px 0;
+  margin: 8px 0;
+  min-height: 30px;
+}
+.ph-link label:has(select) {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr);
+}
+.ph-link :is(small, p) svg {
+  vertical-align: -0.15em;
+  color: var(--mint);
+}
+.ph-link label:has(input[type="checkbox"]:enabled),
+.ph-link input[type="checkbox"]:enabled {
+  cursor: pointer;
 }
 .ph-link input[type="checkbox"] {
   flex: none;
-  accent-color: var(--pink);
+  accent-color: var(--brand);
   width: 16px;
   height: 16px;
 }
@@ -161,7 +212,7 @@
   white-space: nowrap;
 }
 .ph-list .ph-private {
-  color: #f7c5e7;
+  color: #a6d6f6;
 }
 .ph-list {
   margin-top: 8px;
@@ -171,7 +222,7 @@
   max-height: min(23vh, 184px);
   overflow: auto;
   overscroll-behavior: contain;
-  background: #141119;
+  background: var(--bg-1);
 }
 .ph-link .ph-list label {
   margin: 0;
@@ -180,11 +231,11 @@
   border-radius: 6px;
 }
 .ph-list label:is(:hover, :focus-within, :has(:checked)) {
-  background: #30273a;
+  background: var(--selection);
 }
 .ph-list label:has(:disabled) {
-  opacity: 0.55;
-  cursor: default;
+  color: var(--fg-1);
+  cursor: not-allowed;
 }
 .ph-list strong {
   flex: 1;
@@ -196,9 +247,12 @@
   padding: 7px 10px;
   margin-top: 8px;
   background: var(--bg-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   color: var(--fg-0);
+}
+.ph-link input[type="search"]::placeholder {
+  color: var(--fg-1);
 }
 .ph-link .ph-task {
   cursor: pointer;
@@ -217,21 +271,31 @@
   overflow: auto;
 }
 .ph-shared span {
-  background: #332838;
-  color: #efd9fd;
+  background: var(--selection);
+  color: var(--fg-0);
   border-radius: 8px;
   padding: 3px 8px;
 }
 .ph-link select {
-  margin-left: auto;
-  max-width: 78%;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ph-link .ph-action {
-  background: linear-gradient(110deg, #f3afd7, #cbb0ff);
-  color: #201629;
+  background: var(--brand);
+  color: #062521;
   border: 0;
   font-weight: 650;
   justify-content: center;
+}
+.ph-link button:disabled,
+.ph-link .ph-action:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  background: var(--muted-surface);
+  color: var(--muted-ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 .ph-link > .ph-action {
   width: 100%;
@@ -240,8 +304,8 @@
 }
 .ph-link .ph-device,
 .ph-link .ph-code {
-  background: #241f2e;
-  border: 1px solid #453953;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
   border-radius: 15px;
   padding: 15px;
   margin: 14px 0;
@@ -264,7 +328,7 @@
   font:
     600 23px ui-monospace,
     monospace;
-  color: #f7c5e7;
+  color: var(--brand);
   letter-spacing: 3px;
 }
 .ph-link .ph-device small {
@@ -274,17 +338,26 @@
   margin-right: auto;
 }
 @media (max-width: 480px) {
-  .ph-link {
-    padding: 14px;
-  }
   .ph-link .ph-device,
   .ph-link .ph-code {
     padding: 11px;
   }
-  .ph-link .ph-device .ph-row {
+  .ph-link .ph-row {
     flex-wrap: wrap;
+  }
+  .ph-link label:has(select) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
   }
   .ph-link .ph-code {
     justify-content: center;
+  }
+}
+@media (pointer: coarse) {
+  .ph-link :is(button, select, label, input[type="search"]) {
+    min-height: 44px;
+  }
+  .ph-heading button {
+    width: 44px;
   }
 }

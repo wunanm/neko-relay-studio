@@ -56,7 +56,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: 500;
-  color: #e1c8ff;
+  color: var(--brand);
   cursor: pointer;
   min-height: 40px;
   padding: 7px 3px;
@@ -69,7 +69,7 @@
 .ns-compat summary,
 .neko-tiers legend {
   font-size: 12px;
-  color: #d9bfff;
+  color: var(--brand);
   cursor: pointer;
 }
 .ns-transfer summary {
@@ -86,7 +86,7 @@
 }
 .ns-note input {
   margin-top: 4px;
-  accent-color: #dbadfb;
+  accent-color: var(--brand);
   cursor: pointer;
 }
 .ns-location .mini-row input {
@@ -102,9 +102,9 @@
 .ns-links button {
   font: inherit;
   cursor: pointer;
-  border: 1px solid #ceacf62b;
-  background: #bd88f310;
-  color: #e0c4ff;
+  border: 1px solid var(--brand-tint);
+  background: var(--brand-faint);
+  color: var(--brand);
   border-radius: 8px;
   padding: 5px 9px;
   font-size: 12px;
@@ -126,8 +126,8 @@
 }
 .ns-composer .ns-options {
   border-radius: 14px;
-  border: 1px solid #c4abeb30;
-  background: linear-gradient(106deg, #2c223566, #231f2f99);
+  border: 1px solid var(--brand-line);
+  background: var(--bg-1);
 }
 .ns-composer .ns-custom {
   width: 100%;
@@ -146,7 +146,7 @@
 .ns-custom > span:last-child {
   margin-left: auto;
   flex: none;
-  color: #dabdff;
+  color: var(--brand);
   font-size: 12px;
   gap: 4px;
 }
@@ -155,10 +155,10 @@
   font-weight: 600;
 }
 .ns-method svg {
-  color: #eab9db;
+  color: #d3dce2;
 }
 .ns-custom .ns-summary {
-  color: #cdc1dc;
+  color: #d3dce2;
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -171,7 +171,7 @@
 .ns-tools button:hover,
 .ns-links button:hover,
 .ns-ideas button:hover {
-  background-color: #c298fa15;
+  background-color: var(--brand-soft);
   color: #fff;
 }
 .ns-custom[aria-expanded="true"] > span:last-child svg,
@@ -205,30 +205,30 @@
   cursor: pointer;
   padding: 12px 4px 8px;
   font-size: 14px;
-  color: var(--text, #f1e6fe);
+  color: var(--text, #eff3f5);
 }
 .ns-composer .ns-visual input {
   flex: none;
   width: 16px;
   height: 16px;
   margin: 2px 0;
-  accent-color: #d8a2fa;
+  accent-color: var(--brand);
 }
 .ns-composer .ns-visual input[type="checkbox"]:checked {
-  background: #d8a2fa;
-  border-color: #d8a2fa;
+  background: var(--brand);
+  border-color: var(--brand);
 }
 .ns-composer .ns-visual input[type="checkbox"]:checked::after {
-  border-color: #261632;
+  border-color: #1c2227;
 }
 .ns-composer .ns-visual input:focus-visible {
-  outline: 2px solid #f2c9ff;
+  outline: 2px solid var(--brand);
   outline-offset: 3px;
 }
 .ns-book small,
 .ns-composer .ns-book small {
   line-height: 1.55;
-  color: #b7acc7;
+  color: #acbac4;
   font-size: 12px;
 }
 .ns-tools > small {
@@ -240,7 +240,7 @@
 }
 .ns-memory summary small,
 .ns-references .nt-project > summary small {
-  color: #beb3ce;
+  color: #acbac4;
   margin-left: auto;
   text-align: right;
   font-size: 12px;
@@ -248,7 +248,7 @@
 .ns-composer .ns-visual small,
 .ns-composer .ns-vision-note {
   display: block;
-  color: #c0b4d0;
+  color: #acbac4;
   font-size: 12px;
   font-weight: 400;
   line-height: 1.6;
@@ -285,12 +285,12 @@
 .ns-snapshot {
   margin-top: 12px;
   font-size: 13px;
-  color: #e7d3ff;
+  color: var(--brand);
   overflow-wrap: anywhere;
 }
 .ns-snapshot ul {
   padding-inline-start: 20px;
-  color: #cdc0db;
+  color: #d3dce2;
   line-height: 1.65;
   white-space: pre-wrap;
 }
@@ -301,13 +301,13 @@
   overflow-wrap: anywhere;
   line-height: 1.65;
   font-size: 13px;
-  color: #e1d9ee;
+  color: #d3dce2;
 }
 .ns-book p,
 .core-desk .ns-book p {
   margin: 0;
   font-size: 12px;
-  color: #bdb2ce;
+  color: #acbac4;
 }
 .ns-book p[aria-live="polite"],
 .core-desk .ns-book p[aria-live="polite"] {
@@ -323,12 +323,11 @@
   flex: none;
 }
 .ns-book button:disabled {
-  opacity: 0.5;
   cursor: default;
 }
 .ns-tools button.ns-save {
-  background: var(--neko-grad);
-  color: #23192a;
+  background: var(--brand);
+  color: #1c2227;
   font-weight: 600;
 }
 .ns-ideas,
@@ -358,14 +357,14 @@
   cursor: pointer;
 }
 .ns-book .ns-note input[type="checkbox"]:checked {
-  background: #c6a0ff;
-  border-color: #c6a0ff;
+  background: var(--brand);
+  border-color: var(--brand);
 }
 .ns-book .ns-note input[type="checkbox"]:checked::after {
-  border-color: #24192f;
+  border-color: #1c2227;
 }
 .ns-note:has(:checked) span {
-  color: #e5cfff;
+  color: var(--brand);
 }
 .ns-note-list {
   display: grid;
@@ -402,7 +401,7 @@
 }
 .core-desk .ns-links button {
   padding: 4px 10px;
-  color: #decbfa;
+  color: var(--brand);
   background: transparent;
 }
 .core-desk .ns-plan > h3,
@@ -430,11 +429,11 @@
 }
 .core-desk .ns-ideas button {
   justify-content: flex-start;
-  background: #ccb3ff0c;
-  border: 1px solid #ba9de81c;
+  background: var(--brand-faint);
+  border: 1px solid var(--brand-soft);
 }
 .core-desk .ns-ideas button:hover {
-  background: #d4adff18;
+  background: var(--brand-soft);
 }
 .core-desk .ns-remember .ns-note .ns-tools button {
   min-width: 26px;
@@ -442,7 +441,7 @@
 .ns-meter {
   margin: 2px 0 14px;
   gap: 14px;
-  color: #c2b4d3;
+  color: #acbac4;
   font-size: 12px;
 }
 .ns-meter > div {
@@ -452,12 +451,12 @@
 }
 .ns-meter > div > span {
   height: 4px;
-  background: #3a3147;
+  background: #2b373d;
   border-radius: 8px;
   flex: 1;
 }
 .ns-meter > div > [data-state="running"] {
-  background: var(--neko-grad);
+  background: var(--brand);
 }
 .ns-meter > div > [data-state="succeeded"] {
   background: #86dcc6;
@@ -475,11 +474,11 @@
   padding-block: 12px;
   margin-top: 18px;
   border-block: 1px solid var(--line);
-  color: #d2c1e3;
+  color: #d3dce2;
   font-size: 12px;
 }
 .ns-results strong {
-  color: #f0e6fa;
+  color: #eff3f5;
   font-size: 14px;
 }
 .ns-results svg {
@@ -487,8 +486,8 @@
 }
 .ns-approval {
   margin-top: 18px;
-  background: linear-gradient(105deg, #35254188, #241e30aa);
-  border: 1px solid #daafef33;
+  background: var(--bg-1);
+  border: 1px solid var(--brand-line);
   border-radius: 14px;
   padding: 14px 16px;
 }
@@ -512,7 +511,7 @@
 }
 :is(.ns-book, .ns-references, .ns-remember, .ns-options, .ns-links, .ns-approval)
   :is(button, summary, input, textarea):focus-visible {
-  outline: 2px solid #e6bafa;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 @media (max-width: 620px) {
@@ -538,7 +537,7 @@
   }
   .ns-composer .orca-modal-foot > .launch-summary {
     width: 100%;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.5;
   }
   .ns-composer .ns-location .btn-orca {

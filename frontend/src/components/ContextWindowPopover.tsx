@@ -148,7 +148,7 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
     {
       key: 'project',
       label: '项目与协作',
-      color: '#8273f7',
+      color: '#79a6c3',
       tokens: payload.projectTokens,
       expandable: true,
       detail: (
@@ -166,7 +166,7 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
     {
       key: 'refs',
       label: '引用与资料',
-      color: '#c3a6ff',
+      color: '#a8b9c8',
       tokens: refsTokens,
       expandable: files.length + libraryItems.length + imagesCount > 0,
       detail: (
@@ -378,14 +378,14 @@ export const ContextWindowPopover: React.FC<ContextWindowProps> = ({
                     <i
                       style={{
                         width: `${cachePct}%`,
-                        background: 'linear-gradient(90deg, #6858f2, #8a78ff)',
+                        background: 'var(--brand)',
                       }}
                     />
                     {newPct > 0 && <i style={{ width: `${newPct}%`, background: '#f2bf49' }} />}
                   </div>
 
                   <div className="ctx-cache-row">
-                    <i className="ctx-dot" style={{ background: '#6d5ef5' }} />
+                    <i className="ctx-dot" style={{ background: 'var(--brand)' }} />
                     <span className="ctx-cat-name">缓存复用上下文{hasMeasuredCache ? ' · 实测' : ''}</span>
                     <span className="ctx-cat-tok">{fmtTok(cachedTokens)}</span>
                     <span className="ctx-cat-pct" style={{ color: 'var(--fg-0)' }}>

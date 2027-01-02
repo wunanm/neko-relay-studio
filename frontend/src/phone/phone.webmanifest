@@ -4,7 +4,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#130f19",
-  "theme_color": "#130f19",
+  "background_color": "#101316",
+  "theme_color": "#101316",
   "icons": [{ "src": "/phone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

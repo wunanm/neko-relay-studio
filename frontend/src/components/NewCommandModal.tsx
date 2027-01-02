@@ -307,6 +307,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
           <input
             type="text"
             className="orca-input mono flex-1"
+            title={workspacePath || undefined}
             aria-label={
               remoteWorker ? '工作机上的项目目录' : project || smart ? '本地工作区目录' : '项目目录'
             }
@@ -318,9 +319,7 @@ const TaskDialog: React.FC<NewCommandModalProps> = ({
                   : undefined
             }
             value={workspacePath}
-            onChange={(e) => {
-              setWorkspacePath(e.target.value)
-            }}
+            onChange={(e) => setWorkspacePath(e.target.value)}
             required={code || remoteWorker}
           />
           {!remoteWorker && (

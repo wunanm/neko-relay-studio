@@ -16,6 +16,7 @@ const keys = [
   'neko.scene.character',
   'neko:drawer-width',
   'neko:pane-percent',
+  'neko:appearance',
 ] as const
 export type UIKey = (typeof keys)[number] | `neko:history:${string}`
 export const historyMarker = 'history_migrated_v63'

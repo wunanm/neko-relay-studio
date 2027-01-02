@@ -10,17 +10,17 @@
   border-radius: 16px;
   overflow: hidden;
   margin: 0 0 24px;
-  border: 1px solid #bba2eb32;
-  background: #191620;
-  box-shadow: 0 10px 32px #08061030;
+  border: 1px solid var(--brand-line);
+  background: #161a1e;
+  box-shadow: 0 10px 32px #090b0d30;
   font-size: 13px;
-  color: #f6f2ff;
+  color: #eff3f5;
   line-height: 1.42;
-  --purple: #d0b0ff;
+  --purple: var(--brand);
 }
 .lb [data-tone],
 .watch [data-tone] {
-  --tone: #bfb5d0;
+  --tone: #acbac4;
 }
 .lb [data-tone="live"],
 .watch [data-tone="live"] {
@@ -58,7 +58,7 @@
   gap: 8px;
 }
 .lb header {
-  background: linear-gradient(106deg, #35264770, transparent);
+  background: var(--bg-2);
   padding: 10px 16px;
   gap: 12px;
 }
@@ -76,7 +76,7 @@
   font:
     12px Consolas,
     monospace;
-  color: #d7cde7;
+  color: #d3dce2;
 }
 .lb-progress {
   display: flex;
@@ -96,8 +96,8 @@
 .lb .lb-tools {
   margin-left: auto;
   gap: 1px;
-  border: 1px solid #d6adff1c;
-  background: #100f1699;
+  border: 1px solid var(--brand-soft);
+  background: #10131699;
   border-radius: 9px;
   padding: 2px;
 }
@@ -113,8 +113,8 @@
   min-width: 46px;
 }
 .lb .lb-tools [aria-pressed="true"] {
-  background: #b784ff29;
-  color: #debbff;
+  background: var(--brand-tint);
+  color: var(--brand);
 }
 .lb-field {
   position: relative;
@@ -122,11 +122,8 @@
   cursor: grab;
   touch-action: none;
   user-select: none;
-  border-block: 1px solid #c1a6ff19;
-  background:
-    radial-gradient(#bda6ff25 0.85px, transparent 1px) 0 0 / 18px 18px,
-    radial-gradient(ellipse at 40% 60%, #30244b65, transparent 70%),
-    #100f18;
+  border-block: 1px solid var(--brand-soft);
+  background: var(--bg-0);
 }
 .lb-field:active {
   cursor: grabbing;
@@ -175,10 +172,10 @@
   text-align: left;
   gap: 5px;
   padding: 11px 14px;
-  color: #faf6ff;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--tone) 6%, #201e2c), #1c1926);
-  border: 1px solid color-mix(in srgb, var(--tone) 25%, #292336);
-  box-shadow: 0 7px 13px #05030e55;
+  color: #eff3f5;
+  background: var(--bg-2);
+  border: 1px solid color-mix(in srgb, var(--tone) 25%, #232a30);
+  box-shadow: 0 7px 13px #090b0d55;
   transition:
     border-color 0.18s,
     box-shadow 0.18s;
@@ -186,16 +183,16 @@
 .lb button.lb-node[aria-pressed="true"],
 .core-desk .lb button.lb-node:hover:not(:disabled) {
   border-color: var(--purple);
-  background: linear-gradient(135deg, #392b4f, #211c32);
+  background: var(--bg-hover);
   box-shadow:
-    0 0 0 3px #c39bff22,
-    0 5px 20px #9e6def25;
+    0 0 0 3px var(--brand-tint),
+    0 5px 20px var(--brand-tint);
 }
 .lb button.lb-node:before,
 .lb button.lb-node:after {
   content: "";
   position: absolute;
-  border: 2px solid #191425;
+  border: 2px solid #161a1e;
   top: calc(50% - 4px);
   width: 8px;
   height: 8px;
@@ -211,14 +208,14 @@
 }
 .lb .lb-top {
   justify-content: space-between;
-  font-size: 11px;
-  color: #c0b5d0;
+  font-size: 12px;
+  color: #acbac4;
   letter-spacing: 0.035em;
 }
 .lb em,
 .watch em {
   color: var(--tone);
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
   gap: 5px;
   white-space: nowrap;
@@ -251,7 +248,7 @@
   white-space: nowrap;
 }
 .lb-caption {
-  color: #c9c1d8;
+  color: #d3dce2;
   font-size: 12px;
 }
 .lb .lb-detail {
@@ -265,13 +262,13 @@
   min-width: 0;
 }
 .lb-brief > div {
-  color: #e6ddf8;
+  color: #d3dce2;
   flex-wrap: wrap;
 }
 .lb-brief p {
   font-size: 12px;
   margin: 4px 0 0;
-  color: #bcb4ce;
+  color: #acbac4;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -283,7 +280,7 @@
   font:
     12px Consolas,
     monospace;
-  color: #cfc3df;
+  color: #d3dce2;
   gap: 4px;
 }
 .lb-files {
@@ -299,35 +296,34 @@
     12px / 1.5 Consolas,
     monospace;
   border-radius: 5px;
-  background: #af94ff10;
-  color: #d0baff;
+  background: var(--brand-faint);
+  color: var(--brand);
   padding: 2px 6px;
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: left;
 }
 .lb .lb-files button:disabled {
-  opacity: 0.84;
-  color: #c8bdd5;
+  color: #d3dce2;
 }
 .lb .lb-links button {
   font-size: 12px;
   padding: 7px 11px;
-  border: 1px solid #c9adff33;
-  color: #e2d3f6;
+  border: 1px solid var(--brand-line);
+  color: #d3dce2;
   background: #ffffff04;
 }
 .lb .lb-links button:last-child {
-  background: #ab87fa1f;
-  color: #dec6ff;
+  background: var(--brand-soft);
+  color: var(--brand);
 }
 .lb-team {
   padding: 13px 18px 17px;
-  border-top: 1px solid #dbbcff16;
-  background: #14111c;
+  border-top: 1px solid var(--brand-soft);
+  background: #101316;
 }
 .lb-head span {
-  color: #b9afc9;
+  color: #acbac4;
   font-size: 12px;
   font-weight: 400;
   margin-left: auto;
@@ -344,8 +340,8 @@
   text-align: left;
   padding: 11px;
   gap: 9px;
-  border: 1px solid #b190d923;
-  background: linear-gradient(110deg, #231e30, #1b1825);
+  border: 1px solid var(--brand-tint);
+  background: var(--bg-2);
 }
 .lb .lb-team button > span:nth-child(2) {
   display: grid;
@@ -357,11 +353,11 @@
   grid-column: 1 / -1;
 }
 .lb .lb-team b {
-  color: #efe9fc;
+  color: #eff3f5;
   font-weight: 550;
 }
 .lb .lb-team small {
-  color: #c2b7d3;
+  color: #acbac4;
 }
 .lb .lb-repair {
   flex-wrap: wrap;
@@ -381,7 +377,7 @@
   gap: 5px;
   overflow: auto;
   font-size: 12px;
-  color: #aea2c4;
+  color: #acbac4;
 }
 .lb .lb-prev {
   margin-top: 5px;
@@ -389,7 +385,7 @@
 }
 .lb .lb-map {
   padding: 7px 15px;
-  border-bottom: 1px solid #b7a2e919;
+  border-bottom: 1px solid var(--brand-soft);
 }
 .lb-map span {
   flex: none;
@@ -397,15 +393,15 @@
 .lb .lb-map button,
 .lb .lb-prev button {
   flex: none;
-  background: #a389f515;
+  background: var(--brand-soft);
   font-size: 12px;
   padding: 3px 7px;
   border-radius: 6px;
   color: var(--tone);
 }
 .lb .lb-map button[aria-pressed="true"] {
-  background: #cfb4ff33;
-  box-shadow: inset 0 0 0 1px #cfa4ff;
+  background: var(--brand-line);
+  box-shadow: inset 0 0 0 1px var(--brand);
   color: white;
 }
 .lb .lb-links {

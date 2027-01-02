@@ -24,7 +24,9 @@ const { outputFiles } = await build({
       name: 'isolate-inbox-startup',
       setup(builder) {
         builder.onResolve({ filter: /^\.\// }, ({ path, importer }) =>
-          !importer || path === './App' ? undefined : { path, external: true }
+          !importer || ['./App', './services/appearance', './shared/overscroll'].includes(path)
+            ? undefined
+            : { path: path === './uiPreferences' ? './services/uiPreferences' : path, external: true }
         )
       },
     },
@@ -39,14 +41,21 @@ async function launch(desktop: boolean, failFirst = false) {
     release = resolve
   })
   const state = { imports: 0, reads: 0, frames: [] as string[] }
+  const dataset: Record<string, string> = {}
   const modules: Record<string, unknown> = {
     'react-dom/client': {
-      createRoot: () => ({ render: (app: ReactNode) => state.frames.push(renderToStaticMarkup(app)) }),
+      createRoot: () => ({
+        render: (app: ReactNode) => {
+          assert.equal(dataset.accent, 'amber', 'apply preferences before the first commit')
+          state.frames.push(renderToStaticMarkup(app))
+        },
+      }),
     },
     './services/api': { relayApi: { checkHealth: async () => ({ ok: true }) } },
     './services/localHistory': { connectHistory: () => {} },
     './services/uiPreferences': {
       uiPreferences: {
+        getItem: (key: string) => (key === 'neko:appearance' ? '{"accent":"amber"}' : null),
         preload() {
           state.reads++
           return prefs
@@ -60,7 +69,7 @@ async function launch(desktop: boolean, failFirst = false) {
     './workbench/WorkspaceServices': { WorkspaceServices: () => null },
   }
   entry.runInNewContext({
-    document: { getElementById: () => ({}) },
+    document: { getElementById: () => ({}), documentElement: { dataset, style: { setProperty() {} } } },
     window: { desktopAPI: desktop ? { isDesktop: true } : undefined },
     require(name: string) {
       if (name === 'react' || name === 'react/jsx-runtime') return require(name)

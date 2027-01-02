@@ -4,7 +4,7 @@
   gap: 6px;
   flex: none;
   -webkit-app-region: no-drag;
-  color: #c9bbda;
+  color: #d3dce2;
   border: 0;
   background: transparent;
   font-size: 12px;
@@ -15,8 +15,8 @@
 }
 .mt-launch:hover,
 .mt-launch.ready {
-  background: #433049;
-  color: #ffceec;
+  background: var(--selection);
+  color: var(--brand);
 }
 .ext-dialog.mt {
   width: min(545px, 94vw);

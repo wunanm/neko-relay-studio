@@ -1,0 +1,88 @@
+/* Keep native keyboard, focus and form behaviour in Chromium. */
+select {
+  color-scheme: dark;
+  min-width: 0;
+  max-width: 100%;
+  accent-color: var(--brand);
+}
+:where(select) {
+  color: var(--fg-0);
+  background: var(--bg-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+@supports not (appearance: base-select) {
+  select option {
+    color: var(--fg-0);
+    background: var(--bg-2);
+  }
+}
+@supports (appearance: base-select) {
+  select:not([multiple], [size]),
+  select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple], [size]) {
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    gap: 9px;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+  select:not([multiple], [size])::picker-icon {
+    color: var(--brand, #65d6c1);
+    font-size: 12px;
+  }
+  select:not([multiple], [size]):open {
+    outline: 2px solid var(--brand, #65d6c1);
+    outline-offset: 1px;
+  }
+  select:not([multiple], [size])::picker(select) {
+    background: var(--floating-bg, #1d2227);
+    backdrop-filter: var(--floating-filter, none);
+    color: var(--fg-0);
+    border: 1px solid var(--surface-rim, #58656f);
+    border-radius: 12px;
+    padding: 5px;
+    margin-block: 5px;
+    box-shadow: 0 14px 34px #07051080;
+    max-block-size: min(45vh, 320px);
+    max-inline-size: 96vw;
+    scrollbar-width: thin;
+    scrollbar-color: #657681 transparent;
+    font: inherit;
+    font-size: max(13px, 1em);
+    line-height: 1.5;
+  }
+  select:not([multiple], [size]) option {
+    padding: 8px 11px;
+    border-radius: 7px;
+    color: var(--fg-0);
+    background: transparent;
+    cursor: pointer;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    gap: 8px;
+  }
+  select:not([multiple], [size]) option:checked {
+    background: var(--selection, #233d3c);
+    color: var(--fg-0);
+    font-weight: 600;
+  }
+  select:not([multiple], [size]) option:is(:hover, :focus-visible):enabled {
+    background: var(--highlight, #31504c);
+    color: white;
+    outline: none;
+  }
+  select:not([multiple], [size]) option:disabled {
+    color: var(--muted-ink, #bbcad3);
+    cursor: not-allowed;
+  }
+  select:not([multiple], [size]) option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--brand);
+  }
+}

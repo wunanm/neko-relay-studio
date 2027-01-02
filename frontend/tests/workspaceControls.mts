@@ -44,6 +44,25 @@ export type WorkspaceTools = {
   log: (msg: string) => Promise<void>
 }
 export async function testMembers({ win, check, js, log }: WorkspaceTools, getChecks: () => number) {
+  await check("!!q('button.look-open')", 'appearance is available without opening settings')
+  await js("q('.look-open').focus();q('.look-open').click()")
+  await check("!!q('dialog.look-panel[open] input[name=glass]:checked')", 'material choices opened')
+  await check(
+    "getComputedStyle(q('.look-done')).backgroundImage==='none' && getComputedStyle(q('.look-done')).backgroundColor === 'rgb(101, 214, 193)'",
+    'primary action uses the selected solid jade accent'
+  )
+  await js(
+    "q('.look-panel [value=solid]').click();q('.look-panel [value=sky]').click();fill('.look-size input','18')"
+  )
+  await check(
+    "!!q('html[data-glass=solid][data-accent=sky]') && getComputedStyle(q('.look-panel')).backdropFilter==='none' && getComputedStyle(q('.look-preview p')).fontSize==='18px'",
+    'solid material and chat font updates take effect immediately'
+  )
+  await js("click('.look-panel footer button','恢复默认');q('.look-done').click()")
+  await check(
+    "!!q('html[data-glass=balanced][data-accent=jade]') && document.activeElement===q('.look-open') && !q('.look-panel')",
+    'reset restores defaults and returns focus'
+  )
   await check("all('.ext-launch').some(b=>b.textContent.includes('Agent 接入中心'))", 'member center loaded')
   await check(
     `(() => {
@@ -344,15 +363,19 @@ export async function testScenes({ js, check, win }: WorkspaceTools) {
       )
     }
   }
-  await js("click('.scene-gallery footer button','取消')")
+  await js(`(() => {
+    window.galleryClosed = false;
+    q('.scene-gallery').addEventListener('close', () => { window.galleryClosed = true; }, { once: true });
+    click('.scene-gallery footer button','取消');
+  })()`)
   await check(
-    "!q('.scene-gallery').open && !q('.scene-options') && !!q('.orca-main [data-character=carbon]')",
+    "window.galleryClosed && !q('.scene-gallery').open && !q('.scene-options') && !!q('.orca-main [data-character=carbon]')",
     'cancel leaves character unchanged'
   )
   await js("q('.scene-switch').click()")
   await check("q('.scene-gallery').open && !!q('[data-option=fish]')", 'reopen gallery')
-  // Close and reopen in the same turn. Check the rendered result only
-  // after the native close event and the following React update.
+  // Let React commit the close, then reopen in the same turn before the
+  // queued native close event. Back-to-back clicks can be batched into one open state.
   await js(`(() => {
       const dialog = q('.scene-gallery');
       window.gallerySettled = false;
@@ -362,10 +385,13 @@ export async function testScenes({ js, check, win }: WorkspaceTools) {
       }, { once:true });
       q('[data-option=helium]').click();
       click('.scene-gallery footer button','取消');
-      q('.scene-switch').click();
+      queueMicrotask(() => {
+        window.galleryWasClosed = !dialog.open;
+        q('.scene-switch').click();
+      });
     })()`)
   await check(
-    "window.gallerySettled && q('.scene-gallery').open && all('.scene-options [data-option]').length===7 && q('.scene-options button')?.ariaPressed==='true' && all('.scene-samples img').length===8 && !!q('.scene-gallery footer')",
+    "window.galleryWasClosed && window.gallerySettled && q('.scene-gallery').open && all('.scene-options [data-option]').length===7 && q('.scene-options button')?.ariaPressed==='true' && all('.scene-samples img').length===8 && !!q('.scene-gallery footer')",
     'late close keeps reopened gallery and resets unconfirmed selection'
   )
   await js("q('[data-option=fish]').click()")

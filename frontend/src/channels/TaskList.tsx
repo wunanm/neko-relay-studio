@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Remove, type Bin } from './RecycleBin'
 import { coreLabel, type Summary } from '../services/core'
 import type { Channel, Desk } from './api'
+import { type Bin, Remove } from './RecycleBin'
 export function TaskList({
   term,
   rows,
@@ -78,8 +78,10 @@ export function TaskList({
       {tasks.map(({ roomChannel, task }) => (
         <div className="bin-row" key={task.id} data-task={task.id}>
           <button type="button" className="n-entry" onClick={() => desk(task.id)}>
-            <b className="n-cut">{task.title}</b>
-            <small>
+            <b className="n-cut" title={task.title}>
+              {task.title}
+            </b>
+            <small className="n-cut" title={roomChannel.title}>
               {coreLabel(task.status)}
               {task.title !== roomChannel.title ? ` · ${roomChannel.title}` : ''}
             </small>

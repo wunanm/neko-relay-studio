@@ -2,7 +2,7 @@
 .nr-record {
   min-width: 0;
   overflow-wrap: anywhere;
-  color: #e5d9f1;
+  color: #d3dce2;
   display: grid;
   gap: 8px;
   padding: 8px 0;
@@ -11,7 +11,7 @@
 .nr-setup small,
 .nr-setup label,
 .nr-record small {
-  color: #c9badb;
+  color: #d3dce2;
   line-height: 1.65;
 }
 .nr-setup details,
@@ -21,7 +21,7 @@
 .nr-setup summary,
 .nr-record summary {
   cursor: pointer;
-  color: #d7b7f6;
+  color: var(--brand);
   padding: 5px 0;
 }
 .nr-row,
@@ -38,7 +38,7 @@
 .nr-line > span {
   font-size: 12px;
   flex: 0 0 56px;
-  color: #c6bad7;
+  color: #acbac4;
 }
 .nr-line > div {
   min-width: 0;
@@ -47,12 +47,12 @@
 .nr-setup button {
   font: inherit;
   font-size: 12px;
-  color: #d1c1e0;
+  color: #d3dce2;
   border: 1px solid #ffffff1d;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: #100e17;
+  background: #101316;
   padding: 6px 10px;
   border-radius: 8px;
   cursor: pointer;
@@ -60,9 +60,9 @@
   max-width: 100%;
 }
 .nr-setup button[aria-pressed="true"] {
-  border-color: #a479c7;
-  background: #33243e;
-  color: #ebd4fc;
+  border-color: var(--brand);
+  background: #2b373d;
+  color: #d3dce2;
 }
 .nr-grid {
   display: grid;
@@ -88,7 +88,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 12px;
-  color: #cec1e2;
+  color: #d3dce2;
 }
 .nr-setup [role="status"] {
   color: #efc892;
@@ -96,7 +96,7 @@
 }
 .nr-setup button:focus-visible,
 .nr-setup summary:focus-visible {
-  outline: 2px solid #cca4f0;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 .nr-targets {
@@ -116,19 +116,19 @@
   min-width: 0;
 }
 .nr-targets > label[data-checked="true"] {
-  background: #b08be91c;
-  color: #f6eaff;
+  background: var(--brand-soft);
+  color: #eff3f5;
 }
 .nr-targets > label:hover {
   background: #ffffff0b;
 }
 .nr-targets > label:focus-within {
-  outline: 2px solid #cca4f0;
+  outline: 2px solid var(--brand);
 }
 .nr-targets input {
   flex: none;
   margin: 4px 0 0;
-  accent-color: #c995ff;
+  accent-color: var(--brand);
 }
 .nr-targets span,
 .nr-targets small {
@@ -158,7 +158,7 @@
   color: #ffb4c6;
 }
 .nr-steps li[data-state="running"] strong {
-  color: #dec0ff;
+  color: var(--brand);
 }
 .nr-steps li small {
   display: block;

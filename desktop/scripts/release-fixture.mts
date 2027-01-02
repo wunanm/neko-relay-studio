@@ -3,7 +3,8 @@ import path from 'node:path'
 
 export function upgradeFixture(version: string, latest: string) {
   if (version === latest) return
-  if (['7.0.0', '7.1.0', '7.1.1', '7.1.2', '7.1.3', '7.1.4'].includes(version)) return { legacyDialog: false }
+  if (['7.0.0', '7.1.0', '7.1.1', '7.1.2', '7.1.3', '7.1.4', '7.1.5'].includes(version))
+    return { legacyDialog: false }
   if (['2.6.2', '3.0.1', '3.6.0', '3.6.1', '6.4.0'].includes(version)) return { legacyDialog: true }
 }
 

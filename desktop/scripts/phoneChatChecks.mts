@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 type PhoneRequests = { streams: { id: string; last?: string }[]; sent: string[]; approved: number }
@@ -258,6 +258,32 @@ async function groupChat(page: import('playwright-core').Page, lab: Lab, request
   await lab.post(lab.group, long)
   await feed(page, long)
   await fit(page, 'long unbroken group message')
+  for (const [width, height] of [
+    [320, 450],
+    [360, 740],
+    [430, 932],
+    [560, 600],
+    [740, 360],
+    [1024, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await fit(page, `chat ${width}x${height}`, width)
+    const sizes = await page.evaluate(() => {
+      const bounds = (id: string) => {
+        const node = document.getElementById(id)
+        if (!node) throw Error(`Missing ${id}`)
+        return node.getBoundingClientRect()
+      }
+      return {
+        feed: bounds('feed').height,
+        form: bounds('chatForm').bottom,
+        send: bounds('chatSend').bottom,
+        target: bounds('chatTarget').height,
+      }
+    })
+    assert.ok(sizes.feed >= 44 && sizes.target >= 44 && sizes.send <= sizes.form + 1, JSON.stringify(sizes))
+  }
+  await page.setViewportSize(viewport)
   await send(page, '手机群留言', '')
   await waitForMessage(lab, lab.group, '手机群留言')
   await feed(page, '手机群留言')
@@ -267,17 +293,27 @@ async function groupChat(page: import('playwright-core').Page, lab: Lab, request
   await portrait(page, '.chat-live', 'gpt')
   await fit(page, 'streaming')
   const previous = requests.streams.length
+  const submitted = [...requests.sent]
   await context.setOffline(true)
-  await page.waitForSelector('#offline')
-  assert.equal(await page.locator('#work').isVisible(), false)
-  assert.equal(await page.locator('#feed,#work option,#notes p,#confirm p:not(:empty)').count(), 0)
+  await visible(page, '#offline.retained', '只可查看')
+  await feed(page, '手机群留言')
+  await visible(page, '#chatHint', '不会自动发送')
+  assert.equal(await page.locator('#chatRun').isVisible(), false)
+  assert.equal(await page.locator('#chatText').isEditable(), false)
+  assert.equal(await page.locator('#chatSend').isDisabled(), true)
+  assert.equal(await page.locator('#chatTarget').isDisabled(), true)
+  await page.locator('#chatText').press('Control+Enter')
+  await page.locator('#chatForm').evaluate((el) => (el as HTMLFormElement).requestSubmit())
+  assert.deepEqual(requests.sent, submitted)
+  await fit(page, 'read only offline chat')
   lab.team.release()
   await waitForMessage(lab, lab.group, '分段回复已抵达，喵~')
   await lab.post(lab.group, '离线期间新增消息')
   await context.setOffline(false)
-  await page.waitForSelector('#work')
+  await page.waitForSelector('#offline', { state: 'hidden' })
   await feed(page, '分段回复已抵达，喵~')
   await feed(page, '离线期间新增消息')
+  assert.deepEqual(requests.sent, submitted)
   assert.equal(await page.locator('#feed [data-id]').filter({ hasText: '手机流式验收' }).count(), 1)
   const resumed = requests.streams.slice(previous).some((row) => row.id === lab.group.id && row.last)
   assert.ok(resumed, 'channel did not resume from Last-Event-ID')
@@ -382,11 +418,15 @@ async function approvals(page: import('playwright-core').Page, lab: Lab, request
   await page.waitForSelector('#confirm[open]')
   await fit(page, 'pending plan')
   await context.setOffline(true)
-  await page.waitForSelector('#offline')
-  assert.equal(await page.locator('#work').isVisible(), false)
+  await visible(page, '#offline.retained', '只可查看')
+  await visible(page, '#approval .step strong', '小龙')
+  assert.equal(await page.locator('#approval button.primary').isDisabled(), true)
+  assert.equal(await page.locator('#work button:enabled, #work select:enabled').count(), 0)
   assert.equal(await page.locator('#confirm').isVisible(), false)
   await page.reload()
   await page.waitForSelector('#offline')
+  assert.equal(await page.locator('#work').isVisible(), false)
+  assert.equal(await page.locator('#feed,#work option,#notes p,#confirm p:not(:empty)').count(), 0)
   const body = await page.locator('body').textContent()
   for (const value of [lab.title, lab.group.title, '手机群留言']) assert(body && !body.includes(value))
   assert.equal(await lab.status(), 'awaiting_approval')

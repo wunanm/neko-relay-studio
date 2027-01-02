@@ -139,7 +139,7 @@ export function Dashboard({
         ))}
         <small
           className="ml-auto"
-          style={{ opacity: 0.72, fontSize: 11 }}
+          style={{ color: 'var(--fg-1)', fontSize: 12 }}
           title="发消息/协作推进后即刻同步 · 前台每 5 秒检查猫猫本机数据，Codex 每 20 秒更新 · 倒计时归零自动刷新"
         >
           {online ? '● 自动同步' : ''}

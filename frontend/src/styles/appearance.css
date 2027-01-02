@@ -1,0 +1,243 @@
+/* Reading areas stay opaque. Only the chrome and temporary surfaces use glass. */
+:root {
+  --chat-size: 14px;
+  --floating-bg: #1d2227;
+  --floating-filter: none;
+  --veil-filter: none;
+  --floating-shadow: 0 16px 44px #02030455, inset 0 1px #fff1;
+  --surface-rim: #4a555f;
+  --muted-ink: #b3bec9;
+  --muted-surface: #262e35;
+  --selection: color-mix(in srgb, var(--brand) 12%, var(--bg-2));
+  --highlight: color-mix(in srgb, var(--brand) 22%, var(--bg-2));
+}
+:root[data-accent="sky"] {
+  --brand: #91caff;
+}
+:root[data-accent="amber"] {
+  --brand: #f2c579;
+}
+:root[data-contrast="more"] {
+  --fg-0: #fff;
+  --fg-1: #f3f6f8;
+  --fg-2: #e4ecf2;
+  --line: #8798a3;
+  --line-strong: #b9c8d1;
+  --surface-rim: #b9c8d1;
+  --muted-ink: #d6dfe7;
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (
+      forced-colors: none
+    ) {
+    :root[data-contrast="normal"]:not([data-glass="solid"]) {
+      --tint: 91%;
+      --radius-blur: 14px;
+      --veil-filter: blur(4px);
+      --floating-bg: color-mix(in srgb, var(--bg-2) var(--tint), transparent);
+      --floating-filter: blur(var(--radius-blur)) saturate(130%);
+    }
+    :root[data-glass="light"][data-contrast="normal"] {
+      --tint: 96%;
+      --radius-blur: 8px;
+      --veil-filter: blur(2px);
+    }
+    :root[data-glass="vivid"][data-contrast="normal"] {
+      --tint: 86%;
+      --radius-blur: 18px;
+      --veil-filter: blur(5px);
+    }
+  }
+}
+.desktop-titlebar .look-open {
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  font-size: 12px;
+  min-height: 25px;
+  padding: 3px 8px;
+  margin: 0 5px 0 3px;
+  color: var(--brand);
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.look-open:hover {
+  background: var(--selection);
+  border-color: var(--line-strong);
+}
+@media (max-width: 800px) {
+  .look-open span {
+    display: none;
+  }
+  .desktop-titlebar .look-open {
+    padding: 3px 5px;
+    margin-inline: 2px;
+  }
+}
+@media (max-width: 420px) {
+  .desktop-titlebar-brand:has(.desktop-tag) .tiny-gem,
+  .desktop-titlebar .desktop-tag span {
+    display: none;
+  }
+  .desktop-titlebar .desktop-tag svg {
+    display: block;
+  }
+  .desktop-titlebar .desktop-tag {
+    width: 26px;
+    padding: 0;
+  }
+  .desktop-titlebar .mt-launch {
+    margin-left: 2px;
+  }
+}
+@media (max-width: 355px) {
+  .desktop-titlebar .ph-disconnect {
+    padding-inline: 5px 8px;
+  }
+  .desktop-titlebar .desktop-titlebar-brand .tiny-gem {
+    display: none;
+  }
+}
+:root dialog:is(.look-panel, .ns5-sheet:not(.n-drawer), .ext-dialog, .neko-bin, .scene-gallery, .ph-link),
+:root :is(.ctx-popover, .effort-menu, .model-menu, .n-picker, .n-context) {
+  background: var(--floating-bg);
+  border-color: var(--surface-rim);
+  backdrop-filter: var(--floating-filter);
+  box-shadow: var(--floating-shadow);
+}
+:root dialog.look-panel::backdrop {
+  background: #030506a3;
+  backdrop-filter: var(--veil-filter);
+}
+:root :is(input, textarea)::placeholder {
+  color: var(--fg-2);
+  opacity: 1;
+}
+:root
+  :is(button, input:not([type="checkbox"], [type="radio"]), textarea, select):disabled:not(
+    [aria-pressed="true"],
+    .ctx-cat-row
+  ) {
+  color: var(--muted-ink);
+  -webkit-text-fill-color: currentColor;
+  border-color: var(--line-strong);
+  background: var(--muted-surface);
+  opacity: 1;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+:root :is(.n-bubble, .n-compose textarea) {
+  font-size: var(--chat-size);
+}
+
+:root .n-own .n-bubble {
+  background: var(--selection);
+}
+:root .n-rail {
+  background: #111518;
+  padding-inline: 4px;
+}
+:root .n-compose {
+  border-radius: 12px;
+  border: 1px solid var(--surface-rim);
+  background: var(--bg-1);
+}
+:root .n-compose:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--selection);
+}
+
+:root .n-top {
+  background: color-mix(in srgb, var(--floating-bg) 65%, transparent);
+  box-shadow: inset 0 -1px var(--line);
+}
+:root .ns5 .n-entry[aria-current="true"] {
+  background: var(--selection);
+  border-color: transparent;
+}
+:root .n-entry[aria-current="true"] b {
+  color: var(--fg-0);
+}
+:root .n-modes button[aria-pressed="true"],
+:root .n-modes label:has(:checked) {
+  color: var(--brand);
+  background: var(--selection);
+}
+:root .n-rail button,
+:root .n-rail > img {
+  max-width: 100%;
+}
+:root .n-modes label:has(:disabled) {
+  color: var(--muted-ink);
+  cursor: not-allowed;
+}
+:root .n-context .n-delete {
+  color: var(--danger);
+}
+:root .n-search input {
+  font-size: 13px;
+}
+:root .n-search {
+  background: var(--bg-0);
+}
+:root .n-status {
+  max-width: 100%;
+}
+:root .n-index .n-status {
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+:root .n-compose textarea {
+  line-height: 1.55;
+}
+:root .n-entry .n-cut {
+  min-width: 0;
+}
+
+:root .ns5 .n-rail button[aria-pressed="true"] {
+  background: var(--selection);
+  border-color: transparent;
+  color: var(--brand);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="system"]
+    :is(.n-rail button, .n-entry, .n-compose, .look-choices label, .look-preview section, .look-open) {
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+  :root[data-motion="system"] .look-panel[open] {
+    animation: look-appear 0.16s ease-out;
+  }
+}
+@keyframes look-appear {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root :is(body, #root) *,
+  :root :is(body, #root) *::before,
+  :root :is(body, #root) *::after {
+    animation-duration: 0s;
+    transition-duration: 0s;
+    scroll-behavior: auto;
+  }
+}
+
+:root[data-motion="reduce"] :is(body, #root) *,
+:root[data-motion="reduce"] :is(body, #root) *::before,
+:root[data-motion="reduce"] :is(body, #root) *::after {
+  animation-duration: 0s;
+  transition-duration: 0s;
+  scroll-behavior: auto;
+}

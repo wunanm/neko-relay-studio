@@ -1,5 +1,5 @@
 import '../styles/dialogs.css'
-import { FolderOpen, Plus, RefreshCw, Search, Users } from 'lucide-react'
+import { Archive, ArchiveRestore, FolderOpen, Plus, RefreshCw, Search, Users } from 'lucide-react'
 import { Remove } from '../channels/RecycleBin'
 import { SpeakerAvatar } from '../components/NekoIcons'
 import { SceneGallery, sceneFor } from '../components/SceneGallery'
@@ -204,12 +204,16 @@ export function TaskSidebar({ workspace, pick, refreshIndex }: Props) {
               items.map((t) => {
                 const { chip, members, summary, laneCount } = rowMeta(t)
                 const isSelected = t.id === selected?.id
+                const archived = saved.includes(t.id)
+                const archiveLabel = `${archived ? '取消归档' : '归档'} · ${t.title}`
                 const match = bodySearch && query.trim() ? matches.get(t.id) : undefined
                 return (
                   <div key={t.id} className="nav-task">
                     <button
                       type="button"
                       className={`orca-task-row ${isSelected ? 'is-selected' : ''}`}
+                      title={t.title}
+                      aria-current={isSelected || undefined}
                       onClick={() => {
                         if (pick) return pick(t.id)
                         setSelectedId(t.id)
@@ -241,7 +245,7 @@ export function TaskSidebar({ workspace, pick, refreshIndex }: Props) {
                         </span>
                         <span
                           className={`neko-chip ${chip.cls}`}
-                          style={{ height: 20, padding: '0 7px', fontSize: 10.5 }}
+                          style={{ height: 20, padding: '0 7px', fontSize: 12 }}
                         >
                           {chip.pulse && <i className="neko-dot neko-pulse" />}
                           {chip.text}
@@ -258,11 +262,10 @@ export function TaskSidebar({ workspace, pick, refreshIndex }: Props) {
                         <button
                           type="button"
                           className="archive-action"
-                          title={t.title}
+                          title={archiveLabel}
+                          aria-label={archiveLabel}
                           onClick={() => {
-                            const ids = saved.includes(t.id)
-                              ? saved.filter((id) => id !== t.id)
-                              : [...saved, t.id]
+                            const ids = archived ? saved.filter((id) => id !== t.id) : [...saved, t.id]
                             try {
                               uiPreferences.setItem('neko:archived', JSON.stringify(ids))
                               markSaved(ids)
@@ -271,7 +274,7 @@ export function TaskSidebar({ workspace, pick, refreshIndex }: Props) {
                             }
                           }}
                         >
-                          {saved.includes(t.id) ? '取消归档' : '归档'} · {t.title}
+                          {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                         </button>
                         {!worker && (
                           <Remove

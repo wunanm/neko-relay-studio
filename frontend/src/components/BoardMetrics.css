@@ -1,0 +1,63 @@
+.board-meter {
+  display: block;
+  height: 5px;
+  margin-top: 9px;
+  background: var(--line-strong);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.board-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--lav);
+}
+.board-meter[data-tone="alert"] > span {
+  background: var(--bad);
+}
+.board-meter[data-tone="attention"] > span {
+  background: var(--gold);
+}
+.board-meter[data-tone="neutral"] > span {
+  background: var(--fg-2);
+}
+.board-filter,
+.board-filter label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-1);
+  font-size: 13px;
+}
+.board-filter {
+  margin: 12px 0;
+}
+.board-filter select {
+  min-height: 32px;
+  color: var(--fg-0);
+  font: inherit;
+}
+.board-overview {
+  margin-top: 16px;
+}
+.ext-dialog .board-overview dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+  gap: 16px;
+  padding: 14px;
+  text-align: left;
+  margin-top: 10px;
+}
+.ext-dialog .board-overview dd {
+  font-size: 20px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.board-overview .ext-line {
+  justify-content: space-between;
+}
+.board-overview .ext-line > small {
+  margin: 0;
+}
+.board-overview p:last-child {
+  margin-bottom: 0;
+}

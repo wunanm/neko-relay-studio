@@ -66,7 +66,7 @@
 }
 .neko-interactive label.picked {
   border-color: var(--lav);
-  background: #b790fa18;
+  background: var(--brand-soft);
 }
 .neko-interactive input {
   accent-color: var(--lav);
@@ -212,7 +212,6 @@
 }
 .nd-data .core-goals button:disabled {
   cursor: default;
-  opacity: 0.7;
 }
 .nd-data p {
   margin: 0;

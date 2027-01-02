@@ -103,9 +103,7 @@
   border-top: 1px solid var(--line);
   margin-top: 12px;
 }
-.ext-dialog .pkg button:disabled {
-  opacity: 0.56;
-}
+
 @media (max-width: 620px) {
   .ext-dialog {
     padding: 14px;

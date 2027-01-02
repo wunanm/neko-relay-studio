@@ -35,20 +35,20 @@
   margin-left: auto;
 }
 .ext-dialog {
-  width: min(480px, 94vw);
+  width: min(640px, 94vw);
   max-height: 90vh;
   overflow: auto;
   padding: 22px;
-  border-radius: 18px;
+  border-radius: 12px;
   color: var(--fg-0);
   border: 1px solid var(--line-strong);
-  background: radial-gradient(ellipse at 0 0, #39263e, transparent 62%), var(--bg-1);
+  background: var(--bg-1);
   box-shadow: 0 24px 90px #0009;
   font-size: 13px;
 }
 .ext-dialog::backdrop {
-  background: #09070faf;
-  backdrop-filter: blur(5px);
+  background: #07090caf;
+  backdrop-filter: var(--veil-filter);
 }
 .ext-dialog header {
   justify-content: space-between;
@@ -69,7 +69,7 @@
 .ext-dialog article {
   background: var(--bg-0);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 9px;
   padding: 16px;
 }
 .ext-dialog article + article {
@@ -79,7 +79,32 @@
   flex-wrap: wrap;
 }
 .ext-line small {
+  font-size: 12px;
   color: var(--fg-2);
+}
+.ext-state {
+  font-size: 12px;
+  color: var(--fg-1);
+  border-left: 1px solid var(--line-strong);
+  padding-left: 9px;
+}
+.ext-state[data-active="true"] {
+  color: var(--lav);
+}
+.ext-line button {
+  min-height: 32px;
+}
+@media (max-width: 500px) {
+  .ext-dialog:not(.mc) {
+    padding: 14px;
+  }
+  .ext-dialog [data-extension] {
+    padding: 12px;
+  }
+  .ext-permission span {
+    flex: 1;
+    min-width: 100px;
+  }
 }
 .ext-permission {
   font-size: 12px;
@@ -96,7 +121,7 @@
   text-align: center;
 }
 .ext-dialog dt {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-1);
 }
 .ext-dialog dd {
@@ -110,7 +135,7 @@
   text-align: right;
 }
 .ext-dialog.skills-open {
-  width: min(590px, 94vw);
+  width: min(640px, 94vw);
 }
 .ext-tabs,
 .skill-models,
@@ -124,10 +149,19 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
+@media (max-width: 500px) {
+  .ext-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ext-tabs button {
+    padding: 7px 2px;
+  }
+}
 .ext-tabs button,
 .skill-models button {
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 7px;
   background: var(--bg-2);
   color: var(--fg-1);
   cursor: pointer;
@@ -136,9 +170,9 @@
 }
 .ext-tabs [aria-pressed="true"],
 .skill-models [aria-pressed="true"] {
-  color: var(--pink);
-  background: #f5a3d31c;
-  border-color: #f5a3d388;
+  color: var(--lav);
+  background: var(--selection);
+  border-color: var(--lav);
 }
 .skills fieldset {
   border: 0;

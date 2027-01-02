@@ -1,18 +1,10 @@
-.body-search,
-.archive-action {
+.body-search {
   display: flex;
   gap: 6px;
   align-items: center;
   margin: 4px 14px;
-  color: var(--muted, #c2b9d1);
+  color: var(--muted, #acbac4);
   font-size: 12px;
-}
-.archive-action {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 3px;
-  color: var(--lav, #ceb4fe);
 }
 .nav-scope {
   display: flex;
@@ -27,7 +19,7 @@
   display: block;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  color: var(--lav, #ccb5fc);
+  color: var(--lav, var(--brand));
 }
 .core-content .text-result {
   padding: 14px 18px;
@@ -66,13 +58,36 @@
 
 .nav-task {
   min-width: 0;
+  position: relative;
 }
-.nav-task .archive-action {
-  display: block;
-  max-width: calc(100% - 28px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.nav-task .is-selected .row-line-1 {
+  padding-right: 54px;
+}
+.nav-task > .bin-row {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  gap: 2px;
+}
+.nav-task .bin-row :is(.archive-action, .bin-trash) {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-1);
+  cursor: pointer;
+}
+.nav-task .bin-row .archive-action:is(:hover, :focus-visible) {
+  color: var(--brand);
+  background: var(--highlight);
+}
+.nav-task .bin-row .bin-trash:is(:hover, :focus-visible) {
+  color: var(--danger);
+  background: var(--del-bg);
 }
 .nav-task .nav-snippet {
   display: block;

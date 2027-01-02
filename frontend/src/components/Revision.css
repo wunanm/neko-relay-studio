@@ -10,8 +10,8 @@
   padding: 10px;
   margin: 8px 0;
   color: inherit;
-  background: var(--bg, #191522);
-  border: 1px solid var(--lav, #b5a0df);
+  background: var(--bg, #161a1e);
+  border: 1px solid var(--lav, var(--brand));
   border-radius: 8px;
   resize: vertical;
 }

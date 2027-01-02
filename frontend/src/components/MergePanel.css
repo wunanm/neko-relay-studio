@@ -19,7 +19,7 @@
   flex-wrap: wrap;
 }
 .merge-view header svg {
-  color: #cfabff;
+  color: var(--brand);
 }
 .merge-view small {
   color: color-mix(in srgb, var(--fg-1) 76%, var(--fg-2));
@@ -87,15 +87,15 @@
   cursor: pointer;
 }
 .merge-options label[data-chosen="true"] {
-  border-color: #bb89f3;
-  background: #352342;
+  border-color: var(--brand);
+  background: #2b373d;
 }
 .merge-options label:focus-within {
-  outline: 2px solid #e6cdff;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 .merge-options input {
-  accent-color: #cc9afa;
+  accent-color: var(--brand);
   margin: 0;
 }
 .merge-view footer {
@@ -113,13 +113,12 @@
   padding: 6px 12px;
   cursor: pointer;
   border-radius: 8px;
-  background: #ceaff8;
-  color: #251333;
+  background: var(--brand);
+  color: #1c2227;
   border: 0;
   font-weight: 600;
 }
 .merge-view footer button:disabled {
-  opacity: 0.55;
   cursor: default;
 }
 @container (max-width: 400px) {

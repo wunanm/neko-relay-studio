@@ -665,7 +665,7 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({
             className="url-input"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
-            placeholder="本地网址或项目内 index.html"
+            placeholder="本地地址或 index.html"
           />
           <button type="submit" className="btn-orca">
             前往

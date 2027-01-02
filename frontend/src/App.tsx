@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Palette } from 'lucide-react'
 import React from 'react'
 import { RecycleDialog } from './channels/RecycleBin'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -13,6 +13,7 @@ import { useWorkspace } from './workbench/useWorkspace'
 import { WorkspaceServices } from './workbench/WorkspaceServices'
 
 const WorkerShell = React.lazy(() => import('./workbench/WorkerShell'))
+const Appearance = React.lazy(() => import('./components/Appearance'))
 const ChatTaskPane = React.lazy(() => import('./workbench/ChatTaskPane'))
 const MaintenancePanel = React.lazy(() =>
   import('./components/MaintenancePanel').then((m) => ({ default: m.MaintenancePanel }))
@@ -26,6 +27,7 @@ const LazyInbox = React.lazy(loadInbox)
 export type InboxShell = Awaited<ReturnType<typeof loadInbox>>['default']
 export const App: React.FC<{ initialInbox?: InboxShell }> = ({ initialInbox }) => {
   const AppShell = initialInbox ?? LazyInbox
+  const [lookOpen, setLookOpen] = React.useState(false)
   const workspace = useWorkspace()
   const {
     worker,
@@ -85,6 +87,17 @@ export const App: React.FC<{ initialInbox?: InboxShell }> = ({ initialInbox }) =
               scope={worker ? { task: activeText } : workspace.activeTask && !inbox ? undefined : phoneScope}
             />
             <MaintenancePanel />
+            <button
+              type="button"
+              className="look-open"
+              aria-label="外观设置"
+              title="外观设置"
+              aria-haspopup="dialog"
+              onClick={() => setLookOpen(true)}
+            >
+              <Palette size={15} aria-hidden="true" />
+              <span>外观</span>
+            </button>
           </React.Suspense>
         </ErrorBoundary>
       )}
@@ -124,6 +137,13 @@ export const App: React.FC<{ initialInbox?: InboxShell }> = ({ initialInbox }) =
   return (
     <div className={`orca-app-root ${isDesktopApp ? 'is-desktop' : ''}`}>
       {isDesktopApp && renderDesktopTitlebar()}
+      {lookOpen && (
+        <ErrorBoundary dismiss={() => setLookOpen(false)}>
+          <React.Suspense fallback={null}>
+            <Appearance close={() => setLookOpen(false)} />
+          </React.Suspense>
+        </ErrorBoundary>
+      )}
       {!worker && (
         <ErrorBoundary>
           <React.Suspense fallback={<p>正在打开消息…</p>}>

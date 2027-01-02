@@ -1,4 +1,4 @@
-import { useRef, useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { MessageEntry, QuoteStrip } from '../shared/ConversationView'
 import type { Channel, Seat } from './types'
 export type Draft = {
@@ -14,6 +14,7 @@ type Props = {
   channel: Channel
   draft: Draft
   options: Seat[]
+  readOnly: boolean
   disabled: boolean
   pending: boolean
   locked: boolean
@@ -29,6 +30,7 @@ type Props = {
 export function PhoneComposer({
   channel,
   draft,
+  readOnly,
   disabled,
   pending,
   locked,
@@ -145,6 +147,7 @@ export function PhoneComposer({
           id: 'chatText',
           'aria-label': transfer ? '交接要求' : reply ? '答复决定' : direct ? '私聊消息' : '群聊消息',
           required: true,
+          readOnly,
           value: text,
           disabled: pending,
           placeholder: transfer ? '补充交接要求…' : direct ? '输入私聊消息…' : '输入群聊消息…',

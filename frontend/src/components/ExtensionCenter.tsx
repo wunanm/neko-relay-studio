@@ -6,6 +6,7 @@ import { appEvents } from '../services/appEvents'
 import { DialogHeader } from '../shared/DialogHeader'
 import { DialogShell } from '../shared/DialogShell'
 import './ExtensionCenter.css'
+import { type Counts, RecordFilter, TaskOverview } from './BoardMetrics'
 import type { SkillProjects } from './SkillManager'
 
 const CardMetrics = lazy(() => import('./ChatCards').then((m) => ({ default: m.CardMetrics })))
@@ -23,7 +24,6 @@ type Entry = {
   grants: string[]
   actions: string[]
 }
-type Summary = { total: number; running: number; waiting: number; failed: number }
 type Change = { id: string; op: 'enable' | 'disable' | 'grant' | 'revoke'; permission?: string }
 const labels = new Map([
   ['tasks.count', '读取本机各阶段任务数量'],
@@ -46,13 +46,25 @@ export function ExtensionCenter(
     show(false)
     setEntries([])
     setSummary(undefined)
+    setFilter('all')
     setPage('builtin')
     setError('')
   }
   const [entries, setEntries] = useState<Entry[]>([])
-  const [summary, setSummary] = useState<Summary>()
+  const [summary, setSummary] = useState<Counts>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [filter, setFilter] = useState('all')
+  const enabled = entries.filter((item) => item.enabled)
+  const missing = enabled.filter((item) => item.permissions.some((key) => !item.grants.includes(key)))
+  const shown =
+    filter === 'pending'
+      ? missing
+      : filter === 'on'
+        ? enabled
+        : filter === 'off'
+          ? entries.filter((item) => !item.enabled)
+          : entries
 
   async function sync(change?: Change) {
     if (busy) return
@@ -70,7 +82,9 @@ export function ExtensionCenter(
       const overview = data.find((item) => item.id === 'task-overview')
       if (overview?.enabled && overview.grants.includes('tasks.count')) {
         const result = await rpc.call('overview', { body: { id: overview.id, op: 'run', action: 'summary' } })
-        if (current === generation.current) setSummary(result)
+        if (current === generation.current) {
+          setSummary({ ...result, updated: new Date().toLocaleTimeString('zh-CN', { hour12: false }) })
+        }
       }
     } catch (e) {
       if (current !== generation.current) return
@@ -157,13 +171,32 @@ export function ExtensionCenter(
             ) : (
               <>
                 <p>本机设置对所有项目生效。停用扩展会同时撤销授权。</p>
+                {!!entries.length && (
+                  <RecordFilter
+                    name="扩展状态"
+                    value={filter}
+                    onChange={setFilter}
+                    options={[
+                      ['all', '全部', entries.length],
+                      ['on', '已启用', enabled.length],
+                      ['pending', '待授权', missing.length],
+                      ['off', '已停用', entries.length - enabled.length],
+                    ]}
+                  />
+                )}
                 {error && <p role="alert">{error}</p>}
-                {entries.map((item) => (
+                {!busy && !error && !shown.length && (
+                  <p role="status">{entries.length ? '没有符合条件的扩展。' : '暂无内置扩展。'}</p>
+                )}
+                {shown.map((item) => (
                   <article key={item.id} data-extension={item.id}>
                     <div className="ext-line">
                       {item.id === 'openui' ? <MessageSquare size={21} /> : <ChartNoAxesColumn size={21} />}
                       <strong>{item.name}</strong>
-                      <small>内置 · v{item.version}</small>
+                      <small>v{item.version}</small>
+                      <span className="ext-state" data-active={item.enabled}>
+                        {!item.enabled ? '已停用' : missing.includes(item) ? '待授权' : '已启用'}
+                      </span>
                       <button
                         type="button"
                         className={`btn-orca ${item.enabled ? '' : 'btn-orca-primary'}`}
@@ -198,21 +231,7 @@ export function ExtensionCenter(
                       )
                     })}
                     {item.id === 'openui' && item.enabled && <CardMetrics />}
-                    {item.id === 'task-overview' && summary && (
-                      <dl aria-label="任务统计" aria-live="polite">
-                        {Object.entries({
-                          全部: summary.total,
-                          执行中: summary.running,
-                          待处理: summary.waiting,
-                          失败: summary.failed,
-                        }).map(([label, value]) => (
-                          <div key={label}>
-                            <dt>{label}</dt>
-                            <dd>{value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
+                    {item.id === 'task-overview' && summary && <TaskOverview summary={summary} />}
                   </article>
                 ))}
                 <footer>

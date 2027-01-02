@@ -80,14 +80,14 @@
 }
 .ctx-pill-tag {
   font-style: normal;
-  font-size: 10px;
+  font-size: 12px;
   padding: 0 6px;
   border-radius: 999px;
   background: rgba(143, 168, 255, 0.18);
   color: #b7c6ff;
 }
 .ctx-hist-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fg-2);
 }
 .ctx-compact-btn {
@@ -97,7 +97,7 @@
   border: 1px solid var(--line);
   background: var(--bg-2);
   color: var(--fg-1);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -106,7 +106,6 @@
   color: var(--fg-0);
 }
 .ctx-compact-btn:disabled {
-  opacity: 0.42;
   cursor: default;
 }
 
@@ -114,8 +113,8 @@
   position: fixed;
   z-index: 190;
   background: var(--bg-2);
-  backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 236, 255, 0.15);
+  backdrop-filter: var(--floating-filter);
+  border: 1px solid rgba(221, 234, 245, 0.15);
   border-radius: 16px;
   padding: 14px 15px;
   box-shadow:
@@ -143,7 +142,7 @@
   font-size: 12px;
   padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(255, 236, 255, 0.07);
+  background: rgba(221, 234, 245, 0.07);
   color: var(--fg-2);
   border: 0;
 }
@@ -152,7 +151,7 @@
   color: var(--fg-1);
 }
 .ctx-pop-badge.is-clickable:hover {
-  background: rgba(195, 166, 255, 0.18);
+  background: var(--brand-line);
   color: var(--fg-0);
 }
 .ctx-pop-badge.is-active {
@@ -183,7 +182,7 @@
   margin-top: 9px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(255, 236, 255, 0.07);
+  background: rgba(221, 234, 245, 0.07);
   display: flex;
   gap: 1.5px;
   overflow: hidden;
@@ -220,7 +219,7 @@
 }
 .ctx-cat-row:hover:not(:disabled):not(.is-static),
 .ctx-cat-row.is-open {
-  background: rgba(255, 236, 255, 0.055);
+  background: rgba(221, 234, 245, 0.055);
   color: var(--fg-0);
 }
 .ctx-cat-row:disabled,
@@ -235,8 +234,8 @@
   display: inline-block;
 }
 .ctx-swatch.is-hollow {
-  background: rgba(255, 236, 255, 0.04);
-  border: 1px solid rgba(255, 236, 255, 0.16);
+  background: rgba(221, 234, 245, 0.04);
+  border: 1px solid rgba(221, 234, 245, 0.16);
 }
 .ctx-cat-name {
   display: inline-flex;
@@ -293,7 +292,7 @@
   border: 1px solid var(--line-strong);
   background: var(--bg-2);
   color: var(--lav);
-  font-size: 10.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -308,7 +307,7 @@
 .ctx-cache-bar {
   height: 6px;
   border-radius: 999px;
-  background: rgba(255, 236, 255, 0.08);
+  background: rgba(221, 234, 245, 0.08);
   display: flex;
   gap: 1.5px;
   overflow: hidden;

@@ -53,8 +53,8 @@
   background: var(--bg-1);
 }
 .n-table-person:has(:checked) {
-  background: #bb98fc0e;
-  border-color: #b590f65a;
+  background: var(--brand-faint);
+  border-color: var(--brand-rim);
 }
 .n-table-options small,
 .n-table-budget small,

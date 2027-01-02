@@ -24,7 +24,7 @@
 }
 .core-setup .nt-team small,
 .core-setup .nt-project small {
-  color: #bcaecb;
+  color: #acbac4;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -39,7 +39,7 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   border-radius: 11px;
-  background: #100e16;
+  background: #101316;
   padding: 4px;
 }
 .nt-modes button,
@@ -52,9 +52,9 @@
   padding: 6px;
 }
 .nt-modes button[aria-pressed="true"] {
-  background: #32253e;
-  color: #e1c0ff;
-  border-color: #775885;
+  background: #2b373d;
+  color: var(--brand);
+  border-color: #899aa6;
 }
 .nt-people {
   display: grid;
@@ -71,20 +71,20 @@
   min-width: 95px;
   text-align: left;
   overflow-wrap: anywhere;
-  color: #a697b3;
+  color: #acbac4;
 }
 .nt-name[aria-pressed="true"] {
-  color: #f4e7ff;
-  background: #b081ec13;
+  color: #eff3f5;
+  background: var(--brand-faint);
 }
 .nt-name[aria-pressed="true"]::after {
   content: "✓";
   margin-left: auto;
-  color: #d0a3ff;
+  color: var(--brand);
 }
 .nt-person .nt-reserve,
 .nt-person .nt-duty {
-  color: #bfa8d5;
+  color: var(--brand);
   font-size: 12px;
 }
 .nt-person .nt-reserve[aria-pressed="true"] {
@@ -94,7 +94,7 @@
 .nt-team button:hover,
 .nt-project summary:hover {
   color: #fff;
-  background-color: #ba8fe625;
+  background-color: var(--brand-tint);
 }
 .nt-roles {
   width: 100%;
@@ -109,7 +109,7 @@
   gap: 5px;
   min-width: 0;
   flex: 1;
-  color: #c2b2d2;
+  color: #acbac4;
   font-size: 12px;
 }
 .nt-limits .orca-input {
@@ -123,7 +123,7 @@
   margin-bottom: 6px;
 }
 .nt-project > summary {
-  color: #d8bdf3;
+  color: var(--brand);
   list-style: none;
   padding: 4px 2px;
 }
@@ -156,16 +156,16 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  color: #e2d5f4;
+  color: #d3dce2;
 }
 .nt-result input {
-  accent-color: #e2abfa;
+  accent-color: var(--brand);
 }
 .nt-result pre,
 .nt-context pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: #100e16;
+  background: #101316;
   padding: 9px;
   max-height: 180px;
   overflow: auto;
@@ -181,7 +181,7 @@
   margin: 12px 0;
   font-size: 13px;
   line-height: 1.8;
-  color: #c3b1d7;
+  color: #acbac4;
   overflow-wrap: anywhere;
 }
 .nt-context summary {
@@ -201,6 +201,6 @@
     flex-wrap: wrap;
   }
   .nt-project > summary small {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
