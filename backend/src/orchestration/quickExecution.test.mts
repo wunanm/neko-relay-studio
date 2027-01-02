@@ -208,7 +208,7 @@ async function run(
       return { status: 'succeeded', summary, usage: { input: 30, output: 12 } }
     },
   }
-  const { input, request, desktopProject } = await fixture(
+  const { input, request, desktopProject, restart } = await fixture(
     t,
     opts.paid
       ? {
@@ -339,7 +339,11 @@ async function run(
   const done = await waitFor(request, url, opts.expect ?? 'awaiting_merge_approval', 20000)
   for (const f of [a, b, button])
     assert.equal(await readFile(path.join(workspacePath, f), 'utf8'), 'export const x = 1\n')
-  return { calls, s: done.orchestration, card: await request(`${url}/progress`), body, workspacePath }
+  async function reload() {
+    await restart()
+    return (await request(url)).task.orchestration
+  }
+  return { calls, s: done.orchestration, card: await request(`${url}/progress`), body, workspacePath, reload }
 }
 test('an optional review with one seat requires manual merge without losing scope', async (t) => {
   const { calls, s } = await run(t, '只修一下登录按钮点击没反应的问题', [button], { suggestReview: true })
@@ -472,13 +476,28 @@ test('the isolated compiler rejects a type mismatch, not just malformed syntax',
   assert.match(result.targetChecks?.find((c) => c.kind === 'type')?.detail ?? '', /TS2322/)
 })
 
+for (const phrase of ['请另一位工友复核', '请另一个工友复核', '请其他工友复核', '另一位工友必须复核']) {
+  test(`a distinct worker reviews the change and the requirement survives restart / ${phrase}`, async (t) => {
+    const { s, reload } = await run(t, `修改 ${button}，${phrase}。`, [button], { reviewer: true })
+    assert.equal(s.decisionTier, 'L2')
+    assert.equal(s.planning.independentReview, true)
+    assert.equal(s.planning.requestedReviewer, undefined)
+    const review = s.reviews.at(-1)
+    assert(review?.passed)
+    assert.notEqual(review.agentId, s.assignments[s.plan.nodes[0].id])
+    const saved = await reload()
+    assert.equal(saved.planning.independentReview, true)
+    assert.equal(saved.reviews.at(-1)?.agentId, review.agentId)
+  })
+}
 test('named review is performed by the requested second worker when planner omits the reviewer', async (t) => {
-  const { s } = await run(t, `修改 ${button}，让 codex 复查`, [button], { reviewer: true })
+  const { s, reload } = await run(t, `修改 ${button}，让 codex 复查`, [button], { reviewer: true })
   assert.equal(s.decisionTier, 'L2')
   assert.equal(s.planning.requestedReviewer, 'codex')
   assert.equal(s.reviews.at(-1)?.agentId, 'codex')
   assert.equal(s.reviews.at(-1)?.passed, true)
   assert.equal(s.assignments[s.plan.nodes[0].id], 'dsh')
+  assert.equal((await reload()).planning.requestedReviewer, 'codex')
 })
 
 for (const native of ['paid', 'acp'] as const)

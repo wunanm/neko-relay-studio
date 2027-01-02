@@ -1,5 +1,6 @@
 import { ReceiptText } from 'lucide-react'
 import { createContext, useContext, useState } from 'react'
+import { taskCharge } from '../../../packages/protocol/index.mts'
 import { type Entry, nameOf, type Task } from '../services/core'
 import { ensureValue } from '../viewValues'
 import { MetricBar, RecordFilter } from './BoardMetrics'
@@ -145,8 +146,6 @@ function ReceiptForm({ entry: e, priced, uncertain }: { entry: Entry; priced: bo
   )
 }
 
-// Mirror committedMicros using only ledger evidence. Do not interpret a
-// subscription, a missing price, or a released hold as a cash charge.
 function BudgetSummary({ task, entries }: Pick<Props, 'task' | 'entries'>) {
   const s = task.orchestration,
     cap = s.policy?.budgets?.maxCost?.amount
@@ -156,7 +155,7 @@ function BudgetSummary({ task, entries }: Pick<Props, 'task' | 'entries'>) {
   )
   if (!priced.length) return null
   const used = priced.reduce(
-    (sum, e) => sum + (e.billedCny ?? Math.max(e.reservedCny ?? 0, e.estimatedCny ?? 0)),
+    (sum, e) => sum + (taskCharge(e, e.reservedCny, e.estimatedCny, e.billedCny)?.amount ?? 0),
     0
   )
   const known = priced.filter((e) => e.estimatedCny != null)
@@ -182,7 +181,7 @@ function BudgetSummary({ task, entries }: Pick<Props, 'task' | 'entries'>) {
       </dl>
       <MetricBar value={used} total={cap} tone={left < 0 ? 'alert' : undefined} />
       <p>
-        任务预算只计按金额计费的任务调用，咨询单独计费。账单确认前，预留与估算取较高值。实际扣费以供应商账单为准。
+        任务预算只计按金额计费的任务调用，咨询单独计费。核对完成前，按预留和实扣中的较高值占用预算，暂无实扣时用估算比较。实际扣费以供应商账单为准。
       </p>
     </section>
   )
@@ -196,11 +195,13 @@ function Journal() {
   const waiting = entries.filter((e) => e.kind === 'consultation' && pending(e)).length
   const count = taskUsage.unknown + waiting,
     missing = taskUsage.missing + waiting
-  const billed = entries.filter((e) => e.billedCny != null)
+  const taskEntries = entries.filter((e) => e.kind !== 'consultation')
+  const billed = taskEntries.filter((e) => e.billedCny != null)
   const index = new Map(s.invocations.map((call) => [call.id, call]))
   const rows = entries.filter((e) => e.kind === 'consultation' || index.has(e.invocationId))
   const pendingRows = rows.filter(pending)
   const calls = rows.filter((e) => e.kind === 'consultation')
+  const consultationBills = calls.filter((e) => e.billedCny != null)
   const shown = new Set(filter === 'pending' ? pendingRows : filter === 'consultation' ? calls : rows)
   return (
     <details className="receipt-ledger" open={count > 0 || undefined}>
@@ -208,10 +209,16 @@ function Journal() {
         资源账本 · {entries.length} 次调用{count ? ` · ${count} 笔待核对` : ''}
         {missing ? ` · 其中 ${missing} 笔缺用量` : ''}
       </summary>
-      <BudgetSummary task={task} entries={entries.filter((e) => e.kind !== 'consultation')} />
+      <BudgetSummary task={task} entries={taskEntries} />
       {!!billed.length && (
         <p>
-          已核实 {billed.length} 笔实扣 · {money(billed.reduce((sum, e) => sum + (e.billedCny ?? 0), 0))}
+          任务已核实 {billed.length} 笔实扣 · {money(billed.reduce((sum, e) => sum + (e.billedCny ?? 0), 0))}
+        </p>
+      )}
+      {!!consultationBills.length && (
+        <p>
+          咨询已核实 {consultationBills.length} 笔实扣 ·{' '}
+          {money(consultationBills.reduce((sum, e) => sum + (e.billedCny ?? 0), 0))}
         </p>
       )}
       <RecordFilter
@@ -224,7 +231,7 @@ function Journal() {
           ['consultation', '咨询', calls.length],
         ]}
       />
-      {filter !== 'all' && <p>筛选只影响下方明细。上方预算和实扣汇总仍按整个任务计算。</p>}
+      {filter !== 'all' && <p>筛选只影响下方明细。上方预算和实扣汇总仍按全部记录计算。</p>}
       {!shown.size && <p role="status">当前范围没有可显示的调用明细。</p>}
       {rows.map((e) => {
         const hidden = !shown.has(e)
@@ -237,6 +244,7 @@ function Journal() {
                 <span>{phases[e.phase]}</span>
                 <small>
                   输入 {e.inputTokens ?? '—'} / 输出 {e.outputTokens ?? '—'} Token
+                  {e.billedCny != null && ` · 实扣 ${money(e.billedCny)}`}
                 </small>
               </summary>
               <p>

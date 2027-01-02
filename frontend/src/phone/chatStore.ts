@@ -170,7 +170,7 @@ export function createPhoneChat({
     assign(direct() ? (seats()[0]?.id ?? '') : '')
   }
   function cancel() {
-    if (request) return
+    if (status().disabled) return
     clearReference()
     render()
   }

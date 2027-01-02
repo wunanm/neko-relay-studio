@@ -52,6 +52,34 @@ export function selectedPage(next: Snapshot, previous?: PhoneTab): PhoneTab {
   return next.channels?.length ? 'chat' : 'progress'
 }
 export type OrderMode = 'amend' | 'request'
+export type OrderDraft = { mode?: OrderMode; text: string }
+
+// A new text task belongs to this draft. Only an amendment depends on the
+// selected task's current version. Keep retries within the original scope.
+export function prepareOrder({ view, order }: { view?: Snapshot; order: OrderDraft }) {
+  const task = view?.task
+  const command = order.text.trim()
+  if (!view || !task || !command || command.length > 2000) return
+  const { modes } = orderOptions(task, view.rights)
+  const selected = modes.find((item) => item.value === order.mode) ?? modes[0]
+  if (!selected) return
+  const mode = selected.value
+  const { id, updatedAt, version, gate } = task
+  const scope = mode === 'amend' ? [updatedAt, version, gate?.digest] : view.rights.member
+  return {
+    mode,
+    hint: selected.hint,
+    signature: JSON.stringify([id, mode, command, scope]),
+    body: {
+      command,
+      note: command,
+      id,
+      updatedAt,
+      ...(mode === 'amend' && { version, digest: gate?.digest, scope: 'all' }),
+    },
+  }
+}
+
 export function orderOptions(task: Task, rights: Rights) {
   const modes: { value: OrderMode; title: string; hint: string }[] = []
   if (rights.amend && task.amend)

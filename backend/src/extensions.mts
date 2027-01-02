@@ -4,6 +4,33 @@ import { hostSettings } from './settings.mts'
 import { httpError } from './storage.mts'
 
 type StageCounts = () => Record<string, number> | Promise<Record<string, number>>
+const active = new Set([
+  'queued',
+  'planning',
+  'running',
+  'verifying',
+  'testing',
+  'reconnecting',
+  'cancelling',
+])
+const finished = new Set(['completed', 'cancelled', 'rejected'])
+
+// Both extension surfaces expose the same tasks.count capability. Only
+// aggregate counts cross the permission boundary, including legacy archives.
+export function taskOverview(stages: Record<string, number>, tasks: readonly { status: string }[] = []) {
+  const sum = (...names: string[]) => names.reduce((n, name) => n + (stages[name] ?? 0), 0)
+  const total = Object.values(stages).reduce((a, b) => a + b, 0) + tasks.length
+  let running = sum('NEKO_WORKING', 'GPT_WORKING')
+  let waiting = sum('WAITING_HANDOFF_APPROVAL', 'SELECT_LANE', 'IN_REVIEW')
+  let failed = stages.FAILED ?? 0
+  for (const { status } of tasks) {
+    if (status === 'failed') failed++
+    else if (active.has(status)) running++
+    else if (!finished.has(status)) waiting++
+  }
+  return { total, running, waiting, failed }
+}
+type CountTasks = () => Promise<ReturnType<typeof taskOverview>>
 type State = { enabled: boolean; grants: string[] }
 type Entries = Record<string, State>
 type Operation = { id: string; op: string; permission?: string; action?: string }
@@ -20,15 +47,9 @@ const registry = new Map([
           'summary',
           {
             requires: ['tasks.count'],
-            async run({ count }: { count?: StageCounts }) {
+            async run({ count }: { count?: CountTasks }) {
               if (!count) throw httpError(403, '未授权任务概览')
-              const stages: Record<string, number> = await count()
-              return {
-                total: Object.values(stages).reduce((a, b) => a + b, 0),
-                running: stages.NEKO_WORKING + stages.GPT_WORKING,
-                waiting: stages.WAITING_HANDOFF_APPROVAL + stages.SELECT_LANE + stages.IN_REVIEW,
-                failed: stages.FAILED,
-              }
+              return count()
             },
           },
         ],
@@ -83,7 +104,7 @@ function valid(entry: { permissions: string[] } | undefined, state: State) {
 
 export function createExtensions(
   store: { stageCounts: StageCounts; dataFile: string },
-  count = store.stageCounts
+  count: CountTasks = async () => taskOverview(await store.stageCounts())
 ) {
   const settings = hostSettings(store.dataFile, 'extensions')
   const { file } = settings

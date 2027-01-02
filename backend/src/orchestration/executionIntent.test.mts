@@ -63,6 +63,27 @@ const questions = [
   `修复 ${file} 后再跑测试，等我点头再动手`,
   `修复 ${file}，等我说“可以”了再做`,
   `修改 ${file}，暂时不要执行`,
+  `修改 ${file}，暂时不执行。`,
+  `修改 ${file}，先暂停这个任务。`,
+  `修改 ${file}，先暂停这个任务的执行。`,
+  `修改 ${file}，先别给工友派单。`,
+  `修改 ${file}，先等我明确确认。`,
+  `修改 ${file}，请等我的明确批准。`,
+  `修改 ${file}，请先暂停这项任务。`,
+  `修改 ${file}，先暂停下这次任务。`,
+  `修改 ${file}，先暂停一下这个任务。`,
+  `修改 ${file}，先不要派单。`,
+  `修改 ${file}，先不要调用工友。`,
+  `修改 ${file}，暂时不调用任何模型。`,
+  `修改 ${file}，先等我的确认。`,
+  `修改 ${file}，先等我来确认。`,
+  `修改 ${file}，请等待我的批准。`,
+  `先停一下，等我核对完再开始，修改 ${file}。`,
+  `修改 ${file}，先别做任何修改。`,
+  `修改 ${file}，先不做任何改动。`,
+  `修改 ${file}，先别着急动手。`,
+  `修改 ${file}，先不执行，禁止读取 src/Other.ts。`,
+  `修改 ${file}，不用等我确认，但先别派单。`,
   `修改 ${file}，我同意之前不要开工`,
   `修复 ${file}，等我回复了再动手`,
   `修复 ${file}，请等我一下。`,
@@ -96,6 +117,26 @@ const named = [
   '请 codex 做最终复核',
   '交给 codex 做一次独立复核',
   '最后请 codex 再检查一下',
+  '指定 codex 复核',
+  '请 codex 务必仔细复核',
+]
+const genericReview = [
+  '请另一位工友复核',
+  '另一位工友必须复核',
+  '另一位工友仔细复核',
+  '请另一个工友重新复核',
+  '请其他工友务必仔细复核',
+  '请另一位工友 必须 独立 复核',
+  '请另一个工友复核',
+  '请其他工友复核',
+  '请其他的工友复核',
+  '请分配另一个工友复核',
+  '请让另一个工友单独复核',
+  '请另外一位工友独立审核',
+  '交给别人复核',
+  '让另一名成员复核',
+  '请其他同事检查',
+  '请另一个人把关',
 ]
 test('Quoted restrictions narrow existing permissions without adding new ones', () => {
   const guarded = executionScope('修改 a.ts 和 b.ts，遵守「不得修改 b.ts」')
@@ -144,6 +185,10 @@ test('Explicit quoted filenames, current consent and instructions after copy sti
     `无需再等待我批准，直接修改 ${file}。`,
     `别再等我了，现在修改 ${file}。`,
     `修改 ${file}，修复暂停按钮。`,
+    `修改 ${file}，修复暂停任务按钮。`,
+    `修改 ${file}，新增暂停派单按钮。`,
+    `不用等我的确认，现在就修改 ${file}。`,
+    `修改 ${file}，提示改为“暂时不执行，先暂停这个任务，先不要派单，先等我的确认”。`,
     `修改 ${file}，提示改为“先放一放，等我忙完再说”。`,
     `改 ${file}，修复等待用户确认再提交的逻辑。`,
     `不用等我说“可以”了，直接修改 ${file}`,
@@ -247,6 +292,31 @@ test('P0.12 / a renamed file replaces the old suggestion before the listing TTL,
   assert.deepEqual(current, [renamed])
   assert.deepEqual(await candidates(['src/']), [])
 })
+test('generic reviewers require two workers without binding an invented name', () => {
+  for (const phrase of genericReview) {
+    const command = `修改 ${file}，${phrase}。`
+    const intent = executionIntent(command)
+    assert.equal(intent.requireIndependentReview, true, phrase)
+    assert.equal(intent.reviewerName, undefined, phrase)
+    assert.equal(routeDecision(request(command), snapshot).decisionTier, 'L2', phrase)
+    assert.equal(parseTriage(suggestion, snapshot, request(command)), null, phrase)
+    assert(resolveReviewer(intent, [{ id: 'codex' }]).problem, phrase)
+    assert(!resolveReviewer(intent, [{ id: 'codex' }, { id: 'dsh' }]).problem, phrase)
+  }
+  for (const phrase of [
+    '无需其他工友复核',
+    '别让另一个工友复核',
+    '提示改为“请另一个工友复核”',
+    '请自己检查',
+    '请仔细复核',
+    '调整另一个按钮的查看逻辑',
+    '修改另一个文件的查找方法',
+    '修复换一个视图后无法查看的问题',
+    '新建第二个界面以查看明细',
+  ]) {
+    assert.equal(executionIntent(`修改 ${file}，${phrase}`).requireIndependentReview, false, phrase)
+  }
+})
 test('P0.10 / must honor direct names, mentions and spoken review roles', () => {
   for (const phrase of named) {
     const command = `修改 ${file}，${phrase}`
@@ -273,6 +343,8 @@ test('P0.10 / must honor direct names, mentions and spoken review roles', () => 
   }
   for (const phrase of [
     '请猫猫给我复核',
+    '指定猫猫复核',
+    '请务必让猫猫独立复核',
     '完成后给猫猫检查',
     '让猫猫独立复核',
     '请安排开发完成后由猫猫独立审核',
@@ -331,7 +403,7 @@ test('P0.9 / host stops diagnosis, distribution vetoes and missing reviewers bef
     })
   for (const command of [...noSharing, ...questions, `禁止修改 lib/、src/，修改 ${file}`])
     await assert.rejects(launch(command), { code: 'READ_ONLY_INTENT' }, command)
-  for (const phrase of named)
+  for (const phrase of [...named, ...genericReview, '指定小龙复核'])
     await assert.rejects(launch(`修改 ${file}，${phrase}`), { code: 'REVIEWER_REQUIRED' }, phrase)
   assert.equal(calls.length, 0)
 })

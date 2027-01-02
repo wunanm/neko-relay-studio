@@ -132,12 +132,14 @@ export function QuoteStrip({
   text,
   cancel,
   compact,
+  disabled,
   icon,
 }: {
   title: string
   text: string
   cancel: () => void
   compact?: boolean
+  disabled?: boolean
   icon?: ReactNode
 }) {
   return (
@@ -145,7 +147,12 @@ export function QuoteStrip({
       <small className={compact ? 'quote-text' : 'n-fill n-cut'}>
         {title} · {text}
       </small>
-      <button type="button" aria-label={compact ? `取消${title}` : '取消引用'} onClick={cancel}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={compact ? `取消${title}` : '取消引用'}
+        onClick={cancel}
+      >
         {icon ?? '取消'}
       </button>
     </div>

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { collaborationRecords, consultationContext, beginConsultation } from './consultation.mts'
 import { memberRegistry } from './drivers/memberRegistry.mts'
-import { installLedger, readLedger } from './ledger.mts'
+import { installLedger, readLedger, recordUsage, taskCommitment } from './ledger.mts'
+import { executionProgress } from './executionProgress.mts'
 import { installBudgets, changeLimits, dailyUsage } from './dailyBudget.mts'
 import { readFileSync, readdirSync } from 'node:fs'
 
@@ -56,6 +57,53 @@ test('consultation / one receipt survives missing usage and counts towards same-
     dailyUsage(db, new Date().toISOString(), taskFixture({ id: 'foo', orchestration: { invocations: [] } }))
       .day.calls,
     2
+  )
+})
+test('linked consultations stay on the daily ledger without reducing task funds or changing card totals', (t) => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec("CREATE TABLE core_tasks(id TEXT PRIMARY KEY);INSERT INTO core_tasks VALUES('foo')")
+  installLedger(db)
+  installBudgets(db)
+  const task = taskFixture({
+    id: 'foo',
+    updatedAt: new Date().toISOString(),
+    orchestration: {
+      status: 'running',
+      policy: { budgets: { maxCost: { amount: 1, currency: 'CNY' } } },
+      invocations: [
+        {
+          id: 'first',
+          kind: 'execution',
+          agentId: 'test',
+          modelId: 'model',
+          providerId: 'test',
+          providerCallStartedAt: new Date().toISOString(),
+          status: 'succeeded',
+          providerCallState: 'executed',
+          billedMicros: 400000,
+          usage: { input: 3, output: 1 },
+          settlements: [{ reference: 'test' }],
+        },
+      ],
+    },
+  })
+  recordUsage(db, task)
+  const before = executionProgress(task, readLedger(db, task.id)).cost
+  const begin = (id: string) => beginConsultation(db, task.id, 'gpt-test', id, { bytes: 20 })
+  begin('billed')({ input: 20, output: 2 }, false, 700000)
+  begin('unknown')({ input: 10, output: 3 })
+  begin('missing')(undefined)
+  const ledger = readLedger(db, task.id)
+  assert.equal(ledger.length, 4)
+  assert.deepEqual(dailyUsage(db, task.updatedAt, task).day, { calls: 4, micros: 1100000, unknown: 2 })
+  db.exec('BEGIN IMMEDIATE')
+  const committed = taskCommitment(db, task)
+  db.exec('ROLLBACK')
+  assert.equal(before?.billed, 0.4)
+  assert.deepEqual(
+    { committed, card: executionProgress(task, ledger).cost },
+    { committed: 400000, card: before }
   )
 })
 test('registry / unsupported routes are not offered as consultants', () => {

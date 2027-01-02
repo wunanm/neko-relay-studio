@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
   effectiveHistory,
   executionRequest,
   executionSelection,
+  historyLimits,
   parseRequest,
 } from '../../../packages/protocol/index.mts'
 import type { JobRecord, RuntimeMember } from '../contracts.mjs'
@@ -218,6 +220,51 @@ test('desktop preview selects the actual question even outside the recent window
   assert.deepEqual(select(false), [])
   byId.set(ask.id, { ...ask, text: 'password=private' })
   assert.deepEqual(select(true), [])
+})
+
+test('the conversation guide lists the same history limits as the desktop and host', async () => {
+  const guide = await readFile(new URL('../../../docs/ORCHESTRATION.md', import.meta.url), 'utf8')
+  const row = guide.split(/\r?\n/).find((line) => /^\|\s*最近问答\s*\|/.test(line))
+  assert(row, '会话执行说明缺少最近问答上限')
+  const { rows, excerpt, reply, total } = historyLimits
+  assert.deepEqual(row.replaceAll(',', '').match(/\d+/g)?.map(Number), [rows, excerpt, reply, total])
+  assert.match(guide, /探索回复.{0,16}当前项目绑定/)
+})
+
+test('the preview and host agree at the row and text caps, including same-project exploration', () => {
+  const messages = Array.from({ length: 6 }, (_, i) => [
+    { ...ask, id: `q${i}`, text: '问'.repeat(1600) },
+    { ...reply, id: `r${i}`, quote: `q${i}`, text: '答'.repeat(1600) },
+  ]).flat()
+  function check(rows: Row[]) {
+    const index = new Map(rows.map((m) => [m.id, m]))
+    const preview = effectiveHistory(executionSelection(rows, index, '', 'binding', ['designer'], true))
+    const ids = preview.map((entry) => entry.row.id)
+    const { material } = resolve(rows, ids, '')
+    assert.deepEqual(
+      material.history.map((m) => m.text),
+      preview.map((entry) => entry.excerpt)
+    )
+    return { ids, lengths: material.history.map((m) => m.text.length) }
+  }
+  const full = check(messages)
+  assert.deepEqual(
+    full.ids,
+    messages.slice(-10).map((m) => m.id)
+  )
+  assert.equal(
+    full.lengths.reduce((sum, size) => sum + size, 0),
+    16000
+  )
+  const question = { ...ask, text: '问'.repeat(3000) }
+  const explored = { ...reply, text: '答'.repeat(12500), profile: { exploration: { binding: 'binding' } } }
+  assert.deepEqual(check([question, explored]).lengths, [2500, 12000])
+  const hidden = { ...explored, collapsed: true }
+  const other = { ...explored, profile: { exploration: { binding: 'other' } } }
+  for (const row of [hidden, other]) {
+    assert.deepEqual(check([question, row]).ids, [question.id])
+    assert.throws(() => resolve([question, row], [row.id], ''), { code: 'HISTORY_CHANGED' })
+  }
 })
 
 test('three approved long turns keep their terminal constraints and never split a surrogate pair', () => {

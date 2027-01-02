@@ -350,6 +350,22 @@ async function directAndRelay(page: import('playwright-core').Page, lab: Lab) {
   const waiting = (await lab.room(lab.group)).messages.at(-1).relay
   assert.equal(waiting.kind, 'decision')
   assert.equal(waiting.calls, 2)
+  await page.locator('.chat-question button').filter({ hasText: '自己填写' }).click()
+  const cancel = page.getByRole('button', { name: '取消答复' })
+  const draft = '先试运行，等测试通过再发布'
+  await page.locator('#chatText').fill(draft)
+  await page.context().setOffline(true)
+  await page.waitForSelector('#offline.retained')
+  assert.equal(await cancel.isDisabled(), true)
+  await cancel.evaluate((button) => (button as HTMLButtonElement).click())
+  assert.equal(await page.locator('#chatText').inputValue(), draft)
+  await fit(page, 'offline decision')
+  await page.context().setOffline(false)
+  await page.waitForSelector('#chatReply button:enabled')
+  assert.equal(await page.locator('#chatText').inputValue(), draft)
+  await cancel.click()
+  assert.equal(await page.locator('#chatText').inputValue(), '')
+  console.log('PASS offline decision stays read-only, reconnect retains custom text and restores cancel')
   await page.locator('.chat-question button').filter({ hasText: '先试运行' }).click()
   assert.match(await page.locator('#chatText').inputValue(), /先试运行/)
   await page.locator('#chatSend').click()
@@ -497,6 +513,77 @@ async function withdrawDuringHandoff(page: import('playwright-core').Page, lab: 
     'PASS withdrawn source dismisses the pending handoff without dispatch or losing typed instructions'
   )
 }
+async function verifyLostReceipt(page: import('playwright-core').Page, lab: Lab, original: string) {
+  // Drop one successful response after the real server accepts the request.
+  // Install before React captures fetch and keep the phone's paired tab.
+  await page.addInitScript(() => {
+    const send = window.fetch.bind(window)
+    let drop = true
+    window.fetch = async (url, init) => {
+      const response = await send(url, init)
+      if (drop && url === '/request' && response.ok) {
+        drop = false
+        const { id } = await response.clone().json()
+        if (id) document.documentElement.dataset.createdTask = id
+        await new Promise((resolve) => window.addEventListener('offline', resolve, { once: true }))
+        throw TypeError('Test interrupted the receipt')
+      }
+      return response
+    }
+  })
+  await page.reload()
+  await tab(page, 'request')
+  const menu = page.locator('#tasks')
+  await menu.selectOption(original)
+  await page.waitForFunction(() => document.querySelector<HTMLSelectElement>('#mode')?.value === 'amend')
+  const count = await menu.locator('option').count()
+  const field = page.getByRole('textbox', { name: '需求内容' })
+  const command = '为发布清单补一份回退演练说明'
+  const attempts: { nonce: string; updatedAt: string }[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/request') attempts.push(request.postDataJSON())
+  })
+  await page.locator('#mode').selectOption('request')
+  await field.fill(command)
+  await page.getByRole('button', { name: '提交需求' }).click()
+  await page.locator('#yes').click()
+  await page.waitForFunction(() => !!document.documentElement.dataset.createdTask)
+  const created = await page.evaluate(() => document.documentElement.dataset.createdTask)
+  assert.ok(created)
+  await page.context().setOffline(true)
+  await page.waitForSelector('#offline.retained')
+  await lab.amend(original)
+  await page.context().setOffline(false)
+  await page.waitForSelector('#offline', { state: 'hidden' })
+  await visible(page, '#hint', '尚未收到回执')
+  assert.equal(await menu.inputValue(), original)
+  assert.equal(await menu.locator('option').count(), count + 1)
+  assert.equal(await field.inputValue(), command)
+  assert.equal(attempts.length, 1)
+  await fit(page, 'request retry')
+  await page.setViewportSize({ width: 320, height: 640 })
+  const retry = page.getByRole('button', { name: '重试提交' })
+  await retry.evaluate((button) => button.scrollIntoView({ block: 'center' }))
+  assert.ok(
+    await retry.evaluate((button) => {
+      const hint = document.querySelector('#hint')?.getBoundingClientRect()
+      const nav = document.querySelector('nav')?.getBoundingClientRect()
+      return hint && nav && hint.top >= 0 && button.getBoundingClientRect().bottom <= nav.top
+    })
+  )
+  await fit(page, 'narrow request retry', 320)
+  await page.setViewportSize(viewport)
+  await retry.click()
+  await visible(page, '#confirm', '重试提交')
+  await page.locator('#yes').click()
+  await visible(page, '#progress h1', command)
+  assert.equal(await menu.inputValue(), created)
+  assert.equal(await menu.locator('option').count(), count + 1)
+  assert.equal(attempts.length, 2)
+  assert.notEqual(attempts[0].updatedAt, attempts[1].updatedAt)
+  assert.equal(attempts[0].nonce, attempts[1].nonce)
+  console.log('PASS manual retry after a lost receipt and desktop amendment returns the same task')
+}
 async function verifyPhoneRequests(page: import('playwright-core').Page, lab: Lab, requests: PhoneRequests) {
   const calls = [...lab.team.calls]
   const jobs = [...lab.team.work]
@@ -547,6 +634,8 @@ async function verifyPhoneRequests(page: import('playwright-core').Page, lab: La
   await lab.amend(selected)
   await page.waitForSelector('#confirm[open]', { state: 'detached' })
   await visible(page, '#approval', '计划 v3')
+  await verifyLostReceipt(page, lab, selected)
+  assert.deepEqual(sent, ['/request', '/amend', '/request', '/request'])
   assert.equal(requests.approved, approvals)
   assert.deepEqual(lab.team.calls, calls)
   assert.deepEqual(lab.team.work, jobs)

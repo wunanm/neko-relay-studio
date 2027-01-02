@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import type { Plugin, Rollup } from 'vite'
 
@@ -23,7 +23,7 @@ async function worker(version: string) {
 
 // The phone origin must never serve arbitrary /assets paths or desktop chunks.
 // Fold only the static dependencies of the Vite phone entry into the shell.
-async function packEntry(bundle: Rollup.OutputBundle, entry: string) {
+async function packEntry(bundle: Rollup.OutputBundle, entry: string, root: string) {
   const { outputFiles } = await build({
     entryPoints: [entry],
     platform: 'browser',
@@ -32,6 +32,7 @@ async function packEntry(bundle: Rollup.OutputBundle, entry: string) {
     minify: true,
     write: false,
     legalComments: 'inline',
+    logLevel: 'silent',
     plugins: [
       {
         name: 'phone-graph',
@@ -45,13 +46,13 @@ async function packEntry(bundle: Rollup.OutputBundle, entry: string) {
             if (asset?.type !== 'chunk' || asset.dynamicImports.length || (asset.isEntry && key !== entry))
               throw Error(`手机入口依赖异常 ${key}`)
             for (const file of asset.moduleIds) {
-              const module = file.replaceAll('\\', '/')
+              // A parent of the checkout may itself be named src. Only the
+              // frontend's source tree grants access to mobile components.
+              const module = path.relative(root, file).replaceAll('\\', '/')
               if (
-                module.includes('/src/') &&
-                !module.includes('/node_modules/') &&
-                !/^(phone\/|shared\/|components\/ChatText\.tsx$|viewValues\.ts$)/.test(
-                  module.slice(module.lastIndexOf('/src/') + 5)
-                )
+                /(^|\/)src\//.test(module) &&
+                !/(^|\/)node_modules\//.test(module) &&
+                !/^src\/(phone\/|shared\/|components\/ChatText\.tsx$|viewValues\.ts$)/.test(module)
               )
                 throw Error(`手机端引入桌面源文件 ${module}`)
             }
@@ -66,10 +67,14 @@ async function packEntry(bundle: Rollup.OutputBundle, entry: string) {
 }
 
 export function phoneAssets(): Plugin {
+  let root: string
   return {
     name: 'neko-phone',
     apply: 'build',
     enforce: 'post',
+    configResolved(config) {
+      root = config.root
+    },
     generateBundle: {
       order: 'post',
       async handler(_options, bundle) {
@@ -99,7 +104,7 @@ export function phoneAssets(): Plugin {
           .replace(`/${entry.fileName}`, '/phone.js')
           .replace(`/${style.fileName}`, '/phone.css')
         if (page.includes('/assets/')) throw Error('手机页面包含非授权构建路径')
-        const script = await packEntry(bundle, entry.fileName)
+        const script = await packEntry(bundle, entry.fileName, root)
         const digest = createHash('sha256').update(script).update(style.source).update(page)
         emit('phone.js', script)
         emit('phone.css', style.source)

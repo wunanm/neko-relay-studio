@@ -62,7 +62,13 @@ export function PhoneComposer({
       }}
     >
       {quote !== undefined && (
-        <QuoteStrip compact title={transfer ? '交接' : '答复'} text={quote} cancel={cancel} />
+        <QuoteStrip
+          compact
+          title={transfer ? '交接' : '答复'}
+          text={quote}
+          disabled={disabled}
+          cancel={cancel}
+        />
       )}
       <div className="chat-tools" hidden={direct}>
         <select

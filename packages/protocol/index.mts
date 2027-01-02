@@ -4,6 +4,7 @@ export * from './events.mts'
 export * from './execution.mts'
 export * from './executionIntent.mts'
 export * from './executionPaths.mts'
+export { taskCharge } from './executionProgress.mts'
 export { executionText } from './executionText.mts'
 export {
   type DesktopAction,

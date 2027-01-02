@@ -9,6 +9,8 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { createRelayServer } from '../server.mts'
 import { tasks, waitFor } from './fixture.mts'
 import { inspectPackage } from '../ecosystem.mts'
+import { taskOverview } from '../extensions.mts'
+import { taskStatus } from '../../../packages/protocol/index.mts'
 
 const publisher = generateKeyPairSync('ed25519')
 function pack(version: string, pair = publisher) {
@@ -116,6 +118,69 @@ test('签名插件逐项授权，阻止篡改及发布者偷换，重启、升�
   const back = (await send('rollback')).items[0]
   assert.equal(back.version, '1.0.0')
   assert.deepEqual(back.grants, [])
+})
+
+test('任务概览覆盖全部任务状态，归档单独汇总且每个任务只计一次', () => {
+  const groups = {
+    running: ['planning', 'queued', 'running', 'reconnecting', 'testing', 'verifying', 'cancelling'],
+    waiting: [
+      'draft',
+      'blocked',
+      'paused',
+      'awaiting_approval',
+      'awaiting_test',
+      'awaiting_selection',
+      'awaiting_merge_approval',
+      'needs_revision',
+    ],
+    failed: ['failed'],
+    other: ['completed', 'cancelled', 'rejected'],
+  }
+  assert.deepEqual(Object.values(groups).flat().sort(), [...taskStatus.options].sort())
+  for (const [group, statuses] of Object.entries(groups)) {
+    for (const status of statuses) {
+      const expected = { total: 1, running: 0, waiting: 0, failed: 0 }
+      if (group !== 'other') Object.assign(expected, { [group]: 1 })
+      assert.deepEqual(taskOverview({}, [{ status }]), expected, status)
+    }
+  }
+  assert.deepEqual(
+    taskOverview(
+      { NEKO_WORKING: 1, GPT_WORKING: 2, IN_REVIEW: 1, APPROVED: 1, FAILED: 1 },
+      taskStatus.options.map((status) => ({ status }))
+    ),
+    { total: 25, running: 10, waiting: 9, failed: 2 }
+  )
+})
+
+test('内置任务概览和签名插件均将已暂停任务计入待处理', async (t) => {
+  const { root, request, install, send, permit } = await fixture(t)
+  permit()
+  const { task } = await request(
+    tasks,
+    {
+      workspacePath: root,
+      title: '统计',
+      command: '检查项目',
+      mode: 'custom',
+      idempotencyKey: 'new',
+    },
+    201
+  )
+  const paused = await request(`${tasks}/${task.id}/pause`, {
+    expectedUpdatedAt: task.updatedAt,
+    idempotencyKey: 'pause',
+  })
+  assert.equal(paused.task.orchestration.status, 'paused')
+  const overview = (body: object) => request('extensions', { id: 'task-overview', ...body })
+  await overview({ op: 'enable' })
+  await overview({ op: 'grant', permission: 'tasks.count' })
+  await install(pack('1.0.0'))
+  await send('enable')
+  await send('grant', { permission: 'tasks.count' })
+  const counts = await overview({ op: 'run', action: 'summary' })
+  assert.deepEqual(counts, { total: 1, waiting: 1, running: 0, failed: 0 })
+  assert.deepEqual((await send('run')).result?.stats, counts)
 })
 
 test('ACP 真实子进程握手、按任务授权和技能范围，升级后旧授权不能再执行', async (t) => {

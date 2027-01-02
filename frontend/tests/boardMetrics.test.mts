@@ -10,6 +10,18 @@ const { outputFiles } = await build({
     contents: `
       import {renderToStaticMarkup as html} from 'react-dom/server.browser'
       import {TaskOverview, MetricBar, RecordFilter} from './BoardMetrics'
+      import UsageLedger from './UsageLedger'
+      export const ledger = (phase, billedCny) => {
+        const task = {orchestration: {
+          policy: {budgets: {maxCost: {amount: 1, currency: 'CNY'}}},
+          attempts: [], invocations: [{id:'a', kind:'execution'}]
+        }}
+        const entries = [
+          {invocationId:'a', agentId:'test', phase, reservedCny:0.5, billedCny},
+          {invocationId:'b', agentId:'test', phase:'usage_recorded', kind:'consultation', billedCny:0.7}
+        ]
+        return html(<UsageLedger task={task} entries={entries} disabled={false} reconcile={()=>{}}/>)
+      }
       export const overview = total => html(<TaskOverview summary={{
         total, running:total?2:0, waiting:total?3:0, failed:total?1:0, updated:'12:30:10'
       }}/>)
@@ -25,11 +37,26 @@ const { outputFiles } = await build({
   jsx: 'automatic',
   platform: 'browser',
   format: 'esm',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
 })
-const { overview, bar, filter } = await import(
+const { overview, bar, filter, ledger } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
 )
+
+test('账本在仅核对实扣时保留预留，完成核对后释放差额，咨询实扣单独汇总', () => {
+  for (const phase of ['pending_usage', 'unresolved']) {
+    const partial = ledger(phase, 0.05)
+    assert.match(partial, /预算占用<\/dt><dd>¥0\.50</)
+    assert.match(partial, /剩余可用<\/dt><dd>¥0\.50</)
+    assert.match(partial, /咨询 · 1/)
+    assert.match(partial, /任务已核实 1 笔实扣 · ¥0\.05/)
+    assert.match(partial, /咨询已核实 1 笔实扣 · ¥0\.70/)
+  }
+  assert.match(ledger('pending_usage', 0.6), /预算占用<\/dt><dd>¥0\.60</)
+  assert.match(ledger('reconciled', 0.05), /预算占用<\/dt><dd>¥0\.05</)
+  assert.match(ledger('reconciled', 0), /剩余可用<\/dt><dd>¥1\.00</)
+  assert.doesNotMatch(ledger('released', null), /预算占用/)
+})
 
 test('the total is separate and all task states sum to it', () => {
   const html: string = overview(10)

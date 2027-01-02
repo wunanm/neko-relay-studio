@@ -1,3 +1,4 @@
+import { taskCharge } from '../../../packages/protocol/index.mts'
 import type { JobRecord, RecordedCall, SqlStore } from '../contracts.mjs'
 import { required as requireField } from '../required.mts'
 
@@ -112,28 +113,29 @@ export function taskCommitment(db: SqlStore, task: JobRecord) {
   const amounts = new Map<string, number>()
   const rows = db
     .prepare(`SELECT invocation_id,phase,reserved_micros,estimate_micros,
-    json_extract(snapshot,'$.billedMicros') AS billed FROM core_ledger WHERE task_id=?`)
+    json_extract(snapshot,'$.kind') AS kind, json_extract(snapshot,'$.billedMicros') AS billed
+    FROM core_ledger WHERE task_id=?`)
     .all(task.id)
   for (const item of rows) {
     const row = item as {
       invocation_id: string
+      kind: string | null
       phase: string
       reserved_micros: number | null
       estimate_micros: number | null
       billed: number | null
     }
-    const actual = row.billed ?? row.estimate_micros
-    const n =
-      row.phase === 'released'
-        ? 0
-        : (row.phase === 'usage_recorded' || row.phase === 'reconciled') && actual != null
-          ? actual
-          : Math.max(row.reserved_micros ?? 0, actual ?? 0)
+    const n = taskCharge(row, row.reserved_micros, row.estimate_micros, row.billed)?.amount ?? 0
     if (!Number.isFinite(n) || n < 0) return Infinity
     amounts.set(row.invocation_id, Math.ceil(n))
   }
   for (const call of task.orchestration.invocations) {
-    if (amounts.has(call.id) || call.providerCallState === 'definitely_not_executed') continue
+    if (
+      amounts.has(call.id) ||
+      call.kind === 'consultation' ||
+      call.providerCallState === 'definitely_not_executed'
+    )
+      continue
     amounts.set(
       call.id,
       Math.ceil(Math.max(call.quote?.reservedMicros ?? 0, call.billedMicros ?? 0, estimate(call) ?? 0))

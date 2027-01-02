@@ -1,9 +1,10 @@
-import { type ResponseOf, taskStatus } from '../../../packages/protocol/index.mts'
+import { type ResponseOf, taskCharge, taskStatus } from '../../../packages/protocol/index.mts'
 import type { JobRecord } from '../contracts.mjs'
 import { hasProjectDiff } from './candidateFailure.mts'
 
 type Charge = {
   invocationId?: string
+  kind?: string
   phase: string
   reservedCny: number | null
   estimatedCny: number | null
@@ -22,19 +23,18 @@ export function costSummary(
     pending = 0,
     unknown = 0
   for (const entry of entries) {
-    if (entry.phase === 'released') continue
+    const charge = taskCharge(entry, entry.reservedCny, entry.estimatedCny, entry.billedCny)
+    if (!charge) continue
     if (entry.reservedCny == null && entry.estimatedCny == null && entry.billedCny == null) {
       // A calls-only booking is quota, not an unknown monetary debit.
       if (!entry.invocationId || !callOnly.has(entry.invocationId)) unknown++
       continue
     }
     if (['pending_usage', 'pending_bill', 'unresolved'].includes(entry.phase)) pending++
-    const amount = entry.billedCny ?? entry.estimatedCny
-    if ((entry.phase === 'reconciled' || entry.phase === 'usage_recorded') && amount != null) {
-      if (entry.billedCny != null) billed += amount
-      else estimated += amount
-    } else {
-      held += Math.max(entry.reservedCny ?? 0, amount ?? 0)
+    if (charge.bucket === 'billed') billed += charge.amount
+    else if (charge.bucket === 'estimated') estimated += charge.amount
+    else {
+      held += charge.amount
       if (entry.reservedCny == null) unknown++
     }
   }
@@ -119,8 +119,8 @@ export function executionProgress(
     ...(s.policy?.budgets.maxCost?.currency === 'CNY' && {
       cost: {
         ...costSummary(s.policy.budgets.maxCost.amount, entries, s.reservations),
-        awaitingUsage: entries.filter((e) => e.phase === 'pending_usage').length,
-        awaitingBill: entries.filter((e) => e.phase === 'pending_bill').length,
+        awaitingUsage: entries.filter((e) => e.kind !== 'consultation' && e.phase === 'pending_usage').length,
+        awaitingBill: entries.filter((e) => e.kind !== 'consultation' && e.phase === 'pending_bill').length,
       },
     }),
   }

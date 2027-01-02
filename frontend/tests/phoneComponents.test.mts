@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { phoneAsset } from '../scripts/phoneAssets.mts'
@@ -200,13 +200,11 @@ test('400 lines with distant edits show two bounded hunks, never an empty aborte
   assert.equal(fileDiff('a\n'.repeat(1600), 'b\n'.repeat(1600)), undefined)
 })
 
-test('a retained snapshot cannot send, restore a confirmation or survive revocation or expiry', async (t) => {
+const tick = () => new Promise((resolve) => setImmediate(resolve))
+function phoneBrowser(t: TestContext, respond: (url: string, init: RequestInit) => Promise<Response>) {
   const page = Object.assign(new EventTarget(), { scrollTo: () => {} })
   const network = { onLine: true }
   const browser = Object.assign(new EventTarget(), { hidden: false })
-  const posts: string[] = []
-  const snapshots = [{ ...view, until: Date.now() + 60000, rights: { approve: true, write: true } }]
-  let syncCount = 0
   const credentials = new Map([['nekoProof', 'only-for-this-test']])
   const replacement: Record<string, unknown> = {
     window: page,
@@ -223,13 +221,7 @@ test('a retained snapshot cannot send, restore a confirmation or survive revocat
         return new Promise((_resolve, reject) =>
           init.signal?.addEventListener('abort', () => reject(Error('interrupted')))
         )
-      if (url === '/sync') {
-        syncCount++
-        const data = snapshots.shift()
-        return data ? Response.json(data) : Response.json({ error: '已撤销' }, { status: 401 })
-      }
-      posts.push(url)
-      throw Error('unexpected submission')
+      return respond(url, init)
     },
   }
   for (const [name, value] of Object.entries(replacement)) {
@@ -240,8 +232,27 @@ test('a retained snapshot cannot send, restore a confirmation or survive revocat
       else Reflect.deleteProperty(globalThis, name)
     })
   }
+  function online(value: boolean) {
+    network.onLine = value
+    page.dispatchEvent(new Event(value ? 'online' : 'offline'))
+  }
+  return { page, network, browser, credentials, online }
+}
+
+test('a retained snapshot cannot send, restore a confirmation or survive revocation or expiry', async (t) => {
+  const posts: string[] = []
+  const snapshots = [{ ...view, until: Date.now() + 60000, rights: { approve: true, write: true } }]
+  let syncCount = 0
+  const { page, network, browser, credentials } = phoneBrowser(t, async (url) => {
+    if (url === '/sync') {
+      syncCount++
+      const data = snapshots.shift()
+      return data ? Response.json(data) : Response.json({ error: '已撤销' }, { status: 401 })
+    }
+    posts.push(url)
+    throw Error('unexpected submission')
+  })
   const session = createPhoneSession()
-  const tick = () => new Promise((resolve) => setImmediate(resolve))
   const stop = session.start()
   try {
     await tick()
@@ -310,5 +321,160 @@ test('a retained snapshot cannot send, restore a confirmation or survive revocat
     assert.deepEqual(posts, [])
   } finally {
     close()
+  }
+})
+
+test('retrying a lost creation receipt survives changes to the original task, but success ends the retry', async (t) => {
+  const posts: { nonce: string; command: string; updatedAt: string; id: string }[] = []
+  const until = Date.now() + 60000
+  let selected = { ...task, amend: false }
+  const { online } = phoneBrowser(t, async (url, init) => {
+    if (url === '/sync')
+      return Response.json({
+        ...view,
+        until,
+        rights: { member: 'writer', amend: true },
+        task: selected,
+      })
+    assert.equal(url, '/request')
+    posts.push(JSON.parse(String(init.body)))
+    if (posts.length === 1) {
+      online(false)
+      throw Error('accepted but disconnected before receipt')
+    }
+    return Response.json({ id: 'created' })
+  })
+  const session = createPhoneSession()
+  const stop = session.start()
+  async function submit(yes = true) {
+    session.submitOrder()
+    const prompt = session.read().prompt
+    assert(prompt)
+    session.answer(prompt, yes)
+    await tick()
+  }
+  try {
+    await tick()
+    session.tab('request')
+    session.edit({ text: '整理发布清单' })
+    await submit()
+    assert.equal(session.read().phase, 'offline')
+    selected = { ...task, updatedAt: '2026-12-26T10:01:00.000Z', version: 3 }
+    online(true)
+    await tick()
+    assert.equal(session.read().phase, 'ready')
+    assert.equal(session.read().order.text, posts[0].command)
+    assert.equal(session.read().order.mode, 'request')
+    assert.equal(session.read().requestUnconfirmed, true)
+    assert.equal(posts.length, 1)
+    session.edit({ mode: 'request', text: '另一项' })
+    assert.equal(session.read().requestUnconfirmed, false)
+    await submit(false)
+    session.edit({ text: '整理发布清单' })
+    assert.equal(session.read().requestUnconfirmed, true)
+    await submit()
+    assert.equal(posts.length, 2)
+    assert.equal(posts[1].nonce, posts[0].nonce)
+    assert.equal(session.read().order.text, '')
+    assert.equal(session.read().requestUnconfirmed, false)
+    session.edit({ mode: 'request', text: '整理发布清单' })
+    await submit()
+    assert.notEqual(posts[2].nonce, posts[0].nonce)
+  } finally {
+    stop()
+  }
+})
+
+test('unknown requests stay scoped to a draft, task and pairing; amendments retain version checks', async (t) => {
+  const posts: { nonce: string; command: string; id: string; version?: number; digest?: string }[] = []
+  const until = Date.now() + 60000
+  let selected = task
+  const { credentials } = phoneBrowser(t, async (url, init) => {
+    const body = JSON.parse(String(init.body))
+    if (url === '/sync') {
+      if (body.id) selected = { ...selected, id: body.id }
+      return Response.json({ ...view, until, rights: { member: 'writer', amend: true }, task: selected })
+    }
+    posts.push(body)
+    // An incomplete 200 and a temporarily refused retry cannot prove success or failure.
+    if (posts.length === 2) return Response.json({ error: '正在处理' }, { status: 409 })
+    return Response.json({})
+  })
+  const session = createPhoneSession()
+  const stop = session.start()
+  async function submit(mode: 'request' | 'amend', text = '同一内容') {
+    session.edit({ mode, text })
+    session.submitOrder()
+    session.answer(session.read().prompt, true)
+    await tick()
+    const sent = posts.at(-1)
+    assert(sent?.nonce)
+    assert.equal(sent.command, text)
+    return sent.nonce
+  }
+  try {
+    await tick()
+    const original = await submit('request')
+    assert.equal(session.read().requestUnconfirmed, true)
+    assert.equal(await submit('request'), original)
+    assert.equal(session.read().requestUnconfirmed, true)
+    assert.notEqual(await submit('request', '另一项'), original)
+    session.select('earlier')
+    await tick()
+    assert.equal(session.read().order.text, '')
+    assert.equal(session.read().requestUnconfirmed, false)
+    assert.notEqual(await submit('request'), original)
+    session.select(task.id)
+    await tick()
+    assert.equal(session.read().order.text, '')
+    assert.equal(await submit('request'), original)
+    const versionTwo = await submit('amend')
+    assert.notEqual(versionTwo, original)
+    assert.equal(session.read().requestUnconfirmed, false)
+    assert.equal(await submit('amend'), versionTwo)
+    selected = { ...task, version: 3, gate: { gate: 'merge', write: true, reason: '', digest: 'new' } }
+    session.select(task.id)
+    await tick()
+    assert.notEqual(await submit('amend'), versionTwo)
+    assert.equal(posts.at(-1)?.version, 3)
+    assert.equal(posts.at(-1)?.digest, 'new')
+    assert.equal(posts.length, 8)
+    session.forget()
+    assert.equal(session.read().requestUnconfirmed, false)
+    assert.equal(credentials.size, 0)
+  } finally {
+    stop()
+  }
+})
+
+test('offline cancellation cannot discard a custom decision, even behind the disabled control', async (t) => {
+  const channel = { id: 'group', title: '讨论组', revision: 1, kind: 'group', members: [] }
+  const snapshot = { ...view, rights: { chat: true }, channels: [channel], until: Date.now() + 60000 }
+  const { online } = phoneBrowser(t, async (url) => {
+    assert.equal(url, '/sync')
+    return Response.json(snapshot)
+  })
+  const session = createPhoneSession()
+  const stop = session.start()
+  try {
+    await tick()
+    const chat = session.chat
+    const question = { id: 'q', relay: { root: 'a', kind: 'decision', question: { prompt: '如何处理' } } }
+    chat.open(channel)
+    chat.frame({ snapshot: { messages: [question] } })
+    chat.actions.choose(question, '')
+    chat.update({ text: '先完成验收再发布' })
+    online(false)
+    chat.cancel()
+    assert.equal(chat.read().draft.text, '先完成验收再发布')
+    assert.equal(chat.read().draft.reply, 'a')
+    online(true)
+    await tick()
+    chat.frame({ resumed: true })
+    assert.equal(chat.read().draft.text, '先完成验收再发布')
+    chat.cancel()
+    assert.equal(chat.read().draft.reply, undefined)
+  } finally {
+    stop()
   }
 })

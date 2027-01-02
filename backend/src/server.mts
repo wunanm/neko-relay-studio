@@ -4,7 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { getBridgeHealth } from './bridges.mts'
 import type { createEcosystem } from './ecosystem.mts'
-import { createExtensions } from './extensions.mts'
+import { createExtensions, taskOverview } from './extensions.mts'
 import {
   BACKEND_REVISION,
   CORS_HEADERS,
@@ -158,24 +158,8 @@ export async function createRelayServer({
   const store = lazyArchive(dataFile)
 
   const projectBook = projects(store)
-  // The extension gets counts only, after the existing permission check.
-  const extensions = createExtensions(store, async () => {
-    const tasks = await taskSummaries()
-
-    const counts: Record<string, number> = { ...(await store.stageCounts()), coreFinished: 0 }
-    for (const { status } of tasks) {
-      if (status === 'failed') counts.FAILED++
-      else if (
-        ['queued', 'planning', 'running', 'verifying', 'testing', 'reconnecting', 'cancelling'].includes(
-          status
-        )
-      )
-        counts.NEKO_WORKING++
-      else if (['completed', 'cancelled', 'rejected'].includes(status)) counts.coreFinished++
-      else counts.IN_REVIEW++
-    }
-    return counts
-  })
+  const counts = async () => taskOverview(await store.stageCounts(), await taskSummaries())
+  const extensions = createExtensions(store, counts)
   const mcp = lazyMcp(store.dataFile, env)
   const skills = createSkills(store, (id) => workspaceTask(id))
   const ecosystem =
@@ -184,25 +168,7 @@ export async function createRelayServer({
       dataFile: store.dataFile,
       pickProgram: orchestration.pickAcp,
       onAgents: (entries: import('./orchestration/drivers/runtime.mts').Driver[]) => core.setAcp(entries),
-      async counts() {
-        const tasks = await taskSummaries()
-        const totals = await store.stageCounts()
-        const sum = (names: string[]) => names.reduce((n, name) => n + (totals[name] ?? 0), 0)
-        return {
-          total: Object.values(totals).reduce((a, b) => a + b, 0) + tasks.length,
-          running:
-            sum(['NEKO_WORKING', 'GPT_WORKING']) +
-            tasks.filter((t: { status: string }) =>
-              ['planning', 'running', 'testing', 'verifying', 'queued'].includes(t.status)
-            ).length,
-          waiting:
-            sum(['WAITING_HANDOFF_APPROVAL', 'SELECT_LANE', 'IN_REVIEW']) +
-            tasks.filter(
-              (t: { status: string }) => t.status.startsWith('awaiting_') || t.status === 'needs_revision'
-            ).length,
-          failed: sum(['FAILED']) + tasks.filter((t: { status: string }) => t.status === 'failed').length,
-        }
-      },
+      counts,
     })
   const fileOptions = {
     includeOutputs: orchestration.fileOptions?.includeOutputs,

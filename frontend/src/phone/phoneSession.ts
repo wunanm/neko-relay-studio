@@ -3,7 +3,7 @@ import { createStore } from '../shared/store'
 import { createPhoneChat } from './chatStore'
 import { phoneIdentity } from './phoneDevice'
 import { phoneEvents, phoneRequests } from './phoneStream'
-import { label, type OrderMode, orderOptions, type PhoneTab, selectedPage, time } from './phoneValues'
+import { label, type OrderDraft, type PhoneTab, prepareOrder, selectedPage, time } from './phoneValues'
 import type { Ask, Payload, Snapshot } from './types'
 
 const nonce = () =>
@@ -24,7 +24,8 @@ export type PhoneState = {
   inbox: boolean
   notify: boolean
   prompt?: Prompt
-  order: { mode?: OrderMode; text: string }
+  order: OrderDraft
+  requestUnconfirmed: boolean
   reset: number
 }
 const initial = (): PhoneState => ({
@@ -38,6 +39,7 @@ const initial = (): PhoneState => ({
   inbox: false,
   notify: false,
   order: { text: '' },
+  requestUnconfirmed: false,
   reset: 0,
 })
 
@@ -46,13 +48,21 @@ const initial = (): PhoneState => ({
 export function createPhoneSession() {
   const store = createStore(initial())
   const { read, subscribe } = store
-  const patch = (fields: Partial<PhoneState>) => store.update((old) => ({ ...old, ...fields }))
+  // In-memory only. A lost reply may be followed by a task switch or a
+  // different draft. Never discard its nonce merely because the view changed.
+  const submissions = new Map<string, string>()
+  const patch = (fields: Partial<PhoneState>) =>
+    store.update((old) => {
+      const state = { ...old, ...fields }
+      const order = !state.busy && submissions.size ? prepareOrder(state) : undefined
+      state.requestUnconfirmed = order?.mode === 'request' && submissions.has(order.signature)
+      return state
+    })
   const requests = phoneRequests()
   let proof: string | null = null
   let epoch = 0,
     failures = 0,
     noteId = 0
-  let submission: { signature: string; nonce: string } | undefined
   let toastTimer: ReturnType<typeof setTimeout> | undefined
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -174,7 +184,7 @@ export function createPhoneSession() {
       chat.reset()
       proof = null
       failures = 0
-      submission = undefined
+      submissions.clear()
     } else {
       events.pause()
       chat.pause()
@@ -216,7 +226,7 @@ export function createPhoneSession() {
     if (url === '/leave') return state.phase === 'pairing' || state.phase === 'ready'
     return canSubmit() && ['/request', '/amend', '/approve'].includes(url)
   }
-  function receipt(url: string, data: { proof?: string; id?: string }, fromReview: boolean) {
+  function receipt(url: string, data: { proof?: string; id?: string }, signature?: string) {
     if (url === '/leave') {
       showLogin('已断开连接')
       return
@@ -228,17 +238,27 @@ export function createPhoneSession() {
       patch({ phase: 'restoring', reset: read().reset + 1 })
       return
     }
-    if (url !== '/approve' && !fromReview) {
+    // Separate approval and review actions must leave the request draft alone.
+    if (signature) {
+      if (!data.id) throw Error('未收到任务编号')
+      submissions.delete(signature)
       patch({ order: { text: '' } })
-      submission = undefined
     }
     tab('progress')
     toast(url === '/approve' ? '已提交审批' : '需求已提交，等待确认计划')
     return data.id
   }
-  async function perform(url: string, body: Payload = {}) {
+  function reportFailure(error: unknown, firstAttempt?: string) {
+    if (!(error instanceof Error && 'status' in error)) return toast('请求中断，请核对状态，未自动重发')
+    // A refused retry cannot rule out success of the original operation.
+    if (firstAttempt && Number(error.status) < 500) submissions.delete(firstAttempt)
+    toast(error.message)
+  }
+  async function perform(url: string, body: Payload = {}, signature?: string) {
     if (!allowed(url)) return
     const token = ++epoch
+    const retry = signature && submissions.has(signature)
+    if (signature) submissions.set(signature, String(body.nonce))
     controls({ reading: false, busy: true })
     let next: string | undefined
     try {
@@ -249,12 +269,9 @@ export function createPhoneSession() {
       }
       const data = phoneAction.parse(await post(url, body))
       if (token !== epoch || !navigator.onLine) return
-      next = receipt(url, data, url === '/amend' && body.command === undefined)
+      next = receipt(url, data, signature)
     } catch (error) {
-      if (token === epoch)
-        toast(
-          error instanceof Error && 'status' in error ? error.message : '请求中断，请核对状态，未自动重发'
-        )
+      if (token === epoch) reportFailure(error, retry ? undefined : signature)
     } finally {
       if (token === epoch) {
         controls({ busy: false })
@@ -263,30 +280,18 @@ export function createPhoneSession() {
     }
   }
   function submitOrder() {
-    const { view, order } = read()
-    const task = view?.task
-    const command = order.text.trim()
-    if (!view || !task || !command || command.length > 2000 || !canSubmit()) return
-    const { modes } = orderOptions(task, view.rights)
-    const selected = modes.find((item) => item.value === order.mode) ?? modes[0]
-    if (!selected) return
-    const mode = selected.value
-    const signature = JSON.stringify([task.id, mode, command, task.updatedAt])
-    if (submission?.signature !== signature) submission = { signature, nonce: nonce() }
-    const body = {
-      nonce: submission.nonce,
-      command,
-      note: command,
-      id: task.id,
-      updatedAt: task.updatedAt,
-      ...(mode === 'amend' && { version: task.version, digest: task.gate?.digest, scope: 'all' }),
-    }
+    const state = read()
+    const selected = prepareOrder(state)
+    if (!selected || !canSubmit()) return
+    const { order, requestUnconfirmed } = state
+    const { mode, signature, hint, body } = selected
     ask('task')(
-      mode === 'amend' ? '更新当前要求？' : '新建文字任务？',
-      `${selected.hint}\n${command}`,
+      mode === 'amend' ? '更新当前要求？' : requestUnconfirmed ? '重试提交这条需求？' : '新建文字任务？',
+      `${hint}\n${body.command}`,
       () => {
         if (read().order !== order) return toast('需求已变化，请重新确认')
-        void perform(`/${mode}`, body)
+        patch({ order: { ...order, mode } })
+        void perform(`/${mode}`, { ...body, nonce: submissions.get(signature) ?? nonce() }, signature)
       }
     )
   }
@@ -324,7 +329,6 @@ export function createPhoneSession() {
         previous?.task?.version !== task?.version ||
         previous?.task?.gate?.gate !== task?.gate?.gate ||
         JSON.stringify(previous?.rights) !== JSON.stringify(rights))
-    if (changed) submission = undefined
     const page = selectedPage(view, previous ? state.page : undefined)
     patch({
       view,
@@ -360,7 +364,7 @@ export function createPhoneSession() {
       if ('check' in next) {
         chat.reset()
         clearTimeout(expiryTimer)
-        submission = undefined
+        submissions.clear()
         patch({ ...initial(), reset: read().reset + 1, phase: 'pairing', check: next.check })
         pairTimer = setTimeout(() => void sync(), 1600)
         return

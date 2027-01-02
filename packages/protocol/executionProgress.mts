@@ -1,6 +1,21 @@
 import * as z from 'zod/v4/mini'
 import { decisionTier, taskStatus } from './enums.mts'
 
+// Use the caller's unit (integer micros in the scheduler, CNY in both views).
+// A partial invoice does not release a hold while usage is still outstanding.
+export function taskCharge(
+  entry: { kind?: string | null; phase: string },
+  reserved: number | null | undefined,
+  estimated: number | null,
+  billed: number | null
+) {
+  if (entry.kind === 'consultation' || entry.phase === 'released') return
+  const amount = billed ?? estimated
+  if ((entry.phase === 'reconciled' || entry.phase === 'usage_recorded') && amount != null)
+    return { bucket: billed != null ? 'billed' : 'estimated', amount } as const
+  return { bucket: 'held', amount: Math.max(reserved ?? 0, amount ?? 0) } as const
+}
+
 export const executionProgress = z.lazy(() => {
   const id = z.string().check(z.minLength(1))
   const str = z.string()

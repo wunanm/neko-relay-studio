@@ -139,9 +139,18 @@ function Request({ task, rights, state, session }: Props & { task: Task; rights:
           value={state.order.text}
           onChange={(event) => session.edit({ text: event.currentTarget.value })}
         />
-        <p id="hint">{active?.hint}</p>
-        <button type="submit" className="primary" disabled={locked || !active || !state.order.text.trim()}>
-          提交需求
+        <p id="hint" role="status">
+          {state.requestUnconfirmed
+            ? '尚未收到回执，请先核对任务列表。原样重试会沿用上次的提交编号。'
+            : active?.hint}
+        </p>
+        <button
+          type="submit"
+          className="primary"
+          aria-describedby="hint"
+          disabled={locked || !active || !state.order.text.trim()}
+        >
+          {state.requestUnconfirmed ? '重试提交' : '提交需求'}
         </button>
       </form>
       <div id="result">
