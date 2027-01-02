@@ -127,6 +127,7 @@ test('non-final holds and unresolved provider usage consume their full reservati
 
 const a = 'src/api.ts',
   b = 'src/config.ts',
+  queue = 'src/Queue.ts',
   button = 'src/LoginButton.tsx'
 async function run(
   t: TestContext,
@@ -236,6 +237,7 @@ async function run(
   )
   const workspacePath = path.join(input.workspacePath, 'example')
   await mkdir(path.join(workspacePath, 'src'), { recursive: true })
+  if (scope.includes(queue)) await writeFile(path.join(workspacePath, queue), 'export const x = 1\n')
   for (const f of [a, b, button, 'src/Unrelated.ts', 'src/Box.ts', 'package.json', 'tsconfig.json']) {
     await writeFile(
       path.join(workspacePath, f),
@@ -476,7 +478,34 @@ test('the isolated compiler rejects a type mismatch, not just malformed syntax',
   assert.match(result.targetChecks?.find((c) => c.kind === 'type')?.detail ?? '', /TS2322/)
 })
 
-for (const phrase of ['请另一位工友复核', '请另一个工友复核', '请其他工友复核', '另一位工友必须复核']) {
+for (const command of [
+  '修改 src/Queue.ts，不需要独立复核。',
+  '修改 src/Queue.ts，无需其他工友复核。',
+  '修改 src/Queue.ts，提示改为“需要独立复核”。',
+  '修改 src/Queue.ts，现在动手。',
+]) {
+  test(`one worker executes directly and waits for manual merge / ${command}`, async (t) => {
+    const { calls, s, workspacePath } = await run(t, command, [queue])
+    assert.equal(s.status, 'awaiting_merge_approval')
+    assert.equal(await readFile(path.join(workspacePath, queue), 'utf8'), 'export const x = 1\n')
+    assert.equal(s.documents[queue], 'export const x = 2\n')
+    assert.equal(s.planning.independentReview, false)
+    assert.equal(s.reviews?.length ?? 0, 0)
+    assert.deepEqual(
+      calls.map((call) => call.kind),
+      ['execution']
+    )
+    assert.equal(s.decisionTier, 'L0')
+  })
+}
+
+for (const phrase of [
+  '请另一位工友复核',
+  '请另一个工友复核',
+  '请其他工友复核',
+  '另一位工友必须复核',
+  '需要独立复核',
+]) {
   test(`a distinct worker reviews the change and the requirement survives restart / ${phrase}`, async (t) => {
     const { s, reload } = await run(t, `修改 ${button}，${phrase}。`, [button], { reviewer: true })
     assert.equal(s.decisionTier, 'L2')

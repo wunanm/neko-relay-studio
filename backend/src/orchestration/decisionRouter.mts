@@ -19,8 +19,10 @@ export interface RouteDecision {
 }
 
 type Request = Partial<DraftInput>
+// Review requests (including opt-outs and quoted copy) are resolved by
+// executionIntent. Matching those words here would turn a veto into a plan.
 const collaborative =
-  /(?:多人|多角色|多工友|双人|独立(?:审查|复核|核对)|赛马|圆桌|团队协作|接力|并行(?:开发|处理|任务)|\b(?:multi-agent|independent review|review_loop|parallel_split)\b)/i
+  /(?:多人|多角色|多工友|双人|赛马|圆桌|团队协作|接力|并行(?:开发|处理|任务)|\b(?:multi-agent|parallel_split)\b)/i
 const broad =
   /(?:全仓|全项目|全量重构|跨(?:端|模块|服务)|架构重构|数据库迁移|\b(?:repo-wide|cross-module|architecture|migration)\b)/i
 

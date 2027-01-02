@@ -118,6 +118,21 @@ const reviewModifiers =
   /\s*(?:(?:来|帮忙|帮我|给我|独立|单独|再|进行|负责|做|一次|一下|交叉|最终|最后|必须|务必|需要|仔细|认真|重新|再次|严格|全面|详细|先|要|地)\s*){0,6}/u
 const modifiersOnly = new RegExp(`^(?:${reviewModifiers.source})$`, 'u')
 const reviewAction = /(?:复核|复查|检查|核对|审查|评审|审核|审阅|把关|验收|看一遍|看看|review\b)/iu
+// Match just the declined review. An arbitrary gap after 不要 would also
+// consume 不要跳过独立复核 or silence a separate assignment in the same clause.
+const decline =
+  /(?<!不是|并非|不能|不得)(?:请)?(?:不用|无需|不必|不需要|不要|(?<!分)别(?!人|的)|禁止|勿)\s*(?:再\s*)?/u
+const declinedSeat = /(?:(?:让|交给|请|找|由|叫|安排|指定|分配)\s*@?|@)[\p{L}\d_.-]{1,32}?|[\w.-]{1,32}/u
+// “不要让工友跳过独立复核” requires a reviewer, without naming one.
+const keepReview = new RegExp(
+  `${decline.source}(?:${declinedSeat.source})?\\s*(?:跳过|省略|略过|取消|绕过|漏掉)\\s*(?=${review.source})`,
+  'giu'
+)
+const declinedReview = new RegExp(
+  `${decline.source}(?:${otherWorker.source}|${declinedSeat.source})?${reviewModifiers.source}${reviewAction.source}` +
+    String.raw`|\b(?:no|without|do not require)\s+(?:an?\s+)?(?:independent review|review_loop|second reviewer)\b`,
+  'giu'
+)
 const assignment =
   /(?:让|交给|请|找|由|叫|安排|指定|分配|(?:完成后|最后|再)给|@|^(?=[\p{L}\d_.-]{1,32}(?:\s|负责)))\s*@?([\p{L}\d_.-]{1,32}?)/u
 const named = new RegExp(`${assignment.source}${reviewModifiers.source}${reviewAction.source}`, 'giu')
@@ -133,12 +148,6 @@ const anyPerson =
 const reviewPrefix =
   /^(?:务必)?(?:(?:再|另)?安排)?(?:(?:在|待|等)?(?:开发完成后|完成开发后|修改完成后|修改后|完成后|写完后?|改完后?|实现后|修复后))?(?:(?:再|另)?(?:安排|交给|找|由|让|叫|请|指定|分配))?/u
 function reviewClause(clause: string, names: Set<string>) {
-  if (
-    /(?:不用|无需|不需要|不要|(?<!分)别(?!人|的)|禁止).{0,10}(?:复核|检查|复查|审查|评审|审核|把关|验收)/u.test(
-      clause
-    )
-  )
-    return false
   let required = review.test(clause) || otherReview.test(clause)
   for (const match of clause.trim().matchAll(named)) {
     const explicit = match[0].includes('@')
@@ -147,7 +156,12 @@ function reviewClause(clause: string, names: Set<string>) {
       required = true
       continue
     }
-    if (!person || anyPerson.test(person) || (!explicit && modifiersOnly.test(person))) continue
+    if (
+      !person ||
+      anyPerson.test(person) ||
+      (!explicit && (modifiersOnly.test(person) || /^independent$/i.test(person)))
+    )
+      continue
     names.add(person)
     required = true
   }
@@ -186,7 +200,8 @@ export function executionIntent(command: string): ExecutionIntent {
   const clauses = guard
     .replace(/([/\\]\*{0,2})\s*[,，]\s*(?=[a-zA-Z_.@][\w@./\\-]*[/\\])/gu, '$1、')
     .split(/[，。；,;!！?？\n]|但是|不过|但|只(?=在|改|修|动|更新)/u)
-  for (const clause of text.split(/[，。；,;!！?？\n]|但是|不过|但|只(?=在|改|修|动|更新)/u)) {
+  const reviewText = text.replace(keepReview, ' ').replace(declinedReview, ' ')
+  for (const clause of reviewText.split(/[，。；,;!！?？\n]|但是|不过|但|只(?=在|改|修|动|更新)/u)) {
     if (reviewClause(clause, names)) requireIndependentReview = true
   }
   for (const clause of clauses) {
@@ -203,6 +218,7 @@ export function executionIntent(command: string): ExecutionIntent {
   const parallelVeto =
     /(?:不要|禁止|别|不许|不准|不能|不必|不得|避免|无需|不用|不需要|暂不|严禁|勿|取消).{0,16}(?:并行|并发)(?:开发|编写|改动|修改|实现|修复|处理|$)|不\s*并行(?:开发|$)|\b(?:do not|don't|avoid|no)\s+(?:develop in parallel|parallel development)\b/iu
   const denialOnly =
+    (reviewText !== text && /^[\s，。；,;!！?？]*$/u.test(reviewText)) ||
     (clauses.some((c) => parallelVeto.test(c.trim())) &&
       !clauses.some((c) => directEdit.test(c.trim()) && !scopedBan.test(c))) ||
     (scopedBan.test(guard) &&

@@ -292,6 +292,69 @@ test('P0.12 / a renamed file replaces the old suggestion before the listing TTL,
   assert.deepEqual(current, [renamed])
   assert.deepEqual(await candidates(['src/']), [])
 })
+test('declining review leaves the normal single-file route and write scope intact', () => {
+  const command = `修改 ${file}`
+  const routine = { decisionTier: 'L0', verificationTier: 'V1', textOnly: false, writeScope: [file] }
+  for (const phrase of [
+    '不需要独立复核',
+    '不用独立审查',
+    '无需独立核对',
+    '请勿独立复核',
+    '不必再独立复核',
+    '不要让另一个工友独立复核',
+    '不需要 codex 复查',
+    '提示改为“请独立复核”',
+    'no independent review',
+  ]) {
+    const input = request(`${command}，${phrase}。`)
+    const intent = executionIntent(input.command)
+    assert.equal(intent.requireIndependentReview, false, phrase)
+    assert.equal(intent.reviewerName, undefined, phrase)
+    assert.deepEqual(routeDecision(input, snapshot), routine, phrase)
+  }
+})
+
+test('a review opt-out never overrides separate review, planning or permission checks', () => {
+  const edit = `修改 ${file}，`
+  for (const phrase of [
+    '要求独立复核',
+    '不要跳过独立复核',
+    '别省略独立核对',
+    '请不要跳过独立复核',
+    '不要让工友跳过独立复核',
+    '不要让任何人省略独立复核',
+    '不要让工友取消独立复核',
+    '不要让猫猫绕过独立复核',
+    '不是不需要独立复核',
+    '不需要独立复核，但请另一位工友复核',
+    '不需要独立复核而是请另一位工友复核',
+    'independent review',
+    'review_loop',
+  ]) {
+    const input = request(edit + phrase)
+    const intent = executionIntent(input.command)
+    assert.equal(intent.requireIndependentReview, true, phrase)
+    assert.equal(intent.reviewerName, undefined, phrase)
+    assert(resolveReviewer(intent, [{ id: 'codex' }]).problem, phrase)
+    assert.equal(routeDecision(input, snapshot).decisionTier, 'L2', phrase)
+  }
+  const declined = `${edit}不需要独立复核`
+  assert.equal(executionIntent(`${declined}，但请 @codex 核对`).reviewerName, 'codex')
+  for (const phrase of ['并行开发', '团队协作', '用赛马模式开发']) {
+    assert.equal(routeDecision(request(`${declined}，${phrase}`), snapshot).decisionTier, 'L2', phrase)
+  }
+  const input = request(declined)
+  const large = { ...snapshot, lineCounts: { [file]: 601 } }
+  assert.equal(routeDecision(input, large).decisionTier, 'L1')
+  assert.equal(routeDecision(input, { ...snapshot, requestedPaths: 4 }).decisionTier, 'L2')
+  assert.equal(
+    routeDecision({ ...input, planning: { ...input.planning, visual: true } }, snapshot).decisionTier,
+    'L2'
+  )
+  assert.deepEqual(routeDecision(request(`${declined}，先别执行`), snapshot).writeScope, [])
+  assert.deepEqual(routeDecision(request('不需要独立复核'), snapshot).writeScope, [])
+})
+
 test('generic reviewers require two workers without binding an invented name', () => {
   for (const phrase of genericReview) {
     const command = `修改 ${file}，${phrase}。`

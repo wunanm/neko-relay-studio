@@ -2,13 +2,13 @@
 
 <img src="frontend/public/sprites/star-gem.webp" width="76" alt="Neko"/>
 
-# Neko 2.1.7
+# Neko 2.1.8
 
 **在会话里和 AI 工友讨论，按回车发起修改，在右侧看清差异，再决定是否写回。**
 
-[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.7)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
+[下载 Windows x64 版](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.8)　·　[三步上手](#三步上手)　·　[手机协作](#手机协作)　·　[从源码运行](#从源码运行)　·　[参与开发](CONTRIBUTING.md)
 
-[![开源版本 2.1.7](https://img.shields.io/badge/Neko-2.1.7-247a71)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.7)
+[![开源版本 2.1.8](https://img.shields.io/badge/Neko-2.1.8-247a71)](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.8)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-3577b8)](#下载与升级)
 [![代码许可 MIT](https://img.shields.io/badge/code-MIT-427965)](LICENSE)
 
@@ -16,9 +16,14 @@
 
 ![图书馆项目会话，使用冰蓝强调色和 16 像素聊天字号](docs/appearance-workspace.png)
 
-*桌面构建 7.1.7 · 截图使用演示数据。*
+*桌面构建 7.1.8 · 截图使用演示数据。*
 
-## 2.1.7 有哪些变化
+## 2.1.8 有哪些变化
+
+- **简单修改少一次调用。** 例如“修改 src/Queue.ts，不需要独立复核”。在文件范围明确、符合直接执行条件时，工友现在直接修改副本，省去一次规划。仍需你确认才会写回原文件。
+- **保留必要的复核与规划。** “不要跳过独立复核”仍要求第二位工友。明确要求暂停时不会派单，多文件、并行开发或指定验证的任务仍按原有规则判断是否需要规划。
+
+### 2.1.7 的变化
 
 - **说了暂停就先等。** 在执行框里写“修复空队列越界，暂时不执行”或“先不要派单”，Neko 会在调用工友前停下。需要开始时，再发一条明确的修改指令。
 - **独立复核保留到任务里。** “请另一个工友复核”和“请其他工友复核”都会要求第二位成员。只有一位工友时，会提示先补足人选。
@@ -180,20 +185,20 @@
 
 ## 下载与升级
 
-**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.7/Neko-Relay-Studio-7.1.7-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.7/Neko-Relay-Studio-7.1.7-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.7/Neko-Relay-Studio-7.1.7-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.7)
+**[Windows x64 安装程序](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.8/Neko-Relay-Studio-7.1.8-win-x64.exe)**　·　[SHA-256 校验文件](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.8/Neko-Relay-Studio-7.1.8-win-x64.exe.sha256)　·　[签名更新清单](https://github.com/wunanm/neko-relay-studio/releases/download/v2.1.8/Neko-Relay-Studio-7.1.8-win-x64.exe.update.json)　·　[版本说明](https://github.com/wunanm/neko-relay-studio/releases/tag/v2.1.8)
 
-**Neko 2.1.7 对应 Windows x64 桌面构建 7.1.7。** 从 2.1.6 更新后，打开「版本与数据」，确认版本从 7.1.6 变为 7.1.7。
+**Neko 2.1.8 对应 Windows x64 桌面构建 7.1.8。** 从 2.1.7 更新后，打开「版本与数据」，确认版本从 7.1.7 变为 7.1.8。
 
 **请先在「版本与数据」创建备份。** 让正在执行的任务结束或安全暂停。退出程序后另存完整资料和项目，再安装到原目录。如果从 7.0.0 升级，首次启动会迁移任务库。回到 7.0.0 时请同时恢复升级前的任务备份，提前留存新版数据。项目文件需要单独备份和恢复。[升级与回退步骤](docs/WORKSPACE.md#升级前先备份)
 
 在下载目录打开 PowerShell，计算哈希并与下方完整值核对。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.1.7-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Neko-Relay-Studio-7.1.8-win-x64.exe
 ```
 
 ```text
-110c6cd0f54665a8abfb58545c5634fb80428c34cc94411580fb0368be75d4ac
+c47e84644738595c36fbcddb6b2452194cbc52049e08d084118955b5bc37b3dc
 ```
 
 这个构建使用本机测试签名，尚无 Windows 受信任发布者签名。哈希可用来核对文件是否一致。哈希不符或系统拦截时请停止安装，保留系统防护，不要导入测试签名证书。
